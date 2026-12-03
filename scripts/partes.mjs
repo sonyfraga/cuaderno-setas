@@ -20,7 +20,7 @@ const ESPECIES = [
   ["Seta de chopo", /seta(s)? de chopo|agrocybe|cyclocybe/i],
 ];
 const NEG = /desaparec|ya no|se acab|se ha acabado|apenas|testimonial|residual|escas|sin producci|no hay|terminad|se apaga|en retirada|ausente|nula|muy baj|final de/i;
-const POS = /abundan|buena|bien|se mantiene|mantienen|quedan|resiste|aparec|salen|sale |alta|toman el relevo|protagonista|destaca|recolectando|se recogen|en su punto|empieza|comienza/i;
+const POS = /todav[ií]a (hay|sale|quedan?)|sigue|siguen|contin[uú]a|persiste|\bhay\b|abundan|buena|bien|se mantiene|mantienen|quedan|resiste|aparec|salen|sale |alta|toman el relevo|protagonista|destaca|recolectando|se recogen|en su punto|empieza|comienza/i;
 
 const txt = h => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, "")
   .replace(/<\/(p|div|h\d|li|br)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
@@ -30,7 +30,8 @@ const get = async u => { const r = await fetch(u, {headers: {"User-Agent": "Mozi
 
 function clasifica(parrafo) {
   const out = {};
-  for (const frase of parrafo.split(/(?<=[.;])\s+/)) {
+  // Se trocea por frases y por "pero / aunque / mientras" para no mezclar "hay níscalo, pero ya no queda boletus"
+  for (const frase of parrafo.split(/[.;,]\s+|\s(?:pero|aunque|mientras|sin embargo)\s/i)) {
     for (const [sp, re] of ESPECIES) {
       if (!re.test(frase)) continue;
       const neg = NEG.test(frase), pos = POS.test(frase);
