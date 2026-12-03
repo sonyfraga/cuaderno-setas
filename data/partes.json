@@ -1,0 +1,80 @@
+{
+ "fuente": "Micocyl (Junta de Castilla y León)",
+ "titulo": "Las setas que resisten el frío toman el relevo en las cestas de recolección",
+ "url": "https://www.micocyl.es/noticias/las-setas-que-resisten-el-frio-toman-el-relevo-en-las-cestas-de-recoleccion",
+ "fecha": "2026-12-03",
+ "provincias": {
+  "Ávila": {
+   "texto": "La producción de setas silvestres sigue baja en la mayor parte de la provincia, con buena producción de níscalo (Lactarius deliciosus) en las zonas de pinar. El oeste, donde la campaña ha sido más generosa, mantiene algo de actividad: todavía aparecen el boletus (Boletus edulis) y el níscalo. En el centro, la seta de cardo (Pleurotus eryngii) da una producción entre baja y media. En varios puntos de los acotados AV-50.003 y AV-50.006, el boletus (Boletus spp.) sigue fructificando, aunque de forma tímida.",
+   "especies": {
+    "Robellón (níscalo)": "sale",
+    "Boletus": "sale"
+   }
+  },
+  "Burgos": {
+   "texto": "El boletus (Boletus spp.) ha caído a niveles residuales, en línea con el final de su periodo productivo. El níscalo (Lactarius deliciosus) mantiene una producción baja, con un ligero aumento respecto a los últimos muestreos. Como fructifica con temperaturas más bajas que el boletus, en algunas zonas se podrá recoger hasta bien entrado diciembre. Ya aparece la lengua de vaca (Hydnum repandum), una de las especies tardías que toleran el frío y suelen cerrar la campaña, y, de forma puntual, el rebozuelo (Cantharellus spp.), que pertenece al mismo grupo. La capuchina (Tricholoma portentosum) todavía no ha aparecido en los muestreos.",
+   "especies": {
+    "Boletus": "poco",
+    "Rebozuelo": "sale",
+    "Lengua de vaca": "sale"
+   }
+  },
+  "León": {
+   "texto": "La producción de setas es baja en la provincia. En los pinares jóvenes aparece el níscalo (Lactarius deliciosus), pero todavía en cantidad insuficiente para que las empresas puedan comercializarlo de forma continua. En el Bierzo, los muestreos detectan más especies que en las últimas semanas, entre ellas las del género Lepiota, y también más Macrolepiota, aunque en cantidades poco significativas. La semana pasada hubo varias heladas, con -3 ºC en León capital el jueves, y los próximos días traerán más frío, lo que recortará mucho una campaña ya de por sí baja.",
+   "especies": {
+    "Robellón (níscalo)": "sale"
+   }
+  },
+  "Palencia": {
+   "texto": "En el Parque Micológico de Velilla del Río Carrión, el boletus (Boletus spp.) y el níscalo (Lactarius deliciosus) han bajado mucho: aún aparecen algunos ejemplares, pero muy pasados por agua tras las cuantiosas lluvias. Fructifica con más abundancia la lengua de vaca (Hydnum repandum) y, en cantidad media, la seta de cardo (Pleurotus eryngii). También salen la capuchina (Tricholoma portentosum), la negrilla (Tricholoma terreum) y el pie azul (Lepista nuda), y, en menor cantidad, la senderuela (Marasmius oreades), muy apreciada por los palentinos. En las comarcas de Valdavia y Vega la producción es media para la seta de cardo y la capuchina, y baja para el níscalo.",
+   "especies": {
+    "Robellón (níscalo)": "sale",
+    "Boletus": "sale",
+    "Seta de cardo": "sale",
+    "Lengua de vaca": "sale",
+    "Negrilla (llanega negra)": "sale",
+    "Senderuela": "sale"
+   }
+  },
+  "Salamanca": {
+   "texto": "El boletus (Boletus edulis) sigue escaseando: las lluvias de las últimas semanas han sido abundantes, pero el suelo aún no se ha recuperado del todo. El níscalo (Lactarius deliciosus) mantiene su producción, sobre todo en los pinares de repoblación del norte, donde da más, aunque en el sur la producción también es aceptable. Destaca la aparición de Tricholoma en cantidades considerables, en especial la capuchina (Tricholoma portentosum), conocida como carbonera. La seta de cardo (Pleurotus eryngii) sigue saliendo en los pastizales de la dehesa salmantina, aunque se teme que las heladas de los últimos días frenen su producción.",
+   "especies": {
+    "Boletus": "poco"
+   }
+  },
+  "Segovia": {
+   "texto": "En la comarca Norte abundan la seta de cardo (Pleurotus eryngii) y, en menor cantidad, el níscalo (Lactarius deliciosus). En la comarca Oeste y Tierra de Pinares se dan las fructificaciones de níscalo más abundantes de la provincia, y ha aumentado también la seta de cardo. En las comarcas Este y Sierra hay más diversidad de especies: la negrilla (Tricholoma terreum), la capuchina (Tricholoma portentosum), Suillus sp., el pie azul (Lepista nuda) y el níscalo, este último con menos fructificación que en el resto de comarcas. También sale la seta de cardo, muy apreciada por los segovianos.",
+   "especies": {
+    "Robellón (níscalo)": "sale",
+    "Seta de cardo": "sale"
+   }
+  },
+  "Soria": {
+   "texto": "La campaña se apaga en la provincia. Todavía hay níscalo (Lactarius deliciosus) y sigue saliendo la seta de cardo (Pleurotus eryngii), pero ya no queda boletus (Boletus spp.). Las heladas han empezado y es probable que frenen la producción en los próximos días: el lunes Soria puede llegar a -4 ºC. Mientras la campaña de setas se despide, arranca la de la trufa negra (Tuber melanosporum): en las plantaciones ya han empezado a recoger, con una calidad acorde a la temporada y una madurez variable.",
+   "especies": {
+    "Robellón (níscalo)": "poco",
+    "Boletus": "poco",
+    "Seta de cardo": "poco"
+   }
+  },
+  "Valladolid": {
+   "texto": "Abundan el parasol (Macrolepiota procera) y la Russula spp., llamada chivata del níscalo. El níscalo (Lactarius deliciosus) sigue apareciendo, pero su producción empieza a bajar. La platera (Clitocybe geotropa) y la seta de cardo (Pleurotus eryngii) ya no son tan abundantes y, con las temperaturas bajas de estos días, su producción se reducirá. Las nieblas son intensas en la provincia, así que conviene extremar la precaución en los pinares llanos, donde no hay referencias de relieve y es fácil desorientarse.",
+   "especies": {
+    "Robellón (níscalo)": "sale",
+    "Parasol": "sale",
+    "Seta de cardo": "poco"
+   }
+  },
+  "Zamora": {
+   "texto": "El boletus (Boletus spp.) es testimonial y el níscalo (Lactarius deliciosus) ha reducido su producción. Empiezan a verse las especies propias del frío: la lengua de vaca (Hydnum repandum e Hydnum rufescens), el rebozuelo (Cantharellus cibarius) y la negrilla y la capuchina (Tricholoma terreum, Tricholoma portentosum y Tricholoma columbetta).",
+   "especies": {
+    "Robellón (níscalo)": "poco",
+    "Boletus": "poco",
+    "Rebozuelo": "sale",
+    "Lengua de vaca": "sale",
+    "Negrilla (llanega negra)": "sale"
+   }
+  }
+ },
+ "actualizado": "2026-12-03T20:08:03.553Z"
+}
