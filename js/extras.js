@@ -10,7 +10,7 @@ function misSitios(){
   // Si aún hay pocos registros, se añaden vuestras zonas de siempre
   if(s.length<4)PREV.ZONAS_BASE.forEach(z=>{if(!s.some(x=>PREV.kmEntre(x,z)<15))s.push({...z,n:0,recs:[],especiesLista:[],base:true});});
   // Sitios sin nombre: se nombran por la zona conocida más cercana o por su seta
-  const usados={};s.forEach(x=>{if(/^Sitio sin nombre/.test(x.nombre)){const z=PREV.ZONAS_BASE.map(z=>({z,d:PREV.kmEntre(x,z)})).sort((a,b)=>a.d-b.d)[0];
+  const usados={};s.forEach(x=>{if(/^Sitio sin nombre/.test(x.nombre)){x.auto=true;const z=PREV.ZONAS_BASE.map(z=>({z,d:PREV.kmEntre(x,z)})).sort((a,b)=>a.d-b.d)[0];
     x.nombre=z&&z.d<60?"Cerca de "+z.z.nombre.replace(/ \(.*\)/,""):(x.especiesLista&&x.especiesLista[0]?"Sitio de "+x.especiesLista[0].replace(/ \(.*\)/,"").toLowerCase():"Sitio sin nombre");}
     usados[x.nombre]=(usados[x.nombre]||0)+1;if(usados[x.nombre]>1&&!/\(\d+\)$/.test(x.nombre))x.nombre+=" ("+usados[x.nombre]+")";});
   return s.slice(0,8);
@@ -44,12 +44,28 @@ function porQue(e,w,senal){
 let PREVD=LS.get("prev_cache",null);
 async function cargarPrevision(forzar){
   const sitios=misSitios();
-  const clave="v3;"+sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
+  const clave="v4;"+sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
   if(!forzar&&PREVD&&PREVD.clave===clave&&Date.now()-PREVD.at<3*3600e3)return PREVD;
   const ws=await withTimeout(PREV.tiempoSitios(sitios),15000);
-  PREVD={at:Date.now(),clave,sitios:sitios.map((s,i)=>({nombre:s.nombre,lat:s.lat,lon:s.lon,n:s.n,base:!!s.base,especies:s.especiesLista.slice(0,6),w:ws[i]}))};
+  PREVD={at:Date.now(),clave,sitios:sitios.map((s,i)=>({nombre:s.nombre,auto:!!s.auto,lat:s.lat,lon:s.lon,n:s.n,base:!!s.base,especies:s.especiesLista.slice(0,6),w:ws[i]}))};
   LS.set("prev_cache",PREVD);guardarAvisosCfg();
   return PREVD;
+}
+/* ---- Nombres de los sitios: los que pones tú, o el pueblo más cercano (se busca una vez y se guarda) ---- */
+const geoClave=s=>s.lat.toFixed(2)+","+s.lon.toFixed(2);
+const esAuto=s=>s.auto||/^(Sitio sin nombre|Cerca de |Sitio de )/.test(s.nombre||"");
+function nombreDe(s){const o=LS.get("sitio_nombres",[]).find(x=>PREV.kmEntre(x,s)<4);if(o)return o.nombre;
+  if(esAuto(s)){const g=LS.get("geonom",{})[geoClave(s)];if(g)return "Cerca de "+g;}return s.nombre;}
+function renombrarSitio(s,nombre){let l=LS.get("sitio_nombres",[]).filter(x=>PREV.kmEntre(x,s)>=4);if(nombre)l.push({lat:s.lat,lon:s.lon,nombre});LS.set("sitio_nombres",l);}
+const ocultos=()=>LS.get("sitio_ocultos",[]);
+const estaOculto=s=>ocultos().some(x=>PREV.kmEntre(x,s)<4);
+async function buscarPueblos(sitios,luego){
+  const cache=LS.get("geonom",{});const faltan=sitios.filter(s=>esAuto(s)&&!cache[geoClave(s)]&&!LS.get("sitio_nombres",[]).some(x=>PREV.kmEntre(x,s)<4));
+  if(!faltan.length||buscarPueblos._busy||!navigator.onLine)return;buscarPueblos._busy=1;let hay=0;
+  for(const s of faltan){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=es&lat=${s.lat.toFixed(4)}&lon=${s.lon.toFixed(4)}`);
+    if(r.ok){const j=await r.json();const a=j.address||{};const n=a.village||a.town||a.hamlet||a.city||a.municipality||a.county;if(n){cache[geoClave(s)]=n;hay=1;}}}catch(e){}
+    await new Promise(r=>setTimeout(r,1100));}
+  LS.set("geonom",cache);buscarPueblos._busy=0;if(hay&&luego)luego();
 }
 function prevDe(s){const b=especiesBusca();return PREV.prevision(s.w,b||(s.especies.length?s.especies:null),senalSitio(s),!!b);}
 /* ---- Señales reales: lo que ha cogido el grupo estos días y los partes oficiales ---- */
@@ -80,12 +96,13 @@ async function fillPrev(){
     if(!d){el.innerHTML="";return;}
     const hace=Math.round((Date.now()-d.at)/36e5);
     const orden=LS.get("prev_orden","prob");const dw=new Date().getDay();
-    const lista=d.sitios.map((s,i)=>({s,i,p:prevDe(s)}));
+    const nOcul=d.sitios.filter(estaOculto).length;
+    const lista=d.sitios.map((s,i)=>({s,i,p:prevDe(s)})).filter(x=>!estaOculto(x.s));
     if(orden==="lluvia")lista.sort((a,b)=>b.p.lluvia15-a.p.lluvia15);else lista.sort((a,b)=>b.p.max-a.p.max);
-    const bus=buscaSel();const fin=(dw>=4||dw===0)?d.sitios.map(s=>({s,f:PREV.finde(s.w,especiesBusca()||s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
+    const bus=buscaSel();const fin=(dw>=4||dw===0)?d.sitios.filter(s=>!estaOculto(s)).map(s=>({s,f:PREV.finde(s.w,especiesBusca()||s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
     el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></div>
       ${viejo?`<p class="h">Sin conexión: previsión de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
-      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(x.s.nombre)} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
+      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
       <div class="buscar"><b>¿Qué setas buscas?</b><div class="chips fchips"><button class="chip" data-bus="" aria-pressed="${!bus.length}">Todas</button>${BUSCAR.map(([k,n])=>`<button class="chip" data-bus="${esc(k)}" aria-pressed="${bus.includes(k)}">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
         ${bus.length?`<p class="h">Puedes marcar varias. El % de cada sitio es solo para: <b>${bus.map(buscaNombre).map(esc).join(", ")}</b>.</p>`:`<p class="h">Marca las setas que vas a buscar y verás dónde tienen más posibilidades.</p>`}</div>
       <div class="seg prevord"><button data-po="prob" aria-pressed="${orden!=="lluvia"}">🍄 Más probables</button><button data-po="lluvia" aria-pressed="${orden==="lluvia"}">🌧️ Más lluvia</button></div>
@@ -94,14 +111,17 @@ async function fillPrev(){
         const top=filas.slice().sort((a,b)=>b.e.hoy.prob-a.e.hoy.prob)[0];
         const why=top?porQue(top.e,s.w,sen).slice(0,3):[];
         return `<button class="prevcard" data-sitio="${i}"><span class="sem ${sm.c}"><b>${orden==="lluvia"?p.lluvia15+"<small>mm</small>":p.max+"%"}</b></span>
-          <span class="tx"><b>${esc(s.nombre)}</b><small>${esc(sm.t)}${!bus.length&&top?" · la que más: "+esc(top.nombre):""}</small>
+          <span class="tx"><b>${esc(nombreDe(s))}</b><small>${esc(sm.t)}${!bus.length&&top?" · la que más: "+esc(top.nombre):""}</small>
           ${bus.length?`<span class="spl">${filas.map(f=>`<small><i class="dotp ${PREV.semaforo(f.e.hoy.prob).c}"></i>${esc(f.nombre)} <b>${f.e.hoy.prob}%</b>${f.mejor.off>0&&f.mejor.prob>=f.e.hoy.prob+10?` <span class="up">↗ ${esc(diaNombre(f.mejor.dia,f.mejor.off))} ${f.mejor.prob}%</span>`:""}</small>`).join("")}</span>`:""}
           ${why.length?`<span class="why">${why.map(x=>`<small>${esc(x)}</small>`).join("")}</span>`:""}
           <small>🌧️ ${p.lluvia15} mm en 15 días${p.tmed!=null?` · 🌡️ ${String(p.tmed).replace(".",",")} °C`:""}</small>
           ${!bus.length&&top&&top.mejor.off>0&&top.mejor.prob>=top.e.hoy.prob+10?`<small class="up">↗ Mejor el ${diaNombre(top.mejor.dia,top.mejor.off)}: ${top.mejor.prob}%</small>`:""}</span></button>`;}).join("")}</div>
+      ${nOcul?`<button class="btn small ghost" id="verOcultos">👁️ Volver a mostrar ${nOcul} sitio${nOcul>1?"s":""} oculto${nOcul>1?"s":""}</button>`:""}
       <p class="h">Calculado con la lluvia y la temperatura de las últimas semanas y la época de cada seta (como sporas.io). Es una orientación, no una garantía.</p>`;
     el.querySelectorAll("[data-sitio]").forEach(b=>b.onclick=()=>openSitio(+b.dataset.sitio));
     el.querySelector("#avisosBtn").onclick=openAvisos;
+    const vo=el.querySelector("#verOcultos");if(vo)vo.onclick=()=>{LS.set("sitio_ocultos",[]);pintar(d,viejo);guardarAvisosCfg();};
+    buscarPueblos(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
     el.querySelectorAll("[data-po]").forEach(b=>b.onclick=()=>{LS.set("prev_orden",b.dataset.po);pintar(d,viejo);});
     el.querySelectorAll("[data-bus]").forEach(b=>b.onclick=()=>{const k=b.dataset.bus;let v=buscaSel();v=!k?[]:v.includes(k)?v.filter(x=>x!==k):[...v,k];LS.set("prev_buscar",v);pintar(d,viejo);guardarAvisosCfg();});
   };
@@ -136,8 +156,10 @@ async function openSitio(i){
   const recs=[...S.mine,...S.group].filter(r=>r.lat!=null&&PREV.kmEntre(r,s)<4);
   const oa=otrosAnos(recs,s.w.dias[s.w.hoy]);
   const sh=$("#sheet");
-  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(s.nombre)}</h2></div></header>
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2 id="sitioTit">${esc(nombreDe(s))}</h2></div></header>
   <div class="wrap det">
+    <div class="sitioacc"><button class="btn small ghost" id="sRen">✏️ Cambiar nombre</button><button class="btn small ghost" id="sOcu">🙈 No mostrar este sitio</button></div>
+    <div id="sRenBox" class="box" hidden><label class="f">Nombre del sitio<input id="sRenIn" type="text" maxlength="40" value="${esc(nombreDe(s))}"></label><div class="btns"><button class="btn small primary" id="sRenOk">Guardar</button><button class="btn small ghost" id="sRenNo">Cancelar</button></div></div>
     <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"Zona general (aún no tienes registros aquí).":`${s.n} registro(s) en este sitio.`}</p></div></div>
     <h3>Lluvia</h3>${barrasLluvia(s.w)}
     <h3>Tiempo</h3><div class="facts"><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
@@ -158,6 +180,10 @@ async function openSitio(i){
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;bindLluvia(sh,s.w);
   sh.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openDetail(b.dataset.open,b.dataset.g==="1"));
   sh.querySelectorAll("[data-fcerca]").forEach(b=>b.onclick=()=>openFurgo(b.dataset.fcerca,b.dataset.g==="1"));
+  $("#sRen").onclick=()=>{$("#sRenBox").hidden=false;$("#sRenIn").focus();$("#sRenIn").select();};
+  $("#sRenNo").onclick=()=>{$("#sRenBox").hidden=true;};
+  $("#sRenOk").onclick=()=>{const v=$("#sRenIn").value.trim();renombrarSitio(s,v);$("#sitioTit").textContent=nombreDe(s);$("#sRenBox").hidden=true;toast("Nombre guardado");fillPrev();guardarAvisosCfg();};
+  $("#sOcu").onclick=()=>{LS.set("sitio_ocultos",[...ocultos(),{lat:s.lat,lon:s.lon}]);closeSheet();toast("Sitio oculto. Lo puedes volver a mostrar abajo del todo de «¿Toca ir?»",4000);fillPrev();guardarAvisosCfg();};
   $("#vermapa").onclick=()=>{closeSheet();setTab("mapa");setTimeout(()=>MAP&&MAP.setView([s.lat,s.lon],13),120);};
   permisoHTML(s.lat,s.lon).then(h=>{const el=$("#permiso");if(el)el.innerHTML=h;});
 }
@@ -165,7 +191,7 @@ async function openSitio(i){
 /* ====================== 2. Avisos al móvil ====================== */
 async function guardarAvisosCfg(){
   try{const c=await caches.open("avisos");const old=await PREV_leer(c);
-    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,sitios:(PREVD?PREVD.sitios:[]).map(s=>({nombre:s.nombre,lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
+    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,sitios:(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>({nombre:nombreDe(s),lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
     await c.put("avisos.json",new Response(JSON.stringify(cfg),{headers:{"content-type":"application/json"}}));return cfg;}catch(e){return null;}
 }
 async function PREV_leer(c){try{const r=await c.match("avisos.json");return r?await r.json():null;}catch(e){return null;}}
@@ -188,7 +214,7 @@ async function openAvisos(){
     <label class="f">Avisar si caen al menos
       <select id="avum">${[10,15,20,30,40].map(v=>`<option value="${v}"${v===(cfg.umbral||20)?" selected":""}>${v} litros (mm) en 3 días</option>`).join("")}</select></label>
     <h3>Sitios que se vigilan</h3>
-    <ul class="plain">${(PREVD?PREVD.sitios:[]).map(s=>`<li>📍 ${esc(s.nombre)}</li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
+    <ul class="plain">${(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>`<li>📍 ${esc(nombreDe(s))}</li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
     <p class="h" id="avinfo">${!soporte?"Este navegador no permite avisos.":"Para que funcione con la app cerrada, la app debe estar instalada (icono en la pantalla de inicio). Android decide la hora exacta: normalmente una o dos veces al día cuando el móvil tiene internet. Si no, te avisará al abrir la app."}</p>
     <button class="btn small" id="avtest">Probar un aviso</button>
   </div>`;
