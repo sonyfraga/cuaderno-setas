@@ -98,7 +98,7 @@ select r.id, r.user_id, coalesce(m.nombre, split_part(m.email,'@',1)) as autor,
 from public.registros r
 left join public.miembros m on m.user_id = r.user_id
 where r.compartir and public.es_miembro();
-revoke all on public.registros_grupo from anon;
+-- (anon puede consultar la vista, pero sin sesión no devuelve nada)
 grant select on public.registros_grupo to authenticated;
 
 -- ---------- Fotos ----------
@@ -122,3 +122,12 @@ create policy "fotos: borrar las mías" on storage.objects for delete to authent
 drop policy if exists "fotos: ver" on storage.objects;
 create policy "fotos: ver" on storage.objects for select to authenticated
   using (bucket_id = 'fotos' and ((storage.foldername(name))[1] = auth.uid()::text or public.foto_compartida(name)));
+
+-- ---------- Permisos de acceso (por si el proyecto no los da por defecto) ----------
+grant usage on schema public to authenticated;
+grant select, insert, delete on public.miembros to authenticated;
+grant select, insert, update, delete on public.registros to authenticated;
+grant execute on function public.mi_email(), public.es_miembro(), public.es_admin(), public.foto_compartida(text) to authenticated;
+-- Permite a la tarea automática consultar sin sesión (no ve nada: solo mantiene despierta la base de datos)
+grant usage on schema public to anon;
+grant select on public.registros_grupo to anon;
