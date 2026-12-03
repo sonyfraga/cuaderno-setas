@@ -9,19 +9,49 @@ function misSitios(){
   let s=PREV.sitiosDe(recs,8);
   // Si aún hay pocos registros, se añaden vuestras zonas de siempre
   if(s.length<4)PREV.ZONAS_BASE.forEach(z=>{if(!s.some(x=>PREV.kmEntre(x,z)<15))s.push({...z,n:0,recs:[],especiesLista:[],base:true});});
+  // Sitios sin nombre: se nombran por la zona conocida más cercana o por su seta
+  const usados={};s.forEach(x=>{if(/^Sitio sin nombre/.test(x.nombre)){const z=PREV.ZONAS_BASE.map(z=>({z,d:PREV.kmEntre(x,z)})).sort((a,b)=>a.d-b.d)[0];
+    x.nombre=z&&z.d<60?"Cerca de "+z.z.nombre.replace(/ \(.*\)/,""):(x.especiesLista&&x.especiesLista[0]?"Sitio de "+x.especiesLista[0].replace(/ \(.*\)/,"").toLowerCase():"Sitio sin nombre");}
+    usados[x.nombre]=(usados[x.nombre]||0)+1;if(usados[x.nombre]>1&&!/\(\d+\)$/.test(x.nombre))x.nombre+=" ("+usados[x.nombre]+")";});
   return s.slice(0,8);
+}
+/* ---- Qué setas buscas (selector en "¿Toca ir?") ---- */
+const BUSCAR=[["Trompeta amarilla","Trompeta amarilla"],["Trompeta de la muerte","Trompeta negra"],["Boletus (todos)","Boletus"],["Robellón (níscalo)","Robellón"],["Seta de cardo","Seta de cardo"],["Rebozuelo","Rebozuelo"],["Negrilla (llanega negra)","Negrilla"],["Lengua de vaca","Lengua de vaca"],["Marzuelo","Marzuelo"],["Parasol","Parasol"],["Seta de chopo","Seta de chopo"],["Colmenilla","Colmenilla"],["Senderuela","Senderuela"]];
+const BOLETUS=Object.keys(PREV.PERFIL).filter(k=>/boletus/i.test(k));
+const buscaSel=()=>{const v=LS.get("prev_buscar",[]);return Array.isArray(v)?v.filter(x=>BUSCAR.some(b=>b[0]===x)):[];};
+const buscaNombre=k=>(BUSCAR.find(b=>b[0]===k)||[k,k])[1];
+function especiesBusca(){const b=buscaSel();if(!b.length)return null;return [...new Set(b.flatMap(k=>k==="Boletus (todos)"?BOLETUS:[k]))];}
+/* Agrupa el resultado por lo que has elegido (todos los boletus cuentan como uno) */
+function porBusca(p){return buscaSel().map(k=>{const l=p.especies.filter(e=>k==="Boletus (todos)"?/boletus/i.test(e.especie):e.especie===k);
+  if(!l.length)return null;const e=l.slice().sort((a,b)=>b.hoy.prob-a.hoy.prob)[0];const m=l.slice().sort((a,b)=>b.mejor.prob-a.mejor.prob)[0];return {k,nombre:buscaNombre(k),e,mejor:m.mejor};}).filter(Boolean);}
+/* Explicación sencilla de por qué sale ese porcentaje */
+function porQue(e,w,senal){
+  const r=[];const h=e.hoy;
+  if(e.senal&&e.senal.tipo==="cogido")r.push("✅ "+e.senal.txt);
+  else if(e.senal&&e.senal.tipo==="sale")r.push("📋 El parte oficial dice que se está cogiendo");
+  else if(e.senal&&e.senal.tipo==="poco")r.push("📋 El parte oficial dice que ya casi no sale");
+  if(senal&&senal.general==="baja")r.push("📋 El parte dice que la temporada se está acabando");
+  if(senal&&senal.general==="alta")r.push("📋 El parte dice que está saliendo bien");
+  if(h.hel>=1||h.bajo0>=3)r.push(`🥶 ${h.bajo0>=3?h.bajo0+" noches bajo cero":"Ha helado fuerte"} estos días`);
+  let fmin=null;for(let k=w.hoy;k<w.hoy+7&&k<w.dias.length;k++)if(w.tmin[k]!=null&&(fmin==null||w.tmin[k]<fmin))fmin=w.tmin[k];
+  if(fmin!=null&&fmin<-1)r.push(`❄️ Heladas previstas esta semana (hasta ${String(Math.round(fmin)).replace("-","−")} °C)`);
+  if(h.sMes<.2)r.push("📅 No es su época");else if(h.sMes<1)r.push("📅 Principio o final de su época");
+  if(h.sLluvia<.5)r.push("🌧️ Falta lluvia");else if(h.sLluvia>=.9)r.push("🌧️ Ha llovido bastante");
+  if(h.sTemp>=.9&&!(h.hel>=1||h.bajo0>=3))r.push("🌡️ Temperatura buena");else if(h.sTemp<.5&&!(h.hel>=1||h.bajo0>=3))r.push("🌡️ Temperatura poco favorable");
+  if(h.sAire<.9)r.push("💨 Viento o aire seco");
+  return r;
 }
 let PREVD=LS.get("prev_cache",null);
 async function cargarPrevision(forzar){
   const sitios=misSitios();
-  const clave="v2;"+sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
+  const clave="v3;"+sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
   if(!forzar&&PREVD&&PREVD.clave===clave&&Date.now()-PREVD.at<3*3600e3)return PREVD;
   const ws=await withTimeout(PREV.tiempoSitios(sitios),15000);
   PREVD={at:Date.now(),clave,sitios:sitios.map((s,i)=>({nombre:s.nombre,lat:s.lat,lon:s.lon,n:s.n,base:!!s.base,especies:s.especiesLista.slice(0,6),w:ws[i]}))};
   LS.set("prev_cache",PREVD);guardarAvisosCfg();
   return PREVD;
 }
-function prevDe(s){return PREV.prevision(s.w,s.especies.length?s.especies:null,senalSitio(s));}
+function prevDe(s){const b=especiesBusca();return PREV.prevision(s.w,b||(s.especies.length?s.especies:null),senalSitio(s),!!b);}
 /* ---- Señales reales: lo que ha cogido el grupo estos días y los partes oficiales ---- */
 let PARTES=LS.get("partes",null);
 async function cargarPartes(){try{const r=await fetch("data/partes.json",{cache:"no-cache"});if(r.ok){PARTES=await r.json();LS.set("partes",PARTES);}}catch(e){}return PARTES;}
@@ -31,7 +61,11 @@ function parteDe(s){if(!PARTES||!PARTES.provincias)return null;const p=provincia
   const dias=(Date.now()-new Date(PARTES.fecha))/864e5;if(dias>16)return null;return {prov:p,...PARTES.provincias[p],fecha:PARTES.fecha,url:PARTES.url,fuente:PARTES.fuente};}
 function senalSitio(s){
   const out={especies:{}};
-  const pa=parteDe(s);if(pa&&pa.especies)Object.entries(pa.especies).forEach(([e,t])=>{out.especies[e]={tipo:t,txt:`Parte oficial de ${pa.prov} (${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}): ${t==="sale"?"se está cogiendo":"ya casi no sale"}`};});
+  const pa=parteDe(s);
+  // Tono general del parte de la provincia: "la campaña se apaga" baja todo lo que no nombra
+  if(pa&&pa.texto){const t=pa.texto.toLowerCase();
+    if(/se apaga|apag[aá]ndose|a menos|final de (la )?(campaña|temporada)|fin de (la )?(campaña|temporada)|se acaba|acab[aá]ndose|escas|despid|coletazo|descen|heladas/.test(t))out.general="baja";
+    else if(/abundan|muy buena|en plena|explosi|excelente|gran cantidad/.test(t))out.general="alta";}if(pa&&pa.especies)Object.entries(pa.especies).forEach(([e,t])=>{out.especies[e]={tipo:t,txt:`Parte oficial de ${pa.prov} (${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}): ${t==="sale"?"se está cogiendo":"ya casi no sale"}`};});
   const lim=Date.now()-10*864e5;
   [...pendingRecs(),...S.mine,...S.group].filter(r=>r.lat!=null&&r.especie&&new Date(r.fecha)>lim&&PREV.kmEntre(r,s)<20).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha)).forEach(r=>{
     if(out.especies[r.especie]&&out.especies[r.especie].tipo==="cogido")return;
@@ -48,32 +82,50 @@ async function fillPrev(){
     const orden=LS.get("prev_orden","prob");const dw=new Date().getDay();
     const lista=d.sitios.map((s,i)=>({s,i,p:prevDe(s)}));
     if(orden==="lluvia")lista.sort((a,b)=>b.p.lluvia15-a.p.lluvia15);else lista.sort((a,b)=>b.p.max-a.p.max);
-    const fin=(dw>=4||dw===0)?d.sitios.map(s=>({s,f:PREV.finde(s.w,s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
+    const bus=buscaSel();const fin=(dw>=4||dw===0)?d.sitios.map(s=>({s,f:PREV.finde(s.w,especiesBusca()||s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
     el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></div>
       ${viejo?`<p class="h">Sin conexión: previsión de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
-      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(x.s.nombre)} · <b>${x.f.prob}%</b> ${esc(x.f.especie.replace(/ \(.*\)/,""))} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
+      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(x.s.nombre)} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
+      <div class="buscar"><b>¿Qué setas buscas?</b><div class="chips fchips"><button class="chip" data-bus="" aria-pressed="${!bus.length}">Todas</button>${BUSCAR.map(([k,n])=>`<button class="chip" data-bus="${esc(k)}" aria-pressed="${bus.includes(k)}">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
+        ${bus.length?`<p class="h">Puedes marcar varias. El % de cada sitio es solo para: <b>${bus.map(buscaNombre).map(esc).join(", ")}</b>.</p>`:`<p class="h">Marca las setas que vas a buscar y verás dónde tienen más posibilidades.</p>`}</div>
       <div class="seg prevord"><button data-po="prob" aria-pressed="${orden!=="lluvia"}">🍄 Más probables</button><button data-po="lluvia" aria-pressed="${orden==="lluvia"}">🌧️ Más lluvia</button></div>
-      <div class="prevlist">${lista.map(({s,i,p})=>{const sm=PREV.semaforo(p.max);const e=p.especies[0];
-        const prox=p.especies.find(x=>x.mejor.off>0&&x.mejor.prob>=Math.max(35,x.hoy.prob+10));
+      <div class="prevlist">${lista.map(({s,i,p})=>{const sm=PREV.semaforo(p.max);const sen=senalSitio(s);
+        const filas=bus.length?porBusca(p):p.especies.slice(0,1).map(e=>({nombre:e.especie.replace(/ \(.*\)/,""),e,mejor:e.mejor}));
+        const top=filas.slice().sort((a,b)=>b.e.hoy.prob-a.e.hoy.prob)[0];
+        const why=top?porQue(top.e,s.w,sen).slice(0,3):[];
         return `<button class="prevcard" data-sitio="${i}"><span class="sem ${sm.c}"><b>${orden==="lluvia"?p.lluvia15+"<small>mm</small>":p.max+"%"}</b></span>
-          <span class="tx"><b>${esc(s.nombre)}</b><small>${esc(sm.t)}${e?" · "+esc(e.especie.replace(/ \(.*\)/,"")):""}</small>
+          <span class="tx"><b>${esc(s.nombre)}</b><small>${esc(sm.t)}${!bus.length&&top?" · la que más: "+esc(top.nombre):""}</small>
+          ${bus.length?`<span class="spl">${filas.map(f=>`<small><i class="dotp ${PREV.semaforo(f.e.hoy.prob).c}"></i>${esc(f.nombre)} <b>${f.e.hoy.prob}%</b>${f.mejor.off>0&&f.mejor.prob>=f.e.hoy.prob+10?` <span class="up">↗ ${esc(diaNombre(f.mejor.dia,f.mejor.off))} ${f.mejor.prob}%</span>`:""}</small>`).join("")}</span>`:""}
+          ${why.length?`<span class="why">${why.map(x=>`<small>${esc(x)}</small>`).join("")}</span>`:""}
           <small>🌧️ ${p.lluvia15} mm en 15 días${p.tmed!=null?` · 🌡️ ${String(p.tmed).replace(".",",")} °C`:""}</small>
-          ${(()=>{const c=p.especies.find(x=>x.senal&&x.senal.tipo==="cogido");const sa=p.especies.find(x=>x.senal&&x.senal.tipo==="sale");const po=p.especies.find(x=>x.senal&&x.senal.tipo==="poco");
-            return c?`<small class="badge ok">✅ Ya se coge ${esc(c.especie.replace(/ \(.*\)/,"").toLowerCase())}</small>`:sa?`<small class="badge ok">📋 El parte dice que sale ${esc(sa.especie.replace(/ \(.*\)/,"").toLowerCase())}</small>`:po?`<small class="badge no">📋 Parte: ${esc(po.especie.replace(/ \(.*\)/,"").toLowerCase())} ya casi no sale</small>`:"";})()}
-          ${prox?`<small class="up">↗ Mejor el ${diaNombre(prox.mejor.dia,prox.mejor.off)}: ${esc(prox.especie.replace(/ \(.*\)/,""))} ${prox.mejor.prob}%</small>`:""}</span></button>`;}).join("")}</div>
+          ${!bus.length&&top&&top.mejor.off>0&&top.mejor.prob>=top.e.hoy.prob+10?`<small class="up">↗ Mejor el ${diaNombre(top.mejor.dia,top.mejor.off)}: ${top.mejor.prob}%</small>`:""}</span></button>`;}).join("")}</div>
       <p class="h">Calculado con la lluvia y la temperatura de las últimas semanas y la época de cada seta (como sporas.io). Es una orientación, no una garantía.</p>`;
     el.querySelectorAll("[data-sitio]").forEach(b=>b.onclick=()=>openSitio(+b.dataset.sitio));
     el.querySelector("#avisosBtn").onclick=openAvisos;
     el.querySelectorAll("[data-po]").forEach(b=>b.onclick=()=>{LS.set("prev_orden",b.dataset.po);pintar(d,viejo);});
+    el.querySelectorAll("[data-bus]").forEach(b=>b.onclick=()=>{const k=b.dataset.bus;let v=buscaSel();v=!k?[]:v.includes(k)?v.filter(x=>x!==k):[...v,k];LS.set("prev_buscar",v);pintar(d,viejo);guardarAvisosCfg();});
   };
   if(PREVD)pintar(PREVD,true);else el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">Calculando la previsión de tus sitios…</p>`;
   try{const d=await cargarPrevision();pintar(d,false);}catch(e){if(PREVD)pintar(PREVD,true);else el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">Sin conexión. La previsión aparecerá cuando haya cobertura.</p>`;}
 }
+const fechaCorta=iso=>new Date(iso+"T12:00").toLocaleDateString("es-ES",{day:"numeric",month:"short"}).replace(".","");
+const fechaLarga=iso=>new Date(iso+"T12:00").toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});
 function barrasLluvia(w){
   const from=Math.max(0,w.hoy-21),to=Math.min(w.lluvia.length,w.hoy+16);const max=Math.max(10,...w.lluvia.slice(from,to));
-  let h="";for(let k=from;k<to;k++){const v=w.lluvia[k]||0;h+=`<i class="${k>=w.hoy?"fut":""}${k===w.hoy?" hoy":""}" style="height:${Math.max(2,Math.round(v/max*60))}px" title="${w.dias[k]}: ${v} mm"></i>`;}
-  return `<div class="rainbars">${h}</div><div class="rainleg"><span>hace 3 semanas</span><span>hoy</span><span>próximas 2 semanas</span></div>`;
+  let h="",ej="",antes=false;
+  for(let k=from;k<to;k++){const v=w.lluvia[k]||0;const lab=v>=1&&!antes?Math.round(v):"";antes=!!lab;
+    h+=`<button type="button" class="rb${k>=w.hoy?" fut":""}${k===w.hoy?" hoy":""}" data-rk="${k}" aria-label="${fechaLarga(w.dias[k])}: ${v} litros"><em>${lab}</em><i style="height:${Math.max(2,Math.round(v/max*70))}px"></i></button>`;
+    const off=k-w.hoy;ej+=`<span>${off%7===0?(off===0?"<b>hoy</b>":fechaCorta(w.dias[k])):""}</span>`;}
+  let p7=0,p15=0,f7=0,f15=0;for(let k=1;k<=15;k++){const a=w.lluvia[w.hoy-k]||0;p15+=a;if(k<=7)p7+=a;const f=w.lluvia[w.hoy+k-1]||0;if(w.hoy+k-1<w.lluvia.length){f15+=f;if(k<=7)f7+=f;}}
+  const r=x=>Math.round(x);
+  return `<p class="h">Litros por metro cuadrado (mm) que caen cada día. Las barras rayadas son la previsión. Toca una barra para ver el día.</p>
+  <div class="rainwrap"><div class="rainbars">${h}</div><div class="rainaxis">${ej}</div></div>
+  <p class="raininfo" id="raininfo">Hoy (${fechaCorta(w.dias[w.hoy])}): <b>${w.lluvia[w.hoy]||0} l/m²</b> previstos</p>
+  <div class="raintot"><div><span>Han caído (7 días)</span><b>${r(p7)} l/m²</b></div><div><span>Han caído (15 días)</span><b>${r(p15)} l/m²</b></div><div class="fu"><span>Van a caer (7 días)</span><b>${r(f7)} l/m²</b></div><div class="fu"><span>Van a caer (15 días)</span><b>${r(f15)} l/m²</b></div></div>`;
 }
+function bindLluvia(root,w){root.querySelectorAll("[data-rk]").forEach(b=>b.onclick=()=>{const k=+b.dataset.rk;root.querySelectorAll(".rb.sel").forEach(x=>x.classList.remove("sel"));b.classList.add("sel");
+  const off=k-w.hoy;const tx=w.tmin[k]!=null?` · 🌡️ ${Math.round(w.tmin[k])} a ${Math.round(w.tmax[k])} °C`:"";
+  const el=root.querySelector("#raininfo");if(el)el.innerHTML=`${off<0?"🗓️":"🔮"} <b>${esc(fechaLarga(w.dias[k]))}</b>${off===0?" (hoy)":""}: <b>${w.lluvia[k]||0} l/m²</b> ${off<0?"caídos":"previstos"}${tx}`;});}
 function otrosAnos(recs,dia){
   const d0=new Date(dia+"T12:00");const yd=x=>{const d=new Date(x);return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);};
   const hoy=yd(d0);
@@ -88,12 +140,13 @@ async function openSitio(i){
   <div class="wrap det">
     <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"Zona general (aún no tienes registros aquí).":`${s.n} registro(s) en este sitio.`}</p></div></div>
     <h3>Lluvia</h3>${barrasLluvia(s.w)}
-    <div class="facts"><div><span>Últimos 7 días</span><b>${p.lluvia7} mm</b></div><div><span>Últimos 15 días</span><b>${p.lluvia15} mm</b></div><div><span>Previsión 7 días</span><b>${p.lluviaProx} mm</b></div><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
+    <h3>Tiempo</h3><div class="facts"><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
+    ${(()=>{const g=p.especies[0]?porQue({...p.especies[0],senal:null},s.w,senalSitio(s)).filter(x=>/^(📋|❄️)/.test(x)):[];return g.length?`<div class="why big">${g.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`:"";})()}
     <h3>Por especie</h3>
     <div class="splist">${p.especies.slice(0,8).map(e=>{const c=PREV.semaforo(e.hoy.prob).c;return `<div class="sprow"><span>${spDot(e.especie)} ${esc(e.especie)}</span><span class="bar"><i class="${c}" style="width:${e.hoy.prob}%"></i></span><b>${e.hoy.prob}%</b>
       ${e.senal?`<small class="${e.senal.tipo==="poco"?"senno":"senok"}">${e.senal.tipo==="poco"?"📋":"✅"} ${esc(e.senal.txt)}</small>`:""}
       ${e.mejor.off>0?`<small>Mejor el ${diaNombre(e.mejor.dia,e.mejor.off)} (${e.mejor.prob}%)</small>`:""}
-      ${e.senal&&e.senal.tipo!=="poco"?"":`<small>${e.hoy.sLluvia<.5?"Falta lluvia":e.hoy.sTemp<.5?"Temperatura poco favorable":e.hoy.sMes<.5?"Fuera de su época":e.hoy.sAire<.9?"El viento o el aire seco están secando el suelo":"Condiciones favorables"}</small>`}</div>`;}).join("")}</div>
+      ${porQue({...e,senal:null},s.w,senalSitio(s)).filter(x=>!/^(📋|❄️)/.test(x)).map(x=>`<small>${esc(x)}</small>`).join("")}</div>`;}).join("")}</div>
     ${(()=>{const pa=parteDe(s);return pa?`<h3>📋 Qué dice el parte oficial</h3><div class="parte"><b>${esc(pa.fuente||"Parte micológico")} · ${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</b><p>${esc(pa.texto||"")}</p>${pa.url?`<a href="${esc(pa.url)}" target="_blank" rel="noopener">Leer el parte completo</a>`:""}</div>`:"";})()}
     <p class="h">El tiempo es la media de ${s.w.modelos||1} modelos meteorológicos (incluidos los de alta resolución AROME y HARMONIE).</p>
     <h3>Otros años por estas fechas</h3>
@@ -102,7 +155,7 @@ async function openSitio(i){
     <h3>¿Hace falta permiso?</h3><div id="permiso"><p class="h">Consultando los mapas oficiales…</p></div>
     <button class="btn" id="vermapa">🗺️ Ver en el mapa</button>
   </div>`;
-  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
+  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;bindLluvia(sh,s.w);
   sh.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openDetail(b.dataset.open,b.dataset.g==="1"));
   sh.querySelectorAll("[data-fcerca]").forEach(b=>b.onclick=()=>openFurgo(b.dataset.fcerca,b.dataset.g==="1"));
   $("#vermapa").onclick=()=>{closeSheet();setTab("mapa");setTimeout(()=>MAP&&MAP.setView([s.lat,s.lon],13),120);};
@@ -112,7 +165,7 @@ async function openSitio(i){
 /* ====================== 2. Avisos al móvil ====================== */
 async function guardarAvisosCfg(){
   try{const c=await caches.open("avisos");const old=await PREV_leer(c);
-    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,sitios:(PREVD?PREVD.sitios:[]).map(s=>({nombre:s.nombre,lat:s.lat,lon:s.lon,especies:s.especies,senal:senalSitio(s)}))};
+    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,sitios:(PREVD?PREVD.sitios:[]).map(s=>({nombre:s.nombre,lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
     await c.put("avisos.json",new Response(JSON.stringify(cfg),{headers:{"content-type":"application/json"}}));return cfg;}catch(e){return null;}
 }
 async function PREV_leer(c){try{const r=await c.match("avisos.json");return r?await r.json():null;}catch(e){return null;}}

@@ -278,7 +278,9 @@ async function flushOutbox(){
         rec.fotos=ps;rec.foto=ps[0];it.fotos=[];}
       if(it.foto){const blob=await dataURLToBlob(it.foto);const path=`${S.me}/${table==="pernoctas"?"furgo-":""}${rec.id}.jpg`;
         const up=await S.sb.storage.from("fotos").upload(path,blob,{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;rec.foto=path;}
-      const {error}=await S.sb.from(table).upsert(rec);if(error)throw error;
+      let {error}=await S.sb.from(table).upsert(rec);
+      if(error&&table==="registros"&&/titulo|sanidad|gente|extra/.test(error.message||"")){const r2={...rec};if(r2.titulo)r2.notas=r2.notas?r2.titulo+"\n\n"+r2.notas:r2.titulo;["titulo","sanidad","gente","extra"].forEach(k=>delete r2[k]);({error}=await S.sb.from(table).upsert(r2));}
+      if(error)throw error;
     }catch(e){left.push(it);}
   }
   const sent=S.outbox.length-left.length;S.outbox=left;LS.set("outbox",left);
@@ -305,7 +307,7 @@ function card(r,showAutor){
   const fecha=isNaN(d)?"":d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"});
   return `<button class="card" data-open="${esc(r.id)}" data-g="${showAutor?1:0}">
     <div class="ph${ph?"":" noimg"}" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}
-      <div class="sp"><b>${esc(r.especie||"Sin especie")}</b>${big?`<span class="qty">${esc(big)}</span>`:""}</div></div>
+      <div class="sp"><span class="spt"><b>${esc(r.especie||"Sin especie")}</b>${r.titulo?`<em>${esc(r.titulo)}</em>`:""}</span>${big?`<span class="qty">${esc(big)}</span>`:""}</div></div>
     <div class="bd">
       <div class="meta"><span>📅 ${esc(fecha)}</span>${r.zona?`<span>📍 ${esc(r.zona)}</span>`:""}${r.terreno?`<span>🌲 ${esc(r.terreno)}</span>`:""}${r.altitud!=null?`<span>⛰️ ${esc(r.altitud)} m</span>`:""}</div>
       <div class="btns" style="gap:6px">${showAutor?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':""}${!showAutor&&r.compartir?'<span class="tag on">👥 Compartida</span>':""}${!showAutor&&!r.compartir&&!r._pend?'<span class="tag">🔒 Privada</span>':""}</div>
@@ -533,7 +535,7 @@ function kv(rows){const h=rows.filter(([,v])=>v!==""&&v!=null&&!(Array.isArray(v
 function openDetail(id,g){
   const r=findRec(id,g);if(!r)return;const t=r.tiempo||{};const ph=photoOf(r);
   const sh=$("#sheet");
-  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.especie||"Registro")}</h2></div></header>
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.especie||"Registro")}</h2></div></header>${r.titulo?`<div class="wrap"><p class="dettit">“${esc(r.titulo)}”</p></div>`:""}
   <div class="wrap det">
     ${ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:""}
     ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
@@ -598,6 +600,7 @@ function drawForm(){
     <fieldset><legend data-i="🍄">El hallazgo</legend>
       <span class="fieldlabel">¿Qué has encontrado?</span><input type="hidden" id="especie" value="${esc(F.especie||"")}">
       <div class="species" id="spg">${[...ESPECIES,...(F.especie&&!ESPECIES.includes(F.especie)?[F.especie]:[])].map(e=>`<button type="button" data-sp="${esc(e)}" aria-pressed="${F.especie===e}">${spDot(e)}${esc(e)}</button>`).join("")}</div>
+      <label class="f">Título <span class="h">(opcional, corto: se ve en la tarjeta)</span><input id="titulo" type="text" maxlength="70" value="${esc(F.titulo||"")}" placeholder="p. ej. Trompetas al lado mismo del camino"></label>
       <label class="f">Fecha y hora<input id="fecha" type="datetime-local" value="${esc(F._fechaLocal)}"></label>
       <div class="row2"><label class="f">Cantidad<input id="cantidad" type="number" inputmode="decimal" step="0.1" min="0" value="${F.cantidad??""}"></label>
       <label class="f">Unidad<select id="unidad"><option ${F.unidad!=="unidades"?"selected":""}>kg</option><option ${F.unidad==="unidades"?"selected":""}>unidades</option></select></label></div>
@@ -717,7 +720,7 @@ function openPicker(cb,obj){cb=cb||setPoint;obj=obj||F;
 function chipVal(name){const g=document.querySelector(`[data-chips="${name}"]`);if(!g)return undefined;const on=[...g.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.v);return g.dataset.multi==="1"?on:(on[0]||"");}
 function collect(){
   if(!$("#frm"))return;
-  F.especie=$("#especie").value;F._fechaLocal=$("#fecha").value||F._fechaLocal;F.notas=$("#notas").value.trim();
+  F.especie=$("#especie").value;F._fechaLocal=$("#fecha").value||F._fechaLocal;F.notas=$("#notas").value.trim();F.titulo=$("#titulo").value.trim();
   F.cantidad=num($("#cantidad").value);F.unidad=$("#unidad").value;F.altitud=num($("#altitud").value);F.orientacion=$("#orientacion").value;
   F.terreno=chipVal("terreno");F.arboles=chipVal("arboles");F.suelo=chipVal("suelo");F.estado=chipVal("estado");F.sanidad=chipVal("sanidad");F.gente=chipVal("gente");F.zona=$("#zona").value.trim();
   const s=chipVal("sitio");if(s!==undefined)F.sitio=s.startsWith("Solo")?"zona":"exacto";
@@ -725,7 +728,7 @@ function collect(){
 function buildRec(){
   return {id:F.id,user_id:S.me,fecha:new Date(F._fechaLocal).toISOString(),especie:F.especie,cantidad:F.cantidad,unidad:F.unidad,terreno:F.terreno||null,
     arboles:F.arboles&&F.arboles.length?F.arboles:null,altitud:F.altitud!=null?Math.round(F.altitud):null,orientacion:F.orientacion||null,suelo:F.suelo||null,estado:F.estado||null,sanidad:F.sanidad&&F.sanidad.length?F.sanidad:null,gente:F.gente&&F.gente.length?F.gente:null,
-    notas:F.notas||null,zona:F.zona||null,lat:F.lat,lon:F.lon,precision_m:F.precision_m,tiempo:F.tiempo||(F.lat!=null?{pendiente:true}:null),luna:luna(F._fechaLocal),
+    titulo:F.titulo||null,notas:F.notas||null,zona:F.zona||null,lat:F.lat,lon:F.lon,precision_m:F.precision_m,tiempo:F.tiempo||(F.lat!=null?{pendiente:true}:null),luna:luna(F._fechaLocal),
     foto:F._fotoChanged?(F._fotoData?`${S.me}/${F.id}.jpg`:null):(F.foto||null),compartir:!!F.compartir,sitio:F.sitio||"exacto",editado:new Date().toISOString()};
 }
 let saving=false;
@@ -741,7 +744,8 @@ async function save(){
     if(!navigator.onLine)throw new Error("network offline");
     if(F._fotoChanged&&F._fotoData){const up=await withTimeout(S.sb.storage.from("fotos").upload(rec.foto,await dataURLToBlob(F._fotoData),{upsert:true,contentType:"image/jpeg"}),40000);if(up.error)throw up.error;delete S.urls[rec.foto];}
     let {error}=await withTimeout(S.sb.from("registros").upsert(rec),20000);
-    if(error&&/sanidad|gente|extra/.test(error.message||"")){const r2={...rec};delete r2.sanidad;delete r2.gente;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado, pero falta actualizar la base de datos para guardar el estado y la gente",4500);}
+    if(error&&/titulo/.test(error.message||"")){const r2={...rec};if(r2.titulo)r2.notas=r2.notas?r2.titulo+"\n\n"+r2.notas:r2.titulo;delete r2.titulo;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado. El título se ha puesto en las notas hasta que actualices la base de datos",4500);}
+    if(error&&/sanidad|gente|extra/.test(error.message||"")){const r2={...rec};delete r2.sanidad;delete r2.gente;delete r2.titulo;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado, pero falta actualizar la base de datos para guardar el estado y la gente",4500);}
     if(error)throw error;
     if(F._fotoChanged&&!F._fotoData&&oldFoto)S.sb.storage.from("fotos").remove([oldFoto]);
     S.outbox=S.outbox.filter(o=>o.rec.id!==rec.id);LS.set("outbox",S.outbox);

@@ -339,3 +339,34 @@ details.guia[open]{padding-bottom:12px}
 .badge.ok{background:#e0f1e2;color:#1d4a25!important}.badge.no{background:#fbe4df;color:#5c1f14!important}
 .sprow small.senok{color:#2f7d3c;font-weight:700}.sprow small.senno{color:#b04431;font-weight:700}
 .parte{background:var(--surface2);border-radius:14px;padding:10px 12px;font-size:.92rem}.parte p{margin:6px 0}.parte a{font-weight:800;color:var(--moss)}
+/* Título corto de los hallazgos */
+.card .ph .sp .spt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.card .ph .sp .spt em{font-style:normal;font-weight:700;font-size:.92rem;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.6);line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .ph.noimg .sp .spt em{color:var(--muted);text-shadow:none}
+.dettit{font-size:1.05rem;font-weight:700;color:var(--muted);margin:2px 0 0}
+/* ¿Qué setas buscas? */
+.buscar{margin:4px 0 10px;display:grid;gap:6px}
+.buscar .chip{padding:8px 13px;min-height:40px;font-size:.88rem}
+.buscar .chip i{font-style:normal;background:none!important}
+.prevcard .spl,.prevcard .why{display:flex;flex-direction:column;gap:1px}
+.prevcard .why small{color:var(--muted)}
+.dotp{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.dotp.verde{background:#3fa34d}.dotp.ambar{background:#e3a21a}.dotp.rojo{background:#c8553d}
+.why.big{background:var(--surface2);border-radius:var(--r-sm);padding:8px 12px;margin:8px 0}
+.why.big p{margin:3px 0;font-weight:700}
+/* Gráfico de lluvia con litros y fechas */
+.rainwrap{overflow:visible}
+.rainbars{height:92px;gap:1px}
+.rainbars .rb{flex:1;min-width:0;border:0;padding:0;background:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;cursor:pointer}
+.rainbars .rb i{flex:none;min-width:0;display:block;width:100%;background:var(--sky);border-radius:3px 3px 0 0}
+.rainbars .rb.fut i{background:repeating-linear-gradient(45deg,#8fbfe0 0 3px,#b9d8ee 3px 6px)}
+.rainbars .rb.hoy i{outline:2px solid var(--seta);outline-offset:1px}
+.rainbars .rb.sel i{background:var(--seta)}
+.rainbars .rb em{font-style:normal;font-size:.62rem;font-weight:800;color:var(--fg);line-height:1;margin-bottom:2px;white-space:nowrap}
+.rainaxis{display:flex;gap:1px;padding:0 2px;margin-top:3px;height:16px}
+.rainaxis span{flex:1;min-width:0;font-size:.68rem;color:var(--muted);white-space:nowrap;overflow:visible;display:flex;justify-content:center}
+.raininfo{margin:6px 0 8px;font-size:.92rem;background:var(--surface2);border-radius:var(--r-sm);padding:8px 10px}
+.raintot{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+.raintot div{background:var(--surface2);border-radius:var(--r-sm);padding:8px 10px;display:flex;flex-direction:column}
+.raintot span{font-size:.78rem;color:var(--muted)}.raintot b{font-size:1.1rem}
+.raintot .fu{background:color-mix(in srgb,var(--sky) 18%,var(--surface2))}

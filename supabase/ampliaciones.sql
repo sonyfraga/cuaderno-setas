@@ -5,14 +5,16 @@
 alter table public.registros add column if not exists sanidad text[];
 alter table public.registros add column if not exists gente text[];
 alter table public.registros add column if not exists extra jsonb;
+alter table public.registros add column if not exists titulo text;
 
-create or replace view public.registros_grupo as
+drop view if exists public.registros_grupo;
+create view public.registros_grupo as
 select r.id, r.user_id, coalesce(m.nombre, split_part(m.email,'@',1)) as autor,
        r.fecha, r.especie, r.cantidad, r.unidad, r.terreno, r.arboles, r.altitud,
        r.orientacion, r.suelo, r.estado, r.notas, r.zona, r.sitio,
        case when r.sitio = 'exacto' then r.lat else round(r.lat::numeric, 1)::float8 end as lat,
        case when r.sitio = 'exacto' then r.lon else round(r.lon::numeric, 1)::float8 end as lon,
-       r.tiempo, r.luna, r.foto, r.creado, r.sanidad, r.gente, r.extra
+       r.tiempo, r.luna, r.foto, r.creado, r.sanidad, r.gente, r.extra, r.titulo
 from public.registros r
 left join public.miembros m on m.user_id = r.user_id
 where r.compartir and public.es_miembro();

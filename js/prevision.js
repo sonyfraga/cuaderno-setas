@@ -32,6 +32,8 @@ const ZONAS_BASE=[
   {nombre:"Soria (pinares)",lat:41.92,lon:-2.86},
   {nombre:"Urdiain y alrededores",lat:42.88,lon:-2.13}
 ];
+/* Setas que aguantan bien el frío */
+const FRIO=["Trompeta amarilla","Trompeta de la muerte","Negrilla (llanega negra)","Marzuelo","Lengua de vaca","Robellón (níscalo)"];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const kmEntre=(a,b)=>{const t=Math.PI/180,dLa=(b.lat-a.lat)*t,dLo=(b.lon-a.lon)*t;const h=Math.sin(dLa/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLo/2)**2;return 12742*Math.asin(Math.sqrt(h));};
 
@@ -81,36 +83,50 @@ function probDia(w,i,sp){
   const sLluvia=clamp((ll+fresca*.25)/p.ll,0,1.1);
   let tm=0,n=0,hel=0;for(let k=i-5;k<=i;k++)if(k>=0&&w.tmed[k]!=null){tm+=w.tmed[k];n++;if(w.tmin[k]!=null&&w.tmin[k]<-2)hel++;}
   tm=n?tm/n:null;
-  let sTemp=1;if(tm!=null){if(tm<p.t[0])sTemp=clamp(1-(p.t[0]-tm)/6,0,1);else if(tm>p.t[1])sTemp=clamp(1-(tm-p.t[1])/6,0,1);}
-  if(hel>=2)sTemp*=.35;else if(hel===1)sTemp*=.7;
+  let sTemp=1;if(tm!=null){if(tm<p.t[0])sTemp=clamp(1-(p.t[0]-tm)/5,0,1);else if(tm>p.t[1])sTemp=clamp(1-(tm-p.t[1])/5,0,1);}
+  // Heladas: las fuertes (menos de -2 °C) paran casi todo; muchas noches bajo cero enfrían el suelo y acaban la temporada
+  const aguanta=FRIO.includes(sp);
+  if(hel>=2)sTemp*=aguanta?.6:.3;else if(hel===1)sTemp*=aguanta?.85:.65;
+  let bajo0=0;for(let k=i-10;k<=i;k++)if(k>=0&&w.tmin[k]!=null&&w.tmin[k]<0)bajo0++;
+  if(bajo0>=6)sTemp*=aguanta?.75:.45;else if(bajo0>=3)sTemp*=aguanta?.9:.7;
   // Viento y aire seco de los últimos 3 días: secan el suelo y frenan la salida
   let vm=0,hm=0,nv=0,nh=0;for(let k=i-2;k<=i;k++){if(k<0)continue;if(w.viento&&w.viento[k]!=null){vm+=w.viento[k];nv++;}if(w.humedad&&w.humedad[k]!=null){hm+=w.humedad[k];nh++;}}
   vm=nv?vm/nv:null;hm=nh?hm/nh:null;
   let sAire=1;if(vm!=null){if(vm>40)sAire*=.75;else if(vm>30)sAire*=.87;}if(hm!=null){if(hm<55)sAire*=.85;else if(hm>85)sAire*=1.05;}
   const mes=+String(w.dias[i]).slice(5,7);
-  const sMes=p.m.includes(mes)?1:(p.m.includes(mes===1?12:mes-1)||p.m.includes(mes===12?1:mes+1))?.45:.08;
-  return {prob:Math.min(95,Math.round(95*Math.pow(clamp(sLluvia,0,1),.8)*sTemp*sMes*sAire)),lluvia:Math.round(ll),tmed:tm==null?null:Math.round(tm*10)/10,viento:vm==null?null:Math.round(vm),humedad:hm==null?null:Math.round(hm),sLluvia,sTemp,sMes,sAire};
+  // Época: los meses del principio y del final de su temporada cuentan menos que los centrales
+  const ant=mes===1?12:mes-1,sig=mes===12?1:mes+1;
+  const sMes=p.m.includes(mes)?((p.m.includes(ant)&&p.m.includes(sig))?1:.65):(p.m.includes(ant)||p.m.includes(sig))?.3:.05;
+  return {prob:Math.min(90,Math.round(90*clamp(sLluvia,0,1)*sTemp*sMes*Math.min(1,sAire))),bajo0,hel,lluvia:Math.round(ll),tmed:tm==null?null:Math.round(tm*10)/10,viento:vm==null?null:Math.round(vm),humedad:hm==null?null:Math.round(hm),sLluvia,sTemp,sMes,sAire};
 }
 
 /* Resumen para un sitio y una lista de especies: hoy y el mejor día de los próximos 9 */
 /* Señales reales: alguien del grupo la ha cogido hace poco, o el parte oficial dice que sale o que se ha acabado */
-function ajustar(prob,s){if(!s)return prob;if(s.tipo==="cogido")return Math.min(95,Math.max(prob+20,65));if(s.tipo==="sale")return Math.min(95,Math.max(prob+12,45));if(s.tipo==="poco")return Math.round(prob*.5);return prob;}
+function ajustar(prob,s,general){
+  if(s&&s.tipo==="cogido")return Math.min(92,Math.max(prob+20,65));
+  if(s&&s.tipo==="sale")return Math.min(90,Math.max(Math.round(prob*(general==="baja"?.8:1))+10,40));
+  if(s&&s.tipo==="poco")return Math.round(prob*.4);
+  // El parte dice que la temporada va a menos en la provincia: baja todo lo que no nombra
+  if(general==="baja")return Math.round(prob*.55);
+  if(general==="alta")return Math.min(90,Math.round(prob*1.1));
+  return prob;}
 function senalDe(senal,e){if(!senal||!senal.especies)return null;return senal.especies[e]||(/boletus/i.test(e)?senal.especies["Boletus"]:null)||null;}
-function prevision(w,especies,senal){
+function prevision(w,especies,senal,soloEstas){
   let sp=(especies&&especies.length?[...especies]:Object.keys(PERFIL).filter(k=>k!=="Otra"&&k!=="Boletus (otro)"));
-  if(senal&&senal.especies)Object.keys(senal.especies).forEach(e=>{if(PERFIL[e]&&!sp.includes(e)&&senal.especies[e].tipo!=="poco")sp.push(e);});
-  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.prob=ajustar(hoy.prob,s);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
-    for(let k=1;k<=15&&w.hoy+k<w.dias.length;k++){const x=ajustar(probDia(w,w.hoy+k,e).prob,s&&s.tipo==="poco"?s:null);if(x>mejor.prob+4)mejor={prob:x,dia:w.dias[w.hoy+k],off:k};}
+  if(!soloEstas&&senal&&senal.especies)Object.keys(senal.especies).forEach(e=>{if(PERFIL[e]&&!sp.includes(e)&&senal.especies[e].tipo!=="poco")sp.push(e);});
+  const gen=senal&&senal.general;
+  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.prob=ajustar(hoy.prob,s,gen);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
+    for(let k=1;k<=15&&w.hoy+k<w.dias.length;k++){const x=ajustar(probDia(w,w.hoy+k,e).prob,s&&s.tipo==="cogido"&&k>4?null:s,gen);if(x>mejor.prob+4)mejor={prob:x,dia:w.dias[w.hoy+k],off:k};}
     return {especie:e,hoy,mejor,senal:s};}).sort((a,b)=>Math.max(b.hoy.prob,b.mejor.prob*.9)-Math.max(a.hoy.prob,a.mejor.prob*.9));
   let l7=0,l15=0;for(let k=w.hoy-1;k>=w.hoy-15;k--){if(k<0)break;const mm=w.lluvia[k]||0;l15+=mm;if(k>=w.hoy-7)l7+=mm;}
   let prox=0;for(let k=w.hoy;k<w.hoy+7&&k<w.lluvia.length;k++)prox+=w.lluvia[k]||0;
-  return {especies:out,max:out.length?out[0].hoy.prob:0,lluvia7:Math.round(l7),lluvia15:Math.round(l15),lluviaProx:Math.round(prox),tmed:out.length?out[0].hoy.tmed:null};
+  return {especies:out,max:out.reduce((m,x)=>Math.max(m,x.hoy.prob),0),lluvia7:Math.round(l7),lluvia15:Math.round(l15),lluviaProx:Math.round(prox),tmed:out.length?out[0].hoy.tmed:null};
 }
 /* Mejor probabilidad para el sábado y el domingo que vienen */
 function finde(w,especies,senal){
   let best=null;
   for(let k=w.hoy;k<w.hoy+7&&k<w.dias.length;k++){const d=new Date(w.dias[k]+"T12:00").getDay();if(d!==6&&d!==0)continue;
-    (especies&&especies.length?especies:Object.keys(PERFIL).filter(e=>e!=="Otra")).forEach(e=>{const s=senalDe(senal,e);const p=ajustar(probDia(w,k,e).prob,s);if(!best||p>best.prob)best={prob:p,especie:e,dia:w.dias[k],off:k-w.hoy,senal:s};});}
+    (especies&&especies.length?especies:Object.keys(PERFIL).filter(e=>e!=="Otra")).forEach(e=>{const s=senalDe(senal,e);const p=ajustar(probDia(w,k,e).prob,s,senal&&senal.general);if(!best||p>best.prob)best={prob:p,especie:e,dia:w.dias[k],off:k-w.hoy,senal:s};});}
   return best;
 }
 const semaforo=p=>p>=60?{c:"verde",t:"Buen momento"}:p>=35?{c:"ambar",t:"Puede haber"}:{c:"rojo",t:"Poco probable"};
