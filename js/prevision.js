@@ -110,6 +110,8 @@ function probDia(w,i,sp){
 function ajustar(prob,s,general){
   if(s&&s.tipo==="cogido")return Math.min(92,Math.max(prob+20,65));
   if(s&&s.tipo==="sale")return Math.min(90,Math.max(Math.round(prob*(general==="baja"?.8:1))+10,40));
+  // Alguien de confianza dice que sale: sube menos que un hallazgo y se apaga en 7 días
+  if(s&&s.tipo==="dicen"){const f=Math.max(0,1-(s.dias||0)/7);return Math.min(85,Math.max(prob+Math.round(15*f),Math.round(35*f)));}
   if(s&&s.tipo==="poco")return Math.round(prob*.4);
   // El parte dice que la temporada va a menos en la provincia: baja todo lo que no nombra
   if(general==="baja")return Math.round(prob*.55);

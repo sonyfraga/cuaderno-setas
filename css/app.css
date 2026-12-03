@@ -371,3 +371,4 @@ details.guia[open]{padding-bottom:12px}
 .raintot span{font-size:.78rem;color:var(--muted)}.raintot b{font-size:1.1rem}
 .raintot .fu{background:color-mix(in srgb,var(--sky) 18%,var(--surface2))}
 .sitioacc{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+#dsp .chip i{font-style:normal;background:none!important}

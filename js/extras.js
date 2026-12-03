@@ -28,6 +28,7 @@ function porBusca(p){return buscaSel().map(k=>{const l=p.especies.filter(e=>k===
 function porQue(e,w,senal){
   const r=[];const h=e.hoy;
   if(e.senal&&e.senal.tipo==="cogido")r.push("✅ "+e.senal.txt);
+  else if(e.senal&&e.senal.tipo==="dicen")r.push("👂 "+e.senal.txt);
   else if(e.senal&&e.senal.tipo==="sale")r.push("📋 El parte oficial dice que se está cogiendo");
   else if(e.senal&&e.senal.tipo==="poco")r.push("📋 El parte oficial dice que ya casi no sale");
   if(senal&&senal.general==="baja")r.push("📋 El parte dice que la temporada se está acabando");
@@ -95,6 +96,11 @@ function senalSitio(s){
     if(out.especies[r.especie]&&out.especies[r.especie].tipo==="cogido")return;
     const d=Math.round((Date.now()-new Date(r.fecha))/864e5);
     out.especies[r.especie]={tipo:"cogido",txt:`${r.user_id&&r.user_id!==S.me?(r.autor||"Alguien del grupo"):"Tú"} la cogi${r.user_id&&r.user_id!==S.me?"ó":"ste"} ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
+  // "Me han dicho que sale": cuenta menos que un hallazgo y se va apagando en 7 días
+  RUMORES.filter(r=>Date.now()-new Date(r.fecha)<7*864e5&&PREV.kmEntre(r,s)<20).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha)).forEach(r=>{
+    const prev=out.especies[r.especie];if(prev&&prev.tipo!=="poco")return;
+    const d=Math.floor((Date.now()-new Date(r.fecha))/864e5);const quien=r.user_id&&r.user_id!==S.me?(r.autor||"Alguien del grupo"):"Te";
+    out.especies[r.especie]={tipo:"dicen",dias:d,txt:`${quien==="Te"?"Te han dicho":quien+" dice"} que sale${r.nota?" ("+r.nota+")":""} · ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
   return out;
 }
 async function fillPrev(){
@@ -108,7 +114,7 @@ async function fillPrev(){
     const lista=d.sitios.map((s,i)=>({s,i,p:prevDe(s)})).filter(x=>!estaOculto(x.s));
     if(orden==="lluvia")lista.sort((a,b)=>b.p.lluvia15-a.p.lluvia15);else lista.sort((a,b)=>b.p.max-a.p.max);
     const bus=buscaSel();const fin=(dw>=4||dw===0)?d.sitios.filter(s=>!estaOculto(s)).map(s=>({s,f:PREV.finde(s.w,especiesBusca()||s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
-    el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></div>
+    el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><span class="btns" style="gap:6px"><button class="btn small ghost" id="dicenBtn">👂 Me han dicho</button><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></span></div>
       ${viejo?`<p class="h">Sin conexión: previsión de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
       ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
       <div class="buscar"><b>¿Qué setas buscas?</b><div class="chips fchips"><button class="chip" data-bus="" aria-pressed="${!bus.length}">Todas</button>${BUSCAR.map(([k,n])=>`<button class="chip" data-bus="${esc(k)}" aria-pressed="${bus.includes(k)}">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
@@ -127,7 +133,7 @@ async function fillPrev(){
       ${nOcul?`<button class="btn small ghost" id="verOcultos">👁️ Volver a mostrar ${nOcul} sitio${nOcul>1?"s":""} oculto${nOcul>1?"s":""}</button>`:""}
       <p class="h">Calculado con la lluvia y la temperatura de las últimas semanas y la época de cada seta (como sporas.io). Es una orientación, no una garantía.</p>`;
     el.querySelectorAll("[data-sitio]").forEach(b=>b.onclick=()=>openSitio(+b.dataset.sitio));
-    el.querySelector("#avisosBtn").onclick=openAvisos;
+    el.querySelector("#avisosBtn").onclick=openAvisos;el.querySelector("#dicenBtn").onclick=openDicen;
     const vo=el.querySelector("#verOcultos");if(vo)vo.onclick=()=>{LS.set("sitio_ocultos",[]);pintar(d,viejo);guardarAvisosCfg();};
     buscarPueblos(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
     cargarTierras(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
@@ -530,7 +536,42 @@ function extrasAjustes(sh){
   lo.before(box);
   box.querySelector("#xav").onclick=openAvisos;box.querySelector("#xgpx").onclick=exportarGPX;box.querySelector("#xjson").onclick=exportarCopia;box.querySelector("#xin").onclick=importarGPX;
 }
-function extrasDatos(){refreshHeat();if(MAPSP_PINT)MAPSP_PINT();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
+/* ====================== "Me han dicho que sale" ====================== */
+let RUMORES=LS.get("rumores",[]);
+async function cargarRumores(){if(!S.sb||!S.miembro)return;try{
+  const [a,b]=await Promise.all([S.sb.from("rumores").select("*").gte("fecha",new Date(Date.now()-15*864e5).toISOString()),S.sb.from("rumores_grupo").select("*").neq("user_id",S.me)]);
+  if(a.error&&b.error)return;RUMORES=[...(a.data||[]),...(b.data||[])];LS.set("rumores",RUMORES);if(S.tab==="diario"&&PREVD)fillPrev();}catch(e){}}
+function openDicen(){
+  const sitios=(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s));let sel=null,punto=null;
+  const sh=$("#sheet");
+  const mios=RUMORES.filter(r=>r.user_id===S.me&&Date.now()-new Date(r.fecha)<7*864e5);
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>👂 Me han dicho</h2></div></header>
+  <div class="wrap det">
+    <p>Si alguien de confianza (un amigo, una cuenta setera…) dice que ya está saliendo una seta en una zona, apúntalo aquí. <b>No es un hallazgo tuyo</b>: solo sube un poco la probabilidad de esa seta en esa zona durante unos días.</p>
+    <span class="fieldlabel">¿Qué seta?</span><div class="chips" id="dsp">${BUSCAR.map(([k,n])=>`<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="false">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
+    <span class="fieldlabel">¿Dónde?</span><div class="chips" id="dzo">${sitios.map((s,i)=>`<button type="button" class="chip" data-i="${i}" aria-pressed="false">📍 ${esc(nombreDe(s))}</button>`).join("")}<button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button></div>
+    <p class="h" id="dgps"></p>
+    <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero"></label>
+    <div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="true"><span class="k"></span><span class="tx"><b>Avisar también al grupo</b><span>Les subirá la probabilidad a ellos también</span></span></div>
+    <p class="err" id="derr"></p><button class="btn primary" id="dok">Guardar</button>
+    ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc(r.zona||"")}${r.nota?" · "+esc(r.nota):""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
+  </div>`;
+  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
+  const uno=(box,b)=>{box.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b));};
+  $("#dsp").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;uno($("#dsp"),b);sel=b.dataset.k;};
+  $("#dzo").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;uno($("#dzo"),b);
+    if(b.dataset.gps){punto=null;$("#dgps").textContent="Buscando tu posición…";navigator.geolocation.getCurrentPosition(p=>{punto={lat:p.coords.latitude,lon:p.coords.longitude,zona:"Mi posición"};$("#dgps").textContent="📍 Posición apuntada.";},()=>{$("#dgps").textContent="No se pudo saber dónde estás. Elige una de tus zonas.";},{enableHighAccuracy:true,timeout:15000});}
+    else{const s=sitios[+b.dataset.i];punto={lat:s.lat,lon:s.lon,zona:nombreDe(s)};$("#dgps").textContent="";}};
+  $("#dsw").onclick=()=>$("#dsw").setAttribute("aria-checked",$("#dsw").getAttribute("aria-checked")!=="true");
+  sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const {error}=await S.sb.from("rumores").delete().eq("id",b.dataset.del);if(error){toast("No se pudo quitar");return;}RUMORES=RUMORES.filter(r=>r.id!==b.dataset.del);LS.set("rumores",RUMORES);toast("Quitado");openDicen();fillPrev();});
+  $("#dok").onclick=async()=>{const err=$("#derr");err.textContent="";
+    if(!sel){err.textContent="Elige qué seta.";return;}if(!punto){err.textContent="Elige dónde.";return;}
+    const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:$("#dnota").value.trim()||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};
+    $("#dok").disabled=true;const {data,error}=await S.sb.from("rumores").insert(rec).select().single();$("#dok").disabled=false;
+    if(error){err.textContent=/rumores/.test(error.message||"")?"Falta un paso en la base de datos (ejecutar solicitudes.sql).":isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+error.message;return;}
+    RUMORES.push(data);LS.set("rumores",RUMORES);closeSheet();toast("Apuntado. Ya cuenta en «¿Toca ir?»");fillPrev();guardarAvisosCfg();};
+}
+function extrasDatos(){cargarRumores();refreshHeat();if(MAPSP_PINT)MAPSP_PINT();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
 setTimeout(()=>{comprobarAvisosApp();vigilarSalida();},4000);
 
 /* ====================== Filtro por tipo de seta (diario, grupo y mapa) ====================== */

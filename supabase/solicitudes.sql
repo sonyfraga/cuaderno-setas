@@ -1,4 +1,4 @@
--- Cuaderno de Setas · "Quieren entrar": quien se registra sin estar invitado aparece en Grupo para aceptarle.
+-- Cuaderno de Setas · "Quieren entrar" (aceptar a quien se registra) y "Me han dicho que sale".
 -- Pegar entero en Supabase > SQL Editor > Run. Se puede ejecutar más de una vez.
 
 create table if not exists public.solicitudes (
@@ -54,3 +54,26 @@ begin
   delete from public.solicitudes where email = s.email;
 end $$;
 grant execute on function public.aceptar(text) to authenticated;
+
+-- ---------- "Me han dicho que sale" (avisos de otros, no son hallazgos) ----------
+create table if not exists public.rumores (
+  id        uuid primary key default gen_random_uuid(),
+  user_id   uuid not null default auth.uid() references auth.users on delete cascade,
+  especie   text not null,
+  lat       double precision not null,
+  lon       double precision not null,
+  zona      text,
+  nota      text,
+  fecha     timestamptz not null default now(),
+  compartir boolean not null default true
+);
+alter table public.rumores enable row level security;
+drop policy if exists "rumores: los míos" on public.rumores;
+create policy "rumores: los míos" on public.rumores for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.es_miembro());
+drop view if exists public.rumores_grupo;
+create view public.rumores_grupo as
+select r.id, r.user_id, coalesce(m.nombre, split_part(m.email,'@',1)) as autor, r.especie, r.lat, r.lon, r.zona, r.nota, r.fecha
+from public.rumores r left join public.miembros m on m.user_id = r.user_id
+where r.compartir and r.fecha > now() - interval '15 days' and public.es_miembro();
+grant select on public.rumores_grupo to authenticated;
