@@ -6,9 +6,9 @@ const ESPECIES = ["Boletus","Trompeta amarilla","Seta de cardo","Rebozuelo","Mar
 const ZONAS = ["Pirineo aragonés","Sierra de Albarracín","Soria (pinares)","Urdiain y alrededores"];
 const TERRENOS=["Pinar","Hayedo","Robledal","Encinar","Abetal","Pradera / pasto","Campo de cardos","Mixto"];
 const ARBOLES=["Pino silvestre","Pino negro","Pino laricio","Haya","Roble","Encina","Abeto","Castaño","Jara","Cardo corredor"];
-const ORIENT=["Norte","Sur","Este","Oeste","Llano"];
+const ORIENT=["Norte","Noreste","Este","Sureste","Sur","Suroeste","Oeste","Noroeste","Llano"];
 const ESTADO=["Jóvenes","En su punto","Pasadas"];
-const SUELO=["Seco","Húmedo","Encharcado"];
+const SUELO=["Muy seco","Seco","Algo húmedo","Húmedo","Muy húmedo","Encharcado"];
 const DIRS=["N","NE","E","SE","S","SO","O","NO"];
 
 /* ---------- Utilidades ---------- */
@@ -86,6 +86,19 @@ async function compress(file){
 }
 const blobToDataURL=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(b);});
 const dataURLToBlob=async d=>(await fetch(d)).blob();
+
+/* ---------- Altitud y orientación de la ladera (modelo de elevación de 90 m, Open-Meteo) ---------- */
+async function fetchTerreno(lat,lon){
+  const d=110,dLat=d/111320,dLon=d/(111320*Math.cos(lat*Math.PI/180));
+  const P=[[lat,lon],[lat+dLat,lon],[lat-dLat,lon],[lat,lon+dLon],[lat,lon-dLon]];
+  const q=`latitude=${P.map(p=>p[0].toFixed(6)).join(",")}&longitude=${P.map(p=>p[1].toFixed(6)).join(",")}`;
+  const r=await withTimeout(fetch(`https://api.open-meteo.com/v1/elevation?${q}`),10000);if(!r.ok)throw new Error("elev "+r.status);
+  const e=(await r.json()).elevation;if(!e||e.length<5||e.some(v=>v==null))throw new Error("elev");
+  const dzN=(e[1]-e[2])/(2*d),dzE=(e[3]-e[4])/(2*d);const pend=Math.hypot(dzN,dzE);
+  const ORI8=["Norte","Noreste","Este","Sureste","Sur","Suroeste","Oeste","Noroeste"];
+  let orient="Llano";if(pend>0.05){const b=(Math.atan2(-dzE,-dzN)*180/Math.PI+360)%360;orient=ORI8[Math.round(b/45)%8];}
+  return {altitud:Math.round(e[0]),orientacion:orient,pendiente:Math.round(pend*100)};
+}
 
 /* ---------- Tiempo automático (Open-Meteo) ---------- */
 const cardinal=deg=>deg==null?"":DIRS[Math.round(((deg%360)+360)%360/45)%8];
@@ -233,7 +246,8 @@ async function flushOutbox(){
   for(const it of S.outbox){
     try{
       const rec=it.rec;
-      if(rec.tiempo&&rec.tiempo.pendiente&&rec.lat!=null){try{rec.tiempo=await fetchTiempo(rec.lat,rec.lon,it.fechaLocal);if(rec.altitud==null&&rec.tiempo.elev!=null)rec.altitud=rec.tiempo.elev;}catch(e){}}
+      if(rec.tiempo&&rec.tiempo.pendiente&&rec.lat!=null){try{rec.tiempo=await fetchTiempo(rec.lat,rec.lon,it.fechaLocal);}catch(e){}}
+      if(rec.lat!=null&&(rec.altitud==null||!rec.orientacion)){try{const t=await fetchTerreno(rec.lat,rec.lon);if(rec.altitud==null)rec.altitud=t.altitud;if(!rec.orientacion)rec.orientacion=t.orientacion;}catch(e){}}
       if(it.foto){const blob=await dataURLToBlob(it.foto);const path=`${S.me}/${rec.id}.jpg`;
         const up=await S.sb.storage.from("fotos").upload(path,blob,{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;rec.foto=path;}
       const {error}=await S.sb.from("registros").upsert(rec);if(error)throw error;
@@ -338,9 +352,111 @@ function initMap(){
     b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
     L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);locateMe();});return b;}});
   MAP.addControl(new Loc());
+  const Off=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.title="Mapas sin conexión";b.setAttribute("aria-label","Mapas sin conexión");
+    b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+    L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);openOffline();});return b;}});
+  MAP.addControl(new Off());
   ME_L=L.layerGroup().addTo(MAP);
+  RUTA_L=L.layerGroup().addTo(MAP);
+  const Ruta=L.Control.extend({options:{position:"bottomleft"},onAdd(){const d=L.DomUtil.create("div","routebar");d.id="routebar";L.DomEvent.disableClickPropagation(d);return d;}});
+  MAP.addControl(new Ruta());drawRuta(true);
   refreshMapLayers(true);
 }
+/* ---------- Ruta andando y vuelta al coche ---------- */
+let RUTA=LS.get("ruta",null),RUTA_L=null,WATCH=null,WAKE=null,LASTPOS=null;
+const dist=(a,b)=>{const R=6371000,t=Math.PI/180,dLa=(b[0]-a[0])*t,dLo=(b[1]-a[1])*t;const h=Math.sin(dLa/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+const rumbo=(a,b)=>{const t=Math.PI/180,y=Math.sin((b[1]-a[1])*t)*Math.cos(b[0]*t),x=Math.cos(a[0]*t)*Math.sin(b[0]*t)-Math.sin(a[0]*t)*Math.cos(b[0]*t)*Math.cos((b[1]-a[1])*t);return (Math.atan2(y,x)/t+360)%360;};
+const RUMBOS=["norte","noreste","este","sureste","sur","suroeste","oeste","noroeste"];
+const fmtDist=m=>m<1000?`${Math.round(m/10)*10} m`:`${(m/1000).toFixed(1).replace(".",",")} km`;
+function rutaLen(){let s=0;const p=RUTA?RUTA.pts:[];for(let i=1;i<p.length;i++)s+=dist(p[i-1],p[i]);return s;}
+function saveRuta(){LS.set("ruta",RUTA);}
+async function keepAwake(){try{if(RUTA&&RUTA.activa&&"wakeLock" in navigator&&document.visibilityState==="visible"&&!WAKE){WAKE=await navigator.wakeLock.request("screen");WAKE.addEventListener("release",()=>{WAKE=null;});}}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){keepAwake();if(RUTA&&RUTA.activa)startWatch();}});
+function startWatch(){
+  if(WATCH!=null||!navigator.geolocation)return;
+  WATCH=navigator.geolocation.watchPosition(p=>{
+    const ll=[+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6)];LASTPOS={ll,acc:p.coords.accuracy};
+    if(RUTA&&RUTA.activa&&p.coords.accuracy<=60){const last=RUTA.pts[RUTA.pts.length-1];if(!last||dist(last,ll)>=12){RUTA.pts.push(ll);if(RUTA.pts.length>5000)RUTA.pts.splice(1,1);saveRuta();}}
+    drawRuta(false);
+  },()=>{},{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+}
+function stopWatch(){if(WATCH!=null){navigator.geolocation.clearWatch(WATCH);WATCH=null;}if(WAKE){WAKE.release().catch(()=>{});WAKE=null;}}
+function startRuta(){
+  if(!navigator.geolocation){toast("Este móvil no da la ubicación");return;}
+  toast("Buscando tu posición para marcar el coche…");
+  navigator.geolocation.getCurrentPosition(p=>{const car=[+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6)];
+    RUTA={car,pts:[car],inicio:new Date().toISOString(),activa:true};saveRuta();startWatch();keepAwake();drawRuta(true);toast("Coche marcado. Grabando tu ruta.");},
+    ()=>toast("No se pudo obtener la ubicación. Activa el GPS y vuelve a probar."),{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+}
+function drawRuta(center){
+  if(!MAP||!RUTA_L)return;RUTA_L.clearLayers();const bar=document.getElementById("routebar");
+  if(RUTA){
+    if(RUTA.pts.length>1)L.polyline(RUTA.pts,{color:"#1a73e8",weight:5,opacity:.85}).addTo(RUTA_L);
+    L.marker(RUTA.car,{icon:L.divIcon({className:"",html:'<div class="carpin">🚗</div>',iconSize:[34,34],iconAnchor:[17,17]}),title:"Coche"}).addTo(RUTA_L);
+    const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];
+    if(here){L.circleMarker(here,{radius:8,color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1}).addTo(RUTA_L);
+      if(dist(here,RUTA.car)>30)L.polyline([here,RUTA.car],{color:"#a8571f",weight:3,dashArray:"6 8"}).addTo(RUTA_L);}
+    if(center)MAP.fitBounds(L.latLngBounds([...RUTA.pts,RUTA.car]).pad(0.3),{maxZoom:16});
+  }
+  if(!bar)return;
+  if(!RUTA){bar.innerHTML='<button class="btn primary" id="rStart">🚗 Marcar el coche y grabar la ruta</button>';$("#rStart").onclick=startRuta;return;}
+  const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const dCar=here?dist(here,RUTA.car):0;
+  const mins=Math.round((Date.now()-new Date(RUTA.inicio))/60000);
+  const toCar=dCar>30?`El coche está a <b>${fmtDist(dCar)}</b> hacia el <b>${RUTA_DIR(here)}</b>`:"Estás junto al coche";
+  bar.innerHTML=`<div class="rinfo">${RUTA.activa?"Grabando":"Ruta terminada"} · ${fmtDist(rutaLen())} · ${mins<60?mins+" min":Math.floor(mins/60)+" h "+(mins%60)+" min"}<br>${toCar}</div>
+    <div class="btns"><button class="btn small" id="rCar">Ver el coche</button>${RUTA.activa?'<button class="btn small" id="rStop">Terminar</button>':'<button class="btn small" id="rDel">Borrar ruta</button>'}</div>`;
+  $("#rCar").onclick=()=>{const h=LASTPOS?LASTPOS.ll:null;MAP.fitBounds(L.latLngBounds(h?[h,RUTA.car]:[RUTA.car]).pad(0.3),{maxZoom:17});};
+  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;saveRuta();stopWatch();drawRuta(false);toast("Ruta terminada");};
+  const dl=$("#rDel");if(dl)dl.onclick=()=>{if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="¿Borrar?";return;}RUTA=null;saveRuta();drawRuta(false);};
+}
+const RUTA_DIR=here=>RUMBOS[Math.round(rumbo(here,RUTA.car)/45)%8];
+if(RUTA&&RUTA.activa){startWatch();keepAwake();}
+
+/* ---------- Mapas sin conexión ---------- */
+function tilesForView(){
+  const b=MAP.getBounds(),z0=Math.max(10,Math.floor(MAP.getZoom()));const out=[];const seen=new Set();
+  MAP.eachLayer(l=>{
+    if(!(l instanceof L.TileLayer))return;const isWms=!!l.wmsParams;
+    const zmax=isWms?16:Math.min(l.options.maxNativeZoom||17,17);
+    for(let z=z0;z<=zmax;z++){
+      if(l.options.minZoom&&z<l.options.minZoom)continue;
+      const a=MAP.project(b.getNorthWest(),z).divideBy(256).floor(),c=MAP.project(b.getSouthEast(),z).divideBy(256).floor();
+      for(let x=a.x;x<=c.x;x++)for(let y=a.y;y<=c.y;y++){
+        let url;if(isWms){const co=L.point(x,y);co.z=z;url=l.getTileUrl(co);}else url=L.Util.template(l._url,L.extend({x,y,z,s:"a",r:""},l.options));
+        if(!seen.has(url)){seen.add(url);out.push(url);}
+      }}
+  });
+  return out;
+}
+async function openOffline(){
+  const sh=$("#sheet");const zonas=LS.get("mapasOffline",[]);let usado="";
+  try{const e=await navigator.storage.estimate();usado=`Ocupan unos ${Math.round((e.usage||0)/1048576)} MB en el móvil.`;}catch(e){}
+  const urls=tilesForView();const mb=Math.max(1,Math.round(urls.length*18/1024));
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Mapas sin conexión</h2></div></header>
+  <div class="wrap det">
+    <p style="margin:0">Antes de salir, con wifi, coloca el mapa en la zona a la que vais, con las capas que quieras ver (por ejemplo el topográfico o la ortofoto y los pinares). Pulsa descargar y luego podrás verla en el monte sin cobertura.</p>
+    ${urls.length>6000?`<p class="notice">La zona que se ve es demasiado grande (${urls.length} trozos de mapa). Acerca el mapa un poco y vuelve a pulsar el botón.</p>`:
+      `<button class="btn primary" id="dl">Descargar lo que se ve ahora (unos ${mb} MB)</button>`}
+    <p class="h" id="dlp" aria-live="polite"></p>
+    <h3>Zonas descargadas</h3>
+    ${zonas.length?`<div class="members">${zonas.map(z=>`<div class="member"><div class="n">${esc(z.nombre)}<small>${esc(new Date(z.fecha).toLocaleDateString("es-ES"))} · ${z.n} trozos</small></div></div>`).join("")}</div><p class="h">${usado}</p><button class="btn danger" id="dlDel">Borrar todos los mapas descargados</button>`:'<p class="h">Todavía no has descargado ninguna zona.</p>'}
+  </div>`;
+  sh.hidden=false;sh.querySelector("[data-close]").onclick=closeSheet;
+  const dd=$("#dlDel");if(dd)dd.onclick=async()=>{if(dd.dataset.sure!=="1"){dd.dataset.sure="1";dd.textContent="¿Seguro? Pulsa otra vez";return;}await caches.delete("tiles");LS.set("mapasOffline",[]);toast("Mapas borrados");openOffline();};
+  const dl=$("#dl");if(!dl)return;
+  dl.onclick=async()=>{
+    if(!navigator.onLine){toast("Necesitas conexión para descargar");return;}
+    dl.disabled=true;try{await navigator.storage.persist();}catch(e){}
+    const cache=await caches.open("tiles");let done=0,fail=0,i=0;const prog=$("#dlp");
+    const worker=async()=>{while(i<urls.length){const u=urls[i++];try{if(!(await cache.match(u))){const r=await fetch(u,{mode:"cors"});if(!r.ok)throw 0;await cache.put(u,r);}done++;}catch(e){fail++;}
+      if(prog&&(done+fail)%20===0)prog.textContent=`Descargando… ${Math.round((done+fail)/urls.length*100)}%`;}};
+    await Promise.all([1,2,3,4,5,6].map(worker));
+    const c=MAP.getCenter();const z=LS.get("mapasOffline",[]);
+    z.unshift({nombre:`Zona en ${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}`,fecha:new Date().toISOString(),n:done});LS.set("mapasOffline",z.slice(0,50));
+    toast(fail?`Descargado, aunque faltaron ${fail} trozos`:"Zona descargada: ya la puedes ver sin cobertura",4000);openOffline();
+  };
+}
+
 function locateMe(){
   if(!navigator.geolocation){toast("Este móvil no da la ubicación");return;}
   toast("Buscando tu posición…");
@@ -369,7 +485,7 @@ function openDetail(id,g){
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.especie||"Registro")}</h2></div></header>
   <div class="wrap det">
     ${ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:""}
-    <div>${g?`<span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}</span>`:r._pend?'<span class="tag warn">Pendiente de subir</span>':r.compartir?'<span class="tag">Compartido con el grupo</span>':'<span class="tag">Privado</span>'}</div>
+    ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
     ${kv([["Fecha",fmtFecha(r.fecha)],["Zona",r.zona],["Punto",r.lat!=null?coordTxt(r.lat,r.lon)+(g&&r.sitio==="zona"?" (zona aproximada)":r.precision_m?` (±${r.precision_m} m)`:""):""]])}
     ${r.lat!=null?`<div class="btns"><button class="btn ghost" data-onmap>Ver en el mapa</button><a class="btn ghost" href="${gmaps(r.lat,r.lon)}" target="_blank" rel="noopener">Cómo llegar</a></div>`:""}
     <h3>Hallazgo</h3>
@@ -383,6 +499,11 @@ function openDetail(id,g){
   sh.hidden=false;sh.scrollTop=0;
   sh.querySelector("[data-close]").onclick=closeSheet;
   const om=sh.querySelector("[data-onmap]");if(om)om.onclick=()=>{closeSheet();setTab("mapa");MAP.setView([r.lat,r.lon],15);};
+  const quick=async patch=>{try{if(!navigator.onLine)throw new Error("network");const {error}=await S.sb.from("registros").update({...patch,editado:new Date().toISOString()}).eq("id",r.id);if(error)throw error;
+      Object.assign(r,patch);LS.set("cache_mine",S.mine);toast(r.compartir?(r.sitio==="zona"?"Compartido, solo la zona":"Compartido con el grupo"):"Ya no se comparte");openDetail(id,g);render();}
+    catch(e){toast(isNetErr(e)?"Sin conexión: prueba cuando tengas cobertura.":"No se pudo cambiar.");}};
+  const dsw=sh.querySelector("#dsw");if(dsw){const tg=()=>quick({compartir:!r.compartir});dsw.onclick=tg;dsw.onkeydown=e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();tg();}};}
+  const dsi=sh.querySelector("#dsitio");if(dsi)dsi.onclick=()=>quick({sitio:r.sitio==="zona"?"exacto":"zona"});
   if(!g){sh.querySelector("[data-edit]").onclick=()=>openForm(r);
     const del=sh.querySelector("[data-del]");del.onclick=async()=>{
       if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="¿Seguro? Pulsa otra vez";return;}
@@ -405,7 +526,7 @@ function openForm(rec){
   if(!S.miembro){toast("Entra primero en tu cuenta");return;}
   const editing=!!rec;
   F=rec?JSON.parse(JSON.stringify(rec)):{id:uuid(),fecha:localISO(new Date()),especie:"",cantidad:null,unidad:"kg",terreno:"",arboles:[],altitud:null,orientacion:"",suelo:"",estado:"",notas:"",zona:"",lat:null,lon:null,precision_m:null,tiempo:null,compartir:false,sitio:"exacto",foto:null};
-  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._edit=editing;F._fotoData=rec&&rec._pend?rec._local:"";F._fotoChanged=false;F._wxKey="";
+  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._altManual=!!(rec&&rec.altitud!=null);F._oriManual=!!(rec&&rec.orientacion);F._edit=editing;F._fotoData=rec&&rec._pend?rec._local:"";F._fotoChanged=false;F._wxKey="";
   drawForm();
   if(!editing)useGPS(true);
 }
@@ -427,6 +548,7 @@ function drawForm(){
       <label class="f">Unidad<select id="unidad"><option ${F.unidad!=="unidades"?"selected":""}>kg</option><option ${F.unidad==="unidades"?"selected":""}>unidades</option></select></label></div>
       <span class="fieldlabel">Terreno</span>${chipGroup("terreno",TERRENOS,F.terreno)}
       <span class="fieldlabel">Árboles cercanos (puedes marcar varios)</span>${chipGroup("arboles",ARBOLES,F.arboles,true)}
+      <span class="h" id="terrTxt">${F.lat!=null&&F.orientacion?"":"La altitud y la orientación se calculan solas con el punto."}</span>
       <div class="row2"><label class="f">Altitud (m)<input id="altitud" type="number" inputmode="numeric" step="10" value="${F.altitud??""}"></label>
       <label class="f">Orientación<select id="orientacion"><option value="">—</option>${ORIENT.map(o=>`<option ${F.orientacion===o?"selected":""}>${o}</option>`).join("")}</select></label></div>
       <span class="fieldlabel">Suelo</span>${chipGroup("suelo",SUELO,F.suelo)}
@@ -472,22 +594,32 @@ function drawForm(){
       const parts=[];const fromGallery=e.target.id==="gal";
       if(ex&&ex.lat!=null&&(fromGallery||F.lat==null)){F.lat=ex.lat;F.lon=ex.lon;F.precision_m=null;parts.push("ubicación");if(ex.alt!=null&&F.altitud==null){F.altitud=ex.alt;parts.push("altitud");}}
       const fd=ex&&exifDate(ex.fecha);if(fd&&fromGallery&&!F._edit){F._fechaLocal=fd;parts.push("fecha");}
-      drawForm();$("#exifmsg").textContent=parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:"Foto lista.";if(parts.length)autoWeather(true);
+      drawForm();$("#exifmsg").textContent=parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:"Foto lista.";if(parts.length){autoWeather(true);autoTerreno();}
     }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
   $("#cam").onchange=onFile;$("#gal").onchange=onFile;
   const nf=$("#nofoto");if(nf)nf.onclick=()=>{collect();F._fotoData="";F._fotoChanged=true;drawForm();};
+  $("#altitud").oninput=()=>{F._altManual=true;};$("#orientacion").onchange=()=>{F._oriManual=true;};
   $("#save").onclick=save;
+}
+async function autoTerreno(){
+  if(!F||F.lat==null)return;const key=`${F.lat.toFixed(4)},${F.lon.toFixed(4)}`;if(F._terrKey===key)return;F._terrKey=key;
+  const tt=$("#terrTxt");if(tt)tt.textContent="Calculando altitud y orientación…";
+  try{const t=await fetchTerreno(F.lat,F.lon);if(F._terrKey!==key)return;F.pendiente=t.pendiente;
+    if(!F._altManual){F.altitud=t.altitud;const a=$("#altitud");if(a)a.value=t.altitud;}
+    if(!F._oriManual){F.orientacion=t.orientacion;const o=$("#orientacion");if(o)o.value=t.orientacion;}
+    const t2=$("#terrTxt");if(t2)t2.textContent=`Calculado con el mapa de relieve: ladera ${t.orientacion==="Llano"?"llana":"orientada al "+t.orientacion.toLowerCase()}, pendiente ${t.pendiente}%.`;
+  }catch(e){F._terrKey="";const t2=$("#terrTxt");if(t2)t2.textContent=isNetErr(e)?"Sin cobertura: la altitud y la orientación se calcularán al subirlo.":"";}
 }
 function setPoint(lat,lon,acc){
   F.lat=+lat.toFixed(6);F.lon=+lon.toFixed(6);F.precision_m=acc!=null?Math.round(acc):null;
   const lt=$("#locTxt");if(lt)lt.textContent=`📍 ${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`;
-  autoWeather(true);
+  autoWeather(true);autoTerreno();
 }
 function useGPS(silent){
   if(!navigator.geolocation){if(!silent)toast("Este móvil no da la ubicación");return;}
   const lt=$("#locTxt");if(lt&&F.lat==null)lt.textContent="Buscando tu posición…";
   navigator.geolocation.getCurrentPosition(p=>{if(!F||!$("#frm"))return;collect();setPoint(p.coords.latitude,p.coords.longitude,p.coords.accuracy);
-      if(p.coords.altitude!=null&&F.altitud==null){F.altitud=Math.round(p.coords.altitude);const a=$("#altitud");if(a)a.value=F.altitud;}},
+      if(!navigator.onLine&&p.coords.altitude!=null&&!F._altManual&&F.altitud==null){F.altitud=Math.round(p.coords.altitude);const a=$("#altitud");if(a)a.value=F.altitud;}},
     ()=>{const l=$("#locTxt");if(l&&F.lat==null)l.textContent="No se pudo obtener la ubicación. Actívala o elige el punto en el mapa.";},
     {enableHighAccuracy:true,timeout:20000,maximumAge:60000});
 }
@@ -496,7 +628,7 @@ async function autoWeather(force){
   if(!force&&F._wxKey===key)return;if(F._wxKey===key&&F.tiempo&&!F.tiempo.pendiente)return;
   F._wxKey=key;const w=$("#wx");if(w)w.innerHTML='<span class="h">Buscando el tiempo de ese día…</span>';
   try{const t=await fetchTiempo(F.lat,F.lon,F._fechaLocal);if(F._wxKey!==key)return;F.tiempo=t;
-    if(F.altitud==null&&t.elev!=null){F.altitud=t.elev;const a=$("#altitud");if(a&&!a.value)a.value=t.elev;}
+
     const w2=$("#wx");if(w2)w2.innerHTML=tiempoHTML(t);}
   catch(e){F.tiempo={pendiente:true};const w2=$("#wx");if(w2)w2.innerHTML=isNetErr(e)?tiempoHTML(F.tiempo):'<span class="h">No hay datos del tiempo para esa fecha.</span>';}
 }
@@ -532,7 +664,8 @@ async function save(){
   if(!F.especie){err.textContent="Elige la especie para poder guardar.";$("#especie").focus();return;}
   if(F.compartir&&F.sitio==="zona"&&!F.zona){err.textContent="Escribe la zona para compartir solo la zona.";$("#zona").focus();return;}
   saving=true;const btn=$("#save");btn.disabled=true;btn.textContent="Guardando…";
-  if(F.lat!=null&&(!F.tiempo||F.tiempo.pendiente)&&navigator.onLine){try{F.tiempo=await fetchTiempo(F.lat,F.lon,F._fechaLocal);if(F.altitud==null&&F.tiempo.elev!=null)F.altitud=F.tiempo.elev;}catch(e){}}
+  if(F.lat!=null&&(!F.tiempo||F.tiempo.pendiente)&&navigator.onLine){try{F.tiempo=await fetchTiempo(F.lat,F.lon,F._fechaLocal);}catch(e){}}
+  if(F.lat!=null&&(F.altitud==null||!F.orientacion)&&navigator.onLine){try{const t=await fetchTerreno(F.lat,F.lon);if(F.altitud==null)F.altitud=t.altitud;if(!F.orientacion)F.orientacion=t.orientacion;}catch(e){}}
   const rec=buildRec();const oldFoto=F.foto;
   try{
     if(!navigator.onLine)throw new Error("network offline");
