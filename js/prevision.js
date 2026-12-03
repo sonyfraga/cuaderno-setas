@@ -7,7 +7,7 @@
    y cuántos días tarda en salir tras la lluvia [mínimo, máximo]. */
 const PERFIL={
   "Boletus edulis":                  {m:[8,9,10,11],  t:[9,18],  ll:40, d:[8,21], s:"acida"},
-  "Boletus pinophilus (pinícola)":   {m:[6,9,10,11],  t:[8,17],  ll:40, d:[8,21], s:"acida"},
+  "Boletus pinophilus (pinícola)":   {m:[5,6,9,10,11,12],t:[6,16],  ll:40, d:[8,21], s:"acida"},
   "Boletus aereus (negro)":          {m:[7,8,9,10],   t:[15,24], ll:35, d:[7,18], s:"acida"},
   "Boletus reticulatus (de verano)": {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16]},
   "Butyriboletus regius (real)":     {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16], s:"acida"},
@@ -36,7 +36,7 @@ const ZONAS_BASE=[
    Si la tierra del sitio es la contraria, baja bastante; si es neutra o mezcla, un poco. */
 function factorTierra(sp,tierra){const p=PERFIL[sp];if(!p||!p.s||!tierra||!tierra.tipo)return 1;if(tierra.tipo===p.s)return 1;return tierra.tipo==="neutra"?.9:.65;}
 /* Setas que aguantan bien el frío */
-const FRIO=["Trompeta amarilla","Trompeta de la muerte","Negrilla (llanega negra)","Marzuelo","Lengua de vaca","Robellón (níscalo)"];
+const FRIO=["Boletus pinophilus (pinícola)","Trompeta amarilla","Trompeta de la muerte","Negrilla (llanega negra)","Marzuelo","Lengua de vaca","Robellón (níscalo)"];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const kmEntre=(a,b)=>{const t=Math.PI/180,dLa=(b.lat-a.lat)*t,dLo=(b.lon-a.lon)*t;const h=Math.sin(dLa/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLo/2)**2;return 12742*Math.asin(Math.sqrt(h));};
 
@@ -99,7 +99,9 @@ function probDia(w,i,sp){
   const mes=+String(w.dias[i]).slice(5,7);
   // Época: los meses del principio y del final de su temporada cuentan menos que los centrales
   const ant=mes===1?12:mes-1,sig=mes===12?1:mes+1;
-  const sMes=p.m.includes(mes)?((p.m.includes(ant)&&p.m.includes(sig))?1:.65):(p.m.includes(ant)||p.m.includes(sig))?.3:.05;
+  let sMes=p.m.includes(mes)?((p.m.includes(ant)&&p.m.includes(sig))?1:.65):(p.m.includes(ant)||p.m.includes(sig))?.3:.05;
+  // Años templados: si el tiempo acompaña, la temporada se alarga un mes por cada lado
+  if(sMes===.3&&sTemp>=.8&&hel===0)sMes=.55;
   return {prob:Math.min(90,Math.round(90*clamp(sLluvia,0,1)*sTemp*sMes*Math.min(1,sAire))),bajo0,hel,lluvia:Math.round(ll),tmed:tm==null?null:Math.round(tm*10)/10,viento:vm==null?null:Math.round(vm),humedad:hm==null?null:Math.round(hm),sLluvia,sTemp,sMes,sAire};
 }
 
