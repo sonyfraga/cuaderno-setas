@@ -142,6 +142,19 @@ function capasExtraInit(){
 }
 
 /* ---- ¿Qué roca hay debajo? (mapa geológico del IGME) ---- */
+/* Tierra de un punto (ácida / neutra / caliza), sola: pH de SoilGrids (ISRIC, gratis) + tipo de roca del IGME. Se guarda para no repetir. */
+async function tierraPunto(lat,lon){
+  const k=lat.toFixed(2)+","+lon.toFixed(2);const cache=LS.get("tierra",{});if(cache[k])return cache[k];
+  const ph=withTimeout(fetch(`https://rest.isric.org/soilgrids/v2.0/properties/query?lon=${lon.toFixed(4)}&lat=${lat.toFixed(4)}&property=phh2o&depth=0-5cm&depth=5-15cm&value=mean`).then(r=>r.json()),12000)
+    .then(j=>{const v=j.properties.layers[0].depths.map(d=>d.values.mean).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length/10:null;}).catch(()=>null);
+  const d=.0004,u=`${WMS_GEO}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=1&QUERY_LAYERS=1&STYLES=&SRS=EPSG:4326&BBOX=${lon-d},${lat-d},${lon+d},${lat+d}&WIDTH=3&HEIGHT=3&X=1&Y=1&INFO_FORMAT=text/xml`;
+  const roca=withTimeout(fetch(u).then(r=>r.text()),10000).then(x=>{const m=x.match(/DescripciónUnidadGeológica="([^"]*)"/)||x.match(/Descripci[^=]*Geol[^=]*="([^"]*)"/);return m?m[1]:null;}).catch(()=>null);
+  const [p,r]=await Promise.all([ph,roca]);if(p==null&&!r)return null;
+  const cal=r&&/caliz|calcár|marga|dolom|yeso|creta|tob|carbonat/i.test(r),sil=r&&/granit|pizarr|cuarc|arenisc|esquist|gneis|rodeno|silíc|arcós/i.test(r);
+  const tr=cal&&!sil?"caliza":sil&&!cal?"acida":null;const tp=p==null?null:p<6?"acida":p>7.2?"caliza":"neutra";
+  let tipo=tr&&tp?(tr===tp?tr:(tp==="neutra"?tr:"neutra")):(tr||tp||"neutra");
+  const out={tipo,ph:p==null?null:Math.round(p*10)/10,roca:r};cache[k]=out;LS.set("tierra",cache);return out;
+}
 async function sueloGeologico(lat,lon){
   const d=.0004,u=`${WMS_GEO}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=1&QUERY_LAYERS=1&STYLES=&SRS=EPSG:4326&BBOX=${lon-d},${lat-d},${lon+d},${lat+d}&WIDTH=3&HEIGHT=3&X=1&Y=1&INFO_FORMAT=text/xml`;
   const x=await withTimeout(fetch(u).then(r=>r.text()),9000);

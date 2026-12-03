@@ -35,6 +35,7 @@ function porQue(e,w,senal){
   if(h.hel>=1||h.bajo0>=3)r.push(`🥶 ${h.bajo0>=3?h.bajo0+" noches bajo cero":"Ha helado fuerte"} estos días`);
   let fmin=null;for(let k=w.hoy;k<w.hoy+7&&k<w.dias.length;k++)if(w.tmin[k]!=null&&(fmin==null||w.tmin[k]<fmin))fmin=w.tmin[k];
   if(fmin!=null&&fmin<-1)r.push(`❄️ Heladas previstas esta semana (hasta ${String(Math.round(fmin)).replace("-","−")} °C)`);
+  if(h.tierraF!=null&&h.tierraF<.7){const pr=(PREV.PERFIL[e.especie]||{}).s;r.push(`🪨 La tierra de aquí no es la suya (le gusta ${pr==="acida"?"ácida":"caliza"})`);}
   if(h.sMes<.2)r.push("📅 No es su época");else if(h.sMes<1)r.push("📅 Principio o final de su época");
   if(h.sLluvia<.5)r.push("🌧️ Falta lluvia");else if(h.sLluvia>=.9)r.push("🌧️ Ha llovido bastante");
   if(h.sTemp>=.9&&!(h.hel>=1||h.bajo0>=3))r.push("🌡️ Temperatura buena");else if(h.sTemp<.5&&!(h.hel>=1||h.bajo0>=3))r.push("🌡️ Temperatura poco favorable");
@@ -67,6 +68,12 @@ async function buscarPueblos(sitios,luego){
     await new Promise(r=>setTimeout(r,1100));}
   LS.set("geonom",cache);buscarPueblos._busy=0;if(hay&&luego)luego();
 }
+async function cargarTierras(sitios,luego){
+  const c=LS.get("tierra",{});const faltan=sitios.filter(s=>!c[s.lat.toFixed(2)+","+s.lon.toFixed(2)]);
+  if(!faltan.length||cargarTierras._busy||!navigator.onLine)return;cargarTierras._busy=1;let hay=0;
+  for(const s of faltan){try{if(await tierraPunto(s.lat,s.lon))hay=1;}catch(e){}}
+  cargarTierras._busy=0;if(hay&&luego)luego();
+}
 function prevDe(s){const b=especiesBusca();return PREV.prevision(s.w,b||(s.especies.length?s.especies:null),senalSitio(s),!!b);}
 /* ---- Señales reales: lo que ha cogido el grupo estos días y los partes oficiales ---- */
 let PARTES=LS.get("partes",null);
@@ -77,6 +84,7 @@ function parteDe(s){if(!PARTES||!PARTES.provincias)return null;const p=provincia
   const dias=(Date.now()-new Date(PARTES.fecha))/864e5;if(dias>16)return null;return {prov:p,...PARTES.provincias[p],fecha:PARTES.fecha,url:PARTES.url,fuente:PARTES.fuente};}
 function senalSitio(s){
   const out={especies:{}};
+  const ti=LS.get("tierra",{})[s.lat.toFixed(2)+","+s.lon.toFixed(2)];if(ti)out.tierra=ti;
   const pa=parteDe(s);
   // Tono general del parte de la provincia: "la campaña se apaga" baja todo lo que no nombra
   if(pa&&pa.texto){const t=pa.texto.toLowerCase();
@@ -122,6 +130,7 @@ async function fillPrev(){
     el.querySelector("#avisosBtn").onclick=openAvisos;
     const vo=el.querySelector("#verOcultos");if(vo)vo.onclick=()=>{LS.set("sitio_ocultos",[]);pintar(d,viejo);guardarAvisosCfg();};
     buscarPueblos(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
+    cargarTierras(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
     el.querySelectorAll("[data-po]").forEach(b=>b.onclick=()=>{LS.set("prev_orden",b.dataset.po);pintar(d,viejo);});
     el.querySelectorAll("[data-bus]").forEach(b=>b.onclick=()=>{const k=b.dataset.bus;let v=buscaSel();v=!k?[]:v.includes(k)?v.filter(x=>x!==k):[...v,k];LS.set("prev_buscar",v);pintar(d,viejo);guardarAvisosCfg();});
   };
@@ -469,7 +478,7 @@ function openGuia(){
   <div class="wrap det">
     <div class="permiso rojo"><b>☠️ Las mortales que hay que conocer</b><br><b>Amanita phalloides</b> y parientes: láminas blancas, anillo en el pie y bolsa (volva) en la base. Saca siempre la seta entera para verle la base.<br><b>Cortinarius orellanus y rubellus</b>: color naranja rojizo, bajo pinos o robles. Dañan el riñón y los síntomas tardan días.<br>Ante la duda, no se come. Si alguien se encuentra mal tras comer setas: <b>112</b> o Información Toxicológica <b>91 562 04 20</b>.</div>
     ${GUIA.map(g=>`<details class="guia"><summary>${spDot(g.e)} <b>${esc(g.e)}</b><small>${esc(g.t)}</small></summary>
-      <p><b>Dónde:</b> ${esc(g.h)}</p><p><b>Cómo reconocerla:</b> ${esc(g.c)}</p>${g.pi?`<p class="pista">🌿 <b>Pistas en el monte:</b> ${esc(g.pi)}</p>`:""}<span class="fieldlabel">Ojo, se puede confundir con</span>
+      <p><b>Dónde:</b> ${esc(g.h)}</p><p><b>Cómo reconocerla:</b> ${esc(g.c)}</p>${(()=>{const t=(PREV.PERFIL[g.e]||{}).s;return `<p><b>Tierra:</b> ${t==="acida"?"prefiere suelo ácido (granito, arenisca, pizarra; pH bajo, 4,5 a 6)":t==="caliza"?"prefiere suelo calizo (calizas, margas; pH alto, 7 a 8)":"le vale casi cualquier tierra"}. La app ya lo tiene en cuenta en el %.</p>`;})()}${g.pi?`<p class="pista">🌿 <b>Pistas en el monte:</b> ${esc(g.pi)}</p>`:""}<span class="fieldlabel">Ojo, se puede confundir con</span>
       ${g.p.map(([n,c,t])=>`<div class="permiso ${c}"><b>${c==="rojo"?"⚠️ ":c==="ambar"?"✋ ":"✅ "}${esc(n)}</b><br>${esc(t)}</div>`).join("")}</details>`).join("")}
     <p class="h">Es una ayuda, no sustituye a una persona experta. Si dudas, llévala a una asociación micológica.</p>
   </div>`;

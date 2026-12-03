@@ -6,23 +6,23 @@
 /* Perfil de cada especie: meses buenos, temperatura media ideal (°C), lluvia útil que necesita (mm)
    y cuántos días tarda en salir tras la lluvia [mínimo, máximo]. */
 const PERFIL={
-  "Boletus edulis":                  {m:[8,9,10,11],  t:[9,18],  ll:40, d:[8,21]},
-  "Boletus pinophilus (pinícola)":   {m:[6,9,10,11],  t:[8,17],  ll:40, d:[8,21]},
-  "Boletus aereus (negro)":          {m:[7,8,9,10],   t:[15,24], ll:35, d:[7,18]},
+  "Boletus edulis":                  {m:[8,9,10,11],  t:[9,18],  ll:40, d:[8,21], s:"acida"},
+  "Boletus pinophilus (pinícola)":   {m:[6,9,10,11],  t:[8,17],  ll:40, d:[8,21], s:"acida"},
+  "Boletus aereus (negro)":          {m:[7,8,9,10],   t:[15,24], ll:35, d:[7,18], s:"acida"},
   "Boletus reticulatus (de verano)": {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16]},
-  "Butyriboletus regius (real)":     {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16]},
+  "Butyriboletus regius (real)":     {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16], s:"acida"},
   "Boletus (otro)":                  {m:[7,8,9,10,11],t:[11,22], ll:35, d:[7,20]},
-  "Trompeta amarilla":               {m:[10,11,12,1], t:[3,13],  ll:40, d:[10,25]},
-  "Seta de cardo":                   {m:[3,4,5,10,11,12],t:[7,17],ll:30,d:[7,20]},
-  "Rebozuelo":                       {m:[6,7,8,9,10,11],t:[12,22],ll:35,d:[7,20]},
-  "Marzuelo":                        {m:[2,3,4,5],    t:[2,11],  ll:30, d:[10,30]},
+  "Trompeta amarilla":               {m:[10,11,12,1], t:[3,13],  ll:40, d:[10,25], s:"caliza"},
+  "Seta de cardo":                   {m:[3,4,5,10,11,12],t:[7,17],ll:30,d:[7,20], s:"caliza"},
+  "Rebozuelo":                       {m:[6,7,8,9,10,11],t:[12,22],ll:35,d:[7,20], s:"acida"},
+  "Marzuelo":                        {m:[2,3,4,5],    t:[2,11],  ll:30, d:[10,30], s:"acida"},
   "Trompeta de la muerte":           {m:[9,10,11,12], t:[7,16],  ll:40, d:[8,21]},
   "Robellón (níscalo)":              {m:[9,10,11,12], t:[8,18],  ll:40, d:[7,21]},
-  "Colmenilla":                      {m:[3,4,5],      t:[8,16],  ll:25, d:[7,18]},
+  "Colmenilla":                      {m:[3,4,5],      t:[8,16],  ll:25, d:[7,18], s:"caliza"},
   "Senderuela":                      {m:[4,5,6,9,10,11],t:[10,20],ll:20,d:[3,10]},
   "Lengua de vaca":                  {m:[9,10,11,12], t:[5,15],  ll:35, d:[8,21]},
   "Seta de chopo":                   {m:[4,5,6,7,8,9,10,11],t:[12,22],ll:20,d:[4,12]},
-  "Negrilla (llanega negra)":        {m:[10,11,12,1], t:[3,12],  ll:35, d:[10,25]},
+  "Negrilla (llanega negra)":        {m:[10,11,12,1], t:[3,12],  ll:35, d:[10,25], s:"caliza"},
   "Parasol":                         {m:[8,9,10,11],  t:[10,20], ll:30, d:[6,15]},
   "Otra":                            {m:[9,10,11],    t:[8,20],  ll:35, d:[7,21]}
 };
@@ -32,6 +32,9 @@ const ZONAS_BASE=[
   {nombre:"Soria (pinares)",lat:41.92,lon:-2.86},
   {nombre:"Urdiain y alrededores",lat:42.88,lon:-2.13}
 ];
+/* Tierra (s): "acida" = le gusta el suelo ácido (granito, arenisca, pH bajo); "caliza" = suelo calizo (pH alto). Sin s = le da igual.
+   Si la tierra del sitio es la contraria, baja bastante; si es neutra o mezcla, un poco. */
+function factorTierra(sp,tierra){const p=PERFIL[sp];if(!p||!p.s||!tierra||!tierra.tipo)return 1;if(tierra.tipo===p.s)return 1;return tierra.tipo==="neutra"?.9:.65;}
 /* Setas que aguantan bien el frío */
 const FRIO=["Trompeta amarilla","Trompeta de la muerte","Negrilla (llanega negra)","Marzuelo","Lengua de vaca","Robellón (níscalo)"];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -114,9 +117,9 @@ function senalDe(senal,e){if(!senal||!senal.especies)return null;return senal.es
 function prevision(w,especies,senal,soloEstas){
   let sp=(especies&&especies.length?[...especies]:Object.keys(PERFIL).filter(k=>k!=="Otra"&&k!=="Boletus (otro)"));
   if(!soloEstas&&senal&&senal.especies)Object.keys(senal.especies).forEach(e=>{if(PERFIL[e]&&!sp.includes(e)&&senal.especies[e].tipo!=="poco")sp.push(e);});
-  const gen=senal&&senal.general;
-  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.prob=ajustar(hoy.prob,s,gen);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
-    for(let k=1;k<=15&&w.hoy+k<w.dias.length;k++){const x=ajustar(probDia(w,w.hoy+k,e).prob,s&&s.tipo==="cogido"&&k>4?null:s,gen);if(x>mejor.prob+4)mejor={prob:x,dia:w.dias[w.hoy+k],off:k};}
+  const gen=senal&&senal.general;const ti=senal&&senal.tierra;
+  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.tierraF=factorTierra(e,ti);hoy.prob=Math.round(ajustar(hoy.prob,s,gen)*hoy.tierraF);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
+    for(let k=1;k<=15&&w.hoy+k<w.dias.length;k++){const x=Math.round(ajustar(probDia(w,w.hoy+k,e).prob,s&&s.tipo==="cogido"&&k>4?null:s,gen)*hoy.tierraF);if(x>mejor.prob+4)mejor={prob:x,dia:w.dias[w.hoy+k],off:k};}
     return {especie:e,hoy,mejor,senal:s};}).sort((a,b)=>Math.max(b.hoy.prob,b.mejor.prob*.9)-Math.max(a.hoy.prob,a.mejor.prob*.9));
   let l7=0,l15=0;for(let k=w.hoy-1;k>=w.hoy-15;k--){if(k<0)break;const mm=w.lluvia[k]||0;l15+=mm;if(k>=w.hoy-7)l7+=mm;}
   let prox=0;for(let k=w.hoy;k<w.hoy+7&&k<w.lluvia.length;k++)prox+=w.lluvia[k]||0;
@@ -126,7 +129,7 @@ function prevision(w,especies,senal,soloEstas){
 function finde(w,especies,senal){
   let best=null;
   for(let k=w.hoy;k<w.hoy+7&&k<w.dias.length;k++){const d=new Date(w.dias[k]+"T12:00").getDay();if(d!==6&&d!==0)continue;
-    (especies&&especies.length?especies:Object.keys(PERFIL).filter(e=>e!=="Otra")).forEach(e=>{const s=senalDe(senal,e);const p=ajustar(probDia(w,k,e).prob,s,senal&&senal.general);if(!best||p>best.prob)best={prob:p,especie:e,dia:w.dias[k],off:k-w.hoy,senal:s};});}
+    (especies&&especies.length?especies:Object.keys(PERFIL).filter(e=>e!=="Otra")).forEach(e=>{const s=senalDe(senal,e);const p=Math.round(ajustar(probDia(w,k,e).prob,s,senal&&senal.general)*factorTierra(e,senal&&senal.tierra));if(!best||p>best.prob)best={prob:p,especie:e,dia:w.dias[k],off:k-w.hoy,senal:s};});}
   return best;
 }
 const semaforo=p=>p>=60?{c:"verde",t:"Buen momento"}:p>=35?{c:"ambar",t:"Puede haber"}:{c:"rojo",t:"Poco probable"};
@@ -163,5 +166,5 @@ async function comprobarAvisos(notificar){
   return n;
 }
 
-G.PREV={finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre};
+G.PREV={factorTierra,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre};
 })(typeof self!=="undefined"?self:window);
