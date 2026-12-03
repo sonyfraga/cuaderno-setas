@@ -252,7 +252,7 @@ async function loadData(){
     await loadFurgo();
     await signPhotos([...S.mine,...S.group,...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean));
   }catch(e){S.err=isNetErr(e)?"offline":"error";}
-  S.loading=false;render();refreshMapLayers();
+  S.loading=false;render();refreshMapLayers();extrasDatos();
 }
 async function signPhotos(paths){
   const need=paths.filter(p=>!S.urls[p]);if(!need.length)return;
@@ -273,6 +273,9 @@ async function flushOutbox(){
       if(table==="registros"&&rec.tiempo&&rec.tiempo.pendiente&&rec.lat!=null){try{rec.tiempo=await fetchTiempo(rec.lat,rec.lon,it.fechaLocal);}catch(e){}}
       if(table==="registros"&&rec.lat!=null&&(rec.altitud==null||!rec.orientacion)){try{const t=await fetchTerreno(rec.lat,rec.lon);if(rec.altitud==null)rec.altitud=t.altitud;if(!rec.orientacion)rec.orientacion=t.orientacion;}catch(e){}}
       if(table==="registros"&&rec.lat!=null&&!rec.terreno){try{const b=await fetchForestal(rec.lat,rec.lon);if(b.terreno){rec.terreno=b.terreno;if(!rec.arboles||!rec.arboles.length)rec.arboles=b.arboles;}}catch(e){}}
+      if(it.fotos&&it.fotos.length){const ps=[...(rec.fotos||[])];for(let k=0;k<it.fotos.length;k++){const path=`${S.me}/furgo-${rec.id}-${Date.now().toString(36)}${k}.jpg`;
+        const up=await S.sb.storage.from("fotos").upload(path,await dataURLToBlob(it.fotos[k]),{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;ps.push(path);}
+        rec.fotos=ps;rec.foto=ps[0];it.fotos=[];}
       if(it.foto){const blob=await dataURLToBlob(it.foto);const path=`${S.me}/${table==="pernoctas"?"furgo-":""}${rec.id}.jpg`;
         const up=await S.sb.storage.from("fotos").upload(path,blob,{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;rec.foto=path;}
       const {error}=await S.sb.from(table).upsert(rec);if(error)throw error;
@@ -329,12 +332,13 @@ function render(){
     const kg=all.reduce((a,r)=>a+(r.unidad!=="unidades"&&r.cantidad?+r.cantidad:0),0);
     const nom=(S.miembro.nombre||"").split(" ")[0];
     v.innerHTML=statusNotice()+(all.length?`<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p>
-      <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div></section>
+      <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div></section>${extrasAccesos()}
       <div class="section-title"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div>
       <div class="list">${all.map(r=>card(r,false)).join("")}</div>`:
-      `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p></section><div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
+      `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p></section>${extrasAccesos()}<div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
       <div class="guide"><h3>Qué conviene apuntar</h3><ul><li>Especie y cantidad, con una foto</li><li>Terreno y árboles cercanos</li><li>Orientación de la ladera y cómo estaba el suelo</li><li>Si estaban jóvenes o pasadas</li><li>La lluvia de los días antes, la temperatura y la luna se apuntan solas</li></ul></div>
       <button class="btn orange" data-new>🍄 Apuntar la primera</button></div>`);
+  extrasDiario(v);
   }else if(S.tab==="grupo"){
     $("#sub").textContent="Grupo · lo que han compartido los demás";
     const all=S.group;
@@ -372,12 +376,13 @@ function overlayLayers(){
     ov[lab]=L.tileLayer.wms("https://iepnb.gob.es/geoserver/foto_fija_mfe/wms",{layers:layer,format:"image/png",transparent:true,version:"1.3.0",opacity:.65,minZoom:8,maxZoom:19,attribution:'Mapa Forestal de España (MITECO)'});
     ov[lab]._key=layer;
   });
+  capasExtraOverlays(ov);extrasOverlays(ov);
   return ov;
 }
 function initMap(){
   if(MAP)return;
   MAP=L.map("map",{zoomControl:true,attributionControl:true}).setView([41.6,-1.5],7);
-  const bases=baseLayers();MINE_L=L.layerGroup();GROUP_L=L.layerGroup();FURGO_L=L.layerGroup();
+  const bases=baseLayers();capasExtraBase(bases);MINE_L=L.layerGroup();GROUP_L=L.layerGroup();FURGO_L=L.layerGroup();
   const ovs=overlayLayers();
   const pref=LS.get("mapPrefs",{base:"Mapa topográfico (IGN)",on:["mine","group"]});
   (bases[pref.base]||bases["Mapa topográfico (IGN)"]).addTo(MAP);
@@ -400,6 +405,7 @@ function initMap(){
   const Ruta=L.Control.extend({options:{position:"bottomleft"},onAdd(){const d=L.DomUtil.create("div","routebar");d.id="routebar";L.DomEvent.disableClickPropagation(d);return d;}});
   MAP.addControl(new Ruta());drawRuta(true);
   refreshMapLayers(true);
+  capasExtraInit();extrasMapInit();
 }
 /* ---------- Ruta andando y vuelta al coche ---------- */
 let RUTA=LS.get("ruta",null),RUTA_L=null,WATCH=null,WAKE=null,LASTPOS=null;
@@ -765,7 +771,7 @@ async function openGroupSheet(){
     ${S.installEvt?'<button class="btn primary" id="inst">Instalar la app en este móvil</button>':'<p class="h">Para instalarla: en Chrome, menú ⋮ → "Añadir a pantalla de inicio" o "Instalar aplicación".</p>'}
     <button class="btn ghost" id="lo">Cerrar sesión</button>
   </div>`;
-  sh.hidden=false;
+  sh.hidden=false;extrasAjustes(sh);
   sh.querySelector("[data-close]").onclick=closeSheet;
   $("#lo").onclick=async()=>{closeSheet();await logout();};
   $("#msave").onclick=async()=>{const n=$("#mname").value.trim();if(!n)return;const {data,error}=await S.sb.rpc("entrar",{p_nombre:n});if(error){toast("No se pudo guardar");return;}S.miembro=data;LS.set("miembro",data);toast("Nombre guardado");loadMembers();};

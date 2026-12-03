@@ -1,0 +1,411 @@
+/* Cuaderno de Setas · extras: ¿toca ir?, avisos, calendario, mapa de calor, permisos, salida segura, kilos, GPX y guía */
+"use strict";
+
+/* ====================== 1. ¿Toca ir? (previsión por sitio) ====================== */
+const DIAS=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+const diaNombre=(iso,off)=>off===0?"hoy":off===1?"mañana":DIAS[new Date(iso+"T12:00").getDay()];
+function misSitios(){
+  const recs=[...pendingRecs(),...S.mine,...S.group];
+  let s=PREV.sitiosDe(recs,8);
+  // Si aún hay pocos registros, se añaden vuestras zonas de siempre
+  if(s.length<4)PREV.ZONAS_BASE.forEach(z=>{if(!s.some(x=>PREV.kmEntre(x,z)<15))s.push({...z,n:0,recs:[],especiesLista:[],base:true});});
+  return s.slice(0,8);
+}
+let PREVD=LS.get("prev_cache",null);
+async function cargarPrevision(forzar){
+  const sitios=misSitios();
+  const clave=sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
+  if(!forzar&&PREVD&&PREVD.clave===clave&&Date.now()-PREVD.at<3*3600e3)return PREVD;
+  const ws=await withTimeout(PREV.tiempoSitios(sitios),15000);
+  PREVD={at:Date.now(),clave,sitios:sitios.map((s,i)=>({nombre:s.nombre,lat:s.lat,lon:s.lon,n:s.n,base:!!s.base,especies:s.especiesLista.slice(0,6),w:ws[i]}))};
+  LS.set("prev_cache",PREVD);guardarAvisosCfg();
+  return PREVD;
+}
+function prevDe(s){return PREV.prevision(s.w,s.especies.length?s.especies:null);}
+async function fillPrev(){
+  const el=$("#prev");if(!el)return;
+  const pintar=(d,viejo)=>{
+    if(!d){el.innerHTML="";return;}
+    const hace=Math.round((Date.now()-d.at)/36e5);
+    el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></div>
+      ${viejo?`<p class="h">Sin conexión: previsión de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
+      <div class="prevlist">${d.sitios.map((s,i)=>{const p=prevDe(s);const sm=PREV.semaforo(p.max);const e=p.especies[0];
+        const prox=p.especies.find(x=>x.mejor.off>0&&x.mejor.prob>=Math.max(35,x.hoy.prob+10));
+        return `<button class="prevcard" data-sitio="${i}"><span class="sem ${sm.c}"><b>${p.max}%</b></span>
+          <span class="tx"><b>${esc(s.nombre)}</b><small>${esc(sm.t)}${e?" · "+esc(e.especie.replace(/ \(.*\)/,"")):""}</small>
+          <small>🌧️ ${p.lluvia15} mm en 15 días${p.tmed!=null?` · 🌡️ ${String(p.tmed).replace(".",",")} °C`:""}</small>
+          ${prox?`<small class="up">↗ Mejor el ${diaNombre(prox.mejor.dia,prox.mejor.off)}: ${esc(prox.especie.replace(/ \(.*\)/,""))} ${prox.mejor.prob}%</small>`:""}</span></button>`;}).join("")}</div>
+      <p class="h">Calculado con la lluvia y la temperatura de las últimas semanas y la época de cada seta (como sporas.io). Es una orientación, no una garantía.</p>`;
+    el.querySelectorAll("[data-sitio]").forEach(b=>b.onclick=()=>openSitio(+b.dataset.sitio));
+    el.querySelector("#avisosBtn").onclick=openAvisos;
+  };
+  if(PREVD)pintar(PREVD,true);else el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">Calculando la previsión de tus sitios…</p>`;
+  try{const d=await cargarPrevision();pintar(d,false);}catch(e){if(PREVD)pintar(PREVD,true);else el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">Sin conexión. La previsión aparecerá cuando haya cobertura.</p>`;}
+}
+function barrasLluvia(w){
+  const from=Math.max(0,w.hoy-21),to=Math.min(w.lluvia.length,w.hoy+8);const max=Math.max(10,...w.lluvia.slice(from,to));
+  let h="";for(let k=from;k<to;k++){const v=w.lluvia[k]||0;h+=`<i class="${k>=w.hoy?"fut":""}${k===w.hoy?" hoy":""}" style="height:${Math.max(2,Math.round(v/max*60))}px" title="${w.dias[k]}: ${v} mm"></i>`;}
+  return `<div class="rainbars">${h}</div><div class="rainleg"><span>hace 3 semanas</span><span>hoy</span><span>próx. días</span></div>`;
+}
+function otrosAnos(recs,dia){
+  const d0=new Date(dia+"T12:00");const yd=x=>{const d=new Date(x);return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);};
+  const hoy=yd(d0);
+  return recs.filter(r=>{const d=new Date(r.fecha);return !isNaN(d)&&d.getFullYear()<d0.getFullYear()&&Math.abs(yd(d)-hoy)<=12;});
+}
+async function openSitio(i){
+  const s=PREVD&&PREVD.sitios[i];if(!s)return;const p=prevDe(s);const sm=PREV.semaforo(p.max);
+  const recs=[...S.mine,...S.group].filter(r=>r.lat!=null&&PREV.kmEntre(r,s)<4);
+  const oa=otrosAnos(recs,s.w.dias[s.w.hoy]);
+  const sh=$("#sheet");
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(s.nombre)}</h2></div></header>
+  <div class="wrap det">
+    <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"Zona general (aún no tienes registros aquí).":`${s.n} registro(s) en este sitio.`}</p></div></div>
+    <h3>Lluvia</h3>${barrasLluvia(s.w)}
+    <div class="facts"><div><span>Últimos 7 días</span><b>${p.lluvia7} mm</b></div><div><span>Últimos 15 días</span><b>${p.lluvia15} mm</b></div><div><span>Previsión 7 días</span><b>${p.lluviaProx} mm</b></div><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div></div>
+    <h3>Por especie</h3>
+    <div class="splist">${p.especies.slice(0,8).map(e=>{const c=PREV.semaforo(e.hoy.prob).c;return `<div class="sprow"><span>${spDot(e.especie)} ${esc(e.especie)}</span><span class="bar"><i class="${c}" style="width:${e.hoy.prob}%"></i></span><b>${e.hoy.prob}%</b>
+      ${e.mejor.off>0?`<small>Mejor el ${diaNombre(e.mejor.dia,e.mejor.off)} (${e.mejor.prob}%)</small>`:""}
+      <small>${e.hoy.sLluvia<.5?"Falta lluvia":e.hoy.sTemp<.5?"Temperatura poco favorable":e.hoy.sMes<.5?"Fuera de su época":"Condiciones favorables"}</small></div>`;}).join("")}</div>
+    <h3>Otros años por estas fechas</h3>
+    ${oa.length?`<div class="list">${oa.slice(0,6).map(r=>card(r,r.user_id!==S.me)).join("")}</div>`:`<p class="h">No hay registros de otros años por estas fechas en este sitio.</p>`}
+    <h3>🚐 Para dormir cerca</h3>${furgoCercaHTML(s.lat,s.lon)}
+    <h3>¿Hace falta permiso?</h3><div id="permiso"><p class="h">Consultando los mapas oficiales…</p></div>
+    <button class="btn" id="vermapa">🗺️ Ver en el mapa</button>
+  </div>`;
+  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
+  sh.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openDetail(b.dataset.open,b.dataset.g==="1"));
+  sh.querySelectorAll("[data-fcerca]").forEach(b=>b.onclick=()=>openFurgo(b.dataset.fcerca,b.dataset.g==="1"));
+  $("#vermapa").onclick=()=>{closeSheet();setTab("mapa");setTimeout(()=>MAP&&MAP.setView([s.lat,s.lon],13),120);};
+  permisoHTML(s.lat,s.lon).then(h=>{const el=$("#permiso");if(el)el.innerHTML=h;});
+}
+
+/* ====================== 2. Avisos al móvil ====================== */
+async function guardarAvisosCfg(){
+  try{const c=await caches.open("avisos");const old=await PREV_leer(c);
+    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,sitios:(PREVD?PREVD.sitios:[]).map(s=>({nombre:s.nombre,lat:s.lat,lon:s.lon,especies:s.especies}))};
+    await c.put("avisos.json",new Response(JSON.stringify(cfg),{headers:{"content-type":"application/json"}}));return cfg;}catch(e){return null;}
+}
+async function PREV_leer(c){try{const r=await c.match("avisos.json");return r?await r.json():null;}catch(e){return null;}}
+async function notificar(t,b,tag){
+  try{const reg=await navigator.serviceWorker.ready;await reg.showNotification(t,{body:b,tag,icon:"icons/icon-192.png",badge:"icons/icon-192.png"});}
+  catch(e){toast(t);}
+}
+async function comprobarAvisosApp(){
+  if(!("caches" in window)||!("Notification" in window)||Notification.permission!=="granted")return;
+  try{await PREV.comprobarAvisos(notificar);}catch(e){}
+}
+async function openAvisos(){
+  const c=await caches.open("avisos").catch(()=>null);const cfg=(c&&await PREV_leer(c))||{activo:false,umbral:20};
+  const soporte="Notification" in window&&"serviceWorker" in navigator;
+  const sh=$("#sheet");
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Avisos</h2></div></header>
+  <div class="wrap det">
+    <p>El móvil te avisa cuando <b>llueve bien en tus sitios</b> y cuando la previsión dice que es <b>buen momento</b> para ir.</p>
+    <button class="switch" id="avsw" role="switch" aria-checked="${cfg.activo?"true":"false"}"><span class="k"></span><span class="tx"><b>Avisarme</b>Se mira una o dos veces al día</span></button>
+    <label class="f">Avisar si caen al menos
+      <select id="avum">${[10,15,20,30,40].map(v=>`<option value="${v}"${v===(cfg.umbral||20)?" selected":""}>${v} litros (mm) en 3 días</option>`).join("")}</select></label>
+    <h3>Sitios que se vigilan</h3>
+    <ul class="plain">${(PREVD?PREVD.sitios:[]).map(s=>`<li>📍 ${esc(s.nombre)}</li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
+    <p class="h" id="avinfo">${!soporte?"Este navegador no permite avisos.":"Para que funcione con la app cerrada, la app debe estar instalada (icono en la pantalla de inicio). Android decide la hora exacta: normalmente una o dos veces al día cuando el móvil tiene internet. Si no, te avisará al abrir la app."}</p>
+    <button class="btn small" id="avtest">Probar un aviso</button>
+  </div>`;
+  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
+  const guardar=async(activo)=>{const cc=await caches.open("avisos");const base=await guardarAvisosCfg()||{sitios:[]};base.activo=activo;base.umbral=+$("#avum").value;
+    await cc.put("avisos.json",new Response(JSON.stringify(base),{headers:{"content-type":"application/json"}}));};
+  $("#avum").onchange=()=>guardar($("#avsw").getAttribute("aria-checked")==="true");
+  $("#avsw").onclick=async()=>{const sw=$("#avsw");const on=sw.getAttribute("aria-checked")!=="true";
+    if(on){if(!soporte){toast("Este navegador no permite avisos");return;}
+      const perm=await Notification.requestPermission();if(perm!=="granted"){toast("Tienes que permitir las notificaciones");return;}
+      let periodico=false;try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync){const st=await navigator.permissions.query({name:"periodic-background-sync"}).catch(()=>({state:"granted"}));
+        if(st.state==="granted"){await reg.periodicSync.register("setas-avisos",{minInterval:12*3600e3});periodico=true;}}}catch(e){}
+      $("#avinfo").textContent=periodico?"Listo. El móvil mirará la lluvia de tus sitios una o dos veces al día, aunque no abras la app.":"Listo. Este móvil solo avisa al abrir la app. Para avisos con la app cerrada, instálala en la pantalla de inicio y vuelve a activar esto.";}
+    else{try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync)await reg.periodicSync.unregister("setas-avisos");}catch(e){}}
+    sw.setAttribute("aria-checked",on?"true":"false");await guardar(on);toast(on?"Avisos activados":"Avisos desactivados");};
+  $("#avtest").onclick=async()=>{if(!soporte){toast("Este navegador no permite avisos");return;}if(await Notification.requestPermission()!=="granted"){toast("Tienes que permitir las notificaciones");return;}
+    notificar("🍄 Así se verán los avisos","Por ejemplo: Ha llovido 28 mm en Urdiain.","prueba");};
+}
+
+/* ====================== 3 y 7. Calendario de otros años y resumen de temporada ====================== */
+let CAL_F={origen:"todo",vista:"cal"};
+const semanaDe=d=>Math.min(51,Math.floor((d-new Date(d.getFullYear(),0,1))/(7*864e5)));
+const MESES=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+function recsOrigen(o){const m=[...pendingRecs(),...S.mine],g=S.group;return o==="mias"?m:o==="grupo"?g:[...m,...g];}
+const kgDe=r=>r.cantidad!=null&&r.unidad!=="unidades"?(+r.cantidad)*(r.unidad==="g"?.001:1):0;
+function openCalendario(vista){
+  if(vista)CAL_F.vista=vista;
+  const sh=$("#sheet");
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Temporadas</h2></div></header>
+  <div class="wrap det"><div class="seg" id="calv"><button data-v="cal">📅 Calendario</button><button data-v="res">⚖️ Kilos y resumen</button></div>
+  <div class="seg" id="calo"><button data-o="mias">Mías</button><button data-o="grupo">Grupo</button><button data-o="todo">Todo</button></div>
+  <div id="calbody"></div></div>`;
+  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
+  const pint=()=>{sh.querySelectorAll("#calv button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===CAL_F.vista));sh.querySelectorAll("#calo button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.o===CAL_F.origen));
+    $("#calbody").innerHTML=CAL_F.vista==="cal"?calendarioHTML(recsOrigen(CAL_F.origen)):resumenHTML(recsOrigen(CAL_F.origen));
+    $("#calbody").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openDetail(b.dataset.open,b.dataset.g==="1"));};
+  sh.querySelectorAll("#calv button").forEach(b=>b.onclick=()=>{CAL_F.vista=b.dataset.v;pint();});
+  sh.querySelectorAll("#calo button").forEach(b=>b.onclick=()=>{CAL_F.origen=b.dataset.o;pint();});
+  pint();
+}
+function calendarioHTML(recs){
+  recs=recs.filter(r=>r.especie&&!isNaN(new Date(r.fecha)));
+  if(!recs.length)return `<p class="h" style="margin-top:14px">Aún no hay registros. Cuando apuntéis setas, aquí verás en qué semanas salió cada una, año tras año.</p>`;
+  const hoy=new Date(),sw=semanaDe(hoy);
+  const por={};recs.forEach(r=>{const d=new Date(r.fecha);const e=r.especie;(por[e]=por[e]||{n:0,w:new Array(52).fill(0),anos:new Set()});por[e].n++;por[e].w[semanaDe(d)]++;por[e].anos.add(d.getFullYear());});
+  const filas=Object.entries(por).sort((a,b)=>b[1].n-a[1].n).map(([e,x])=>{const mx=Math.max(...x.w);
+    return `<div class="calrow"><div class="caln">${spDot(e)} ${esc(e)}<small>${x.n} veces · ${[...x.anos].sort().join(", ")}</small></div>
+    <div class="calstrip">${x.w.map((v,i)=>`<i style="${v?`background:${SP_COLOR[e]||"#7a8a7e"};opacity:${.35+.65*v/mx}`:""}" class="${i===sw?"now":""}" title="semana ${i+1}: ${v}"></i>`).join("")}</div></div>`;}).join("");
+  const cerca=otrosAnos(recs,dayStr(hoy));
+  const sp={};cerca.forEach(r=>{(sp[r.especie]=sp[r.especie]||[]).push(r);});
+  return `<div class="calmeses">${MESES.map(m=>`<span>${m}</span>`).join("")}</div>${filas}
+    <p class="h">La línea naranja es esta semana. Cuanto más oscuro, más veces salió.</p>
+    <h3>Por estas fechas otros años</h3>
+    ${cerca.length?`<ul class="plain">${Object.entries(sp).sort((a,b)=>b[1].length-a[1].length).map(([e,l])=>`<li>${spDot(e)} <b>${esc(e)}</b>: ${l.length===1?"1 vez":l.length+" veces"}, en ${esc([...new Set(l.map(r=>r.zona||"sin zona"))].join(", "))}</li>`).join("")}</ul>
+      <div class="list">${cerca.slice(0,6).map(r=>card(r,r.user_id&&r.user_id!==S.me)).join("")}</div>`:`<p class="h">Ningún registro de otros años entre 12 días antes y 12 después de hoy.</p>`}`;
+}
+function temporadaDe(d){const y=d.getFullYear(),m=d.getMonth()+1;return m>=8?`${y}-${String(y+1).slice(2)}`:`${y-1}-${String(y).slice(2)}`;}
+function resumenHTML(recs){
+  recs=recs.filter(r=>!isNaN(new Date(r.fecha)));
+  if(!recs.length)return `<p class="h" style="margin-top:14px">Aún no hay registros.</p>`;
+  const T={};recs.forEach(r=>{const d=new Date(r.fecha);const t=temporadaDe(d);const x=(T[t]=T[t]||{kg:0,ud:0,salidas:new Set(),sp:{},zonas:{},dias:{}});
+    const kg=kgDe(r);x.kg+=kg;if(r.unidad==="unidades"&&r.cantidad)x.ud+=+r.cantidad;const dia=dayStr(d);x.salidas.add(dia);
+    x.sp[r.especie||"Sin especie"]=(x.sp[r.especie||"Sin especie"]||0)+kg;x.zonas[r.zona||"Sin zona"]=(x.zonas[r.zona||"Sin zona"]||0)+kg;x.dias[dia]=(x.dias[dia]||0)+kg;});
+  const f=n=>n.toFixed(1).replace(".",",");
+  return `<p class="h" style="margin-top:12px">Cada temporada va de agosto a julio. Los kilos salen de la cantidad que apuntáis en cada registro.</p>`+
+  Object.entries(T).sort((a,b)=>b[0].localeCompare(a[0])).map(([t,x])=>{const best=Object.entries(x.dias).sort((a,b)=>b[1]-a[1])[0];const mx=Math.max(.1,...Object.values(x.sp));
+    return `<div class="box seasonbox"><h3 style="margin-top:0">Temporada ${t}</h3>
+      <div class="facts"><div><span>Kilos</span><b>${f(x.kg)} kg</b></div><div><span>Días de salida</span><b>${x.salidas.size}</b></div><div><span>Media por salida</span><b>${f(x.kg/x.salidas.size)} kg</b></div><div><span>Mejor día</span><b>${best&&best[1]>0?new Date(best[0]+"T12:00").toLocaleDateString("es-ES",{day:"numeric",month:"short"})+" · "+f(best[1])+" kg":"—"}</b></div></div>
+      ${x.ud?`<p class="h">Además, ${x.ud} unidades apuntadas sin peso.</p>`:""}
+      <span class="fieldlabel">Por especie</span>${Object.entries(x.sp).sort((a,b)=>b[1]-a[1]).map(([e,k])=>`<div class="sprow"><span>${spDot(e)} ${esc(e)}</span><span class="bar"><i class="verde" style="width:${Math.round(k/mx*100)}%"></i></span><b>${f(k)} kg</b></div>`).join("")}
+      <span class="fieldlabel">Por zona</span><ul class="plain">${Object.entries(x.zonas).sort((a,b)=>b[1]-a[1]).map(([z,k])=>`<li>📍 ${esc(z)}: <b>${f(k)} kg</b></li>`).join("")}</ul></div>`;}).join("");
+}
+
+/* ====================== 4. Mapa de calor con filtros ====================== */
+let HEAT_L=null,HEAT_F={especie:"",ano:"",origen:"todo",alt:"",ori:""};
+const ALTS={"":"Cualquier altitud","0-800":"Menos de 800 m","800-1200":"800 a 1.200 m","1200-1600":"1.200 a 1.600 m","1600-9999":"Más de 1.600 m"};
+function heatPts(){
+  return recsOrigen(HEAT_F.origen).filter(r=>{if(r.lat==null)return false;const d=new Date(r.fecha);
+    if(HEAT_F.especie&&r.especie!==HEAT_F.especie)return false;if(HEAT_F.ano&&String(d.getFullYear())!==HEAT_F.ano)return false;
+    if(HEAT_F.ori&&r.orientacion!==HEAT_F.ori)return false;
+    if(HEAT_F.alt){const [a,b]=HEAT_F.alt.split("-").map(Number);if(r.altitud==null||r.altitud<a||r.altitud>=b)return false;}return true;})
+    .map(r=>[r.lat,r.lon,Math.min(1,.4+(kgDe(r)||0.3)/2)]);
+}
+function refreshHeat(){if(!HEAT_L)return;const p=heatPts();HEAT_L.setLatLngs(p);const n=$("#heatn");if(n)n.textContent=p.length+" registros";}
+function heatPanel(){
+  const recs=recsOrigen("todo");const sp=[...new Set(recs.map(r=>r.especie).filter(Boolean))].sort();const an=[...new Set(recs.map(r=>new Date(r.fecha).getFullYear()).filter(x=>!isNaN(x)))].sort().reverse();
+  const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,t])=>`<option value="${esc(k)}"${String(k)===String(v)?" selected":""}>${esc(t)}</option>`).join("")}</select>`;
+  return `<summary><b>🔥 Mapa de calor</b> <span class="h" id="heatn"></span></summary>
+    ${sel("hf-sp",[["","Todas las especies"],...sp.map(x=>[x,x])],HEAT_F.especie)}
+    ${sel("hf-an",[["","Todos los años"],...an.map(x=>[x,String(x)])],HEAT_F.ano)}
+    ${sel("hf-or",[["todo","Mías y del grupo"],["mias","Solo mías"],["grupo","Solo del grupo"]],HEAT_F.origen)}
+    ${sel("hf-al",Object.entries(ALTS),HEAT_F.alt)}
+    ${sel("hf-ori",[["","Cualquier orientación"],...ORIENT.map(x=>[x,x])],HEAT_F.ori)}`;
+}
+let HEAT_CTRL=null;
+function showHeatPanel(on){
+  if(!MAP)return;if(HEAT_CTRL){MAP.removeControl(HEAT_CTRL);HEAT_CTRL=null;}if(!on)return;
+  const C=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("details","heatpanel");d.open=true;d.innerHTML=heatPanel();L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
+    const map={"hf-sp":"especie","hf-an":"ano","hf-or":"origen","hf-al":"alt","hf-ori":"ori"};
+    Object.entries(map).forEach(([id,k])=>{d.querySelector("#"+id).onchange=e=>{HEAT_F[k]=e.target.value;refreshHeat();};});return d;}});
+  HEAT_CTRL=new C();MAP.addControl(HEAT_CTRL);refreshHeat();
+}
+
+/* ====================== 5. Cotos, zonas reguladas y espacios protegidos ====================== */
+const WMS_CYL="https://idecyl.jcyl.es/geoserver/micologia/wms",WMS_NAV="https://idena.navarra.es/ogc/wms",WMS_ENP="https://iepnb.gob.es/geoserver/ENP/wms",WMS_MONTES="https://iepnb.gob.es/geoserver/propiedad_montes/wms";
+function capasPermisos(ov){
+  const w=(url,layers,o)=>L.tileLayer.wms(url,{layers,format:"image/png",transparent:true,version:"1.1.1",opacity:.55,maxZoom:19,...o});
+  const t='<span class="lc-title">Permisos y zonas protegidas</span><br>';
+  const add=(lab,l,key)=>{l._key=key;ov[lab]=l;};
+  add(t+"🎫 Zonas reguladas de setas (Castilla y León)",w(WMS_CYL,"mico_cyl_zonas_reguladas_peri",{attribution:"Junta de Castilla y León"}),"cyl");
+  add("🎫 Acotados micológicos (Navarra)",w(WMS_NAV,"FOREST_Pol_AMicologico",{attribution:"IDENA Navarra"}),"nav");
+  add("🛡️ Espacios naturales protegidos",w(WMS_ENP,"enp_2024",{opacity:.4,attribution:"MITECO"}),"enp");
+  add("🌲 Montes públicos",w(WMS_MONTES,"propiedad_montes_2025",{opacity:.45,minZoom:9,attribution:"MITECO"}),"montes");
+}
+async function gfi(url,layer,lat,lon){
+  const d=.0004,u=`${url}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=${layer}&QUERY_LAYERS=${layer}&STYLES=&SRS=EPSG:4326&BBOX=${lon-d},${lat-d},${lon+d},${lat+d}&WIDTH=3&HEIGHT=3&X=1&Y=1&INFO_FORMAT=application/json&FEATURE_COUNT=3`;
+  const r=await withTimeout(fetch(u),9000);if(!r.ok)throw new Error(r.status);const j=await r.json();return (j.features||[]).map(f=>f.properties||{});
+}
+async function permisoHTML(lat,lon){
+  if(!navigator.onLine)return `<p class="h">Sin conexión. Míralo cuando tengas cobertura.</p>`;
+  const [cyl,nav,enp]=await Promise.all([gfi(WMS_CYL,"mico_cyl_zonas_reguladas_peri",lat,lon).catch(()=>null),gfi(WMS_NAV,"FOREST_Pol_AMicologico",lat,lon).catch(()=>null),gfi(WMS_ENP,"enp_2024",lat,lon).catch(()=>null)]);
+  const out=[];
+  if(cyl&&cyl.length)cyl.forEach(p=>out.push(`<div class="permiso rojo"><b>🎫 Zona regulada de Castilla y León</b>${p.n_tip_terreno?` (${esc(p.n_tip_terreno)})`:""}${p.c_clave_id?` · ${esc(p.c_clave_id)}`:""}<br>Hace falta permiso de recolección. Se saca en <a href="https://www.micocyl.es" target="_blank" rel="noopener">micocyl.es</a>, donde también están los kilos que se pueden coger.</div>`));
+  if(nav&&nav.length)nav.forEach(p=>out.push(`<div class="permiso rojo"><b>🎫 Acotado micológico: ${esc(p.TEMATICO||"")}</b><br>Gestiona: ${esc(p.TITULAR||"")}. Hace falta permiso.${p.URL?` <a href="${esc(p.URL)}" target="_blank" rel="noopener">Web del acotado</a>.`:""}${p.NORMATIVA?` <a href="${esc(p.NORMATIVA)}" target="_blank" rel="noopener">Normas y cupos</a>.`:""}</div>`));
+  if(enp&&enp.length)enp.forEach(p=>out.push(`<div class="permiso ${/nacional/i.test(p.figura||"")?"rojo":"ambar"}"><b>🛡️ ${esc(p.nombre||"Espacio protegido")}</b> (${esc(p.figura||"")})<br>${/nacional/i.test(p.figura||"")?"En los parques nacionales coger setas suele estar prohibido. Consúltalo antes de ir.":"En los espacios protegidos puede haber límites o prohibiciones. Mira sus normas antes de coger."}</div>`));
+  const enAragon=lat>39.8&&lat<42.95&&lon>-2.2&&lon<0.8&&!(lat>41.8&&lon<-1.9);
+  if(!out.length)out.push(`<div class="permiso verde"><b>✅ No sale ningún coto ni zona protegida</b> en los mapas oficiales de este punto.</div>`);
+  if(enAragon)out.push(`<p class="h">En Aragón no hay un mapa oficial de cotos: muchos montes de ayuntamiento piden permiso o ponen límite de kilos. Pregunta en el ayuntamiento o mira los carteles.</p>`);
+  if(cyl===null&&nav===null&&enp===null)return `<p class="h">No se pudieron consultar los mapas oficiales ahora. Prueba más tarde.</p>`;
+  return out.join("");
+}
+
+/* ====================== 6. Salida segura ====================== */
+function puestaSol(lat,lon,fecha){
+  const rad=Math.PI/180,d=fecha||new Date();const n=Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2000,0,1,12))/864e5)+.0008;
+  const Js=n-lon/360,M=(357.5291+.98560028*Js)%360,C=1.9148*Math.sin(M*rad)+.02*Math.sin(2*M*rad)+.0003*Math.sin(3*M*rad);
+  const lam=(M+C+180+102.9372)%360,Jt=2451545+Js+.0053*Math.sin(M*rad)-.0069*Math.sin(2*lam*rad);
+  const dec=Math.asin(Math.sin(lam*rad)*Math.sin(23.4397*rad));
+  const cosw=(Math.sin(-.833*rad)-Math.sin(lat*rad)*Math.sin(dec))/(Math.cos(lat*rad)*Math.cos(dec));if(cosw<-1||cosw>1)return null;
+  const w=Math.acos(cosw)/rad;return new Date((Jt+w/360-2440587.5)*864e5);
+}
+let SEG=LS.get("salida",null),SEG_T=null,POS_T=null;
+const hhmm=d=>d.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
+function posActual(){return new Promise((ok,ko)=>{if(!navigator.geolocation)return ko(new Error("sin gps"));navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude,p.coords.accuracy]),ko,{enableHighAccuracy:true,timeout:20000,maximumAge:60000});});}
+async function openSalida(){
+  let pos=null;try{pos=await posActual();}catch(e){}
+  const ll=pos||(MAP?[MAP.getCenter().lat,MAP.getCenter().lng]:[42.6,-0.3]);
+  const ps=puestaSol(ll[0],ll[1]);let bat=null;try{if(navigator.getBattery){const b=await navigator.getBattery();bat=Math.round(b.level*100);}}catch(e){}
+  const quedan=ps?Math.round((ps-Date.now())/6e4):null;
+  const sh=$("#sheet");
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Salida segura</h2></div></header>
+  <div class="wrap det">
+    <div class="facts"><div><span>Puesta de sol</span><b>${ps?hhmm(ps):"—"}</b></div><div><span>Luz que queda</span><b>${quedan==null?"—":quedan<=0?"Ya es de noche":quedan<60?quedan+" min":Math.floor(quedan/60)+" h "+(quedan%60)+" min"}</b></div><div><span>Batería</span><b>${bat==null?"—":bat+" %"}</b></div><div><span>Tu posición</span><b>${pos?pos[0].toFixed(5)+", "+pos[1].toFixed(5):"Sin GPS"}</b></div></div>
+    ${bat!=null&&bat<30?`<p class="notice">Batería baja. Pon el modo ahorro y guarda el móvil en un bolsillo interior: con frío se descarga antes.</p>`:""}
+    <label class="f">¿A qué hora pensáis volver al coche?<input type="time" id="sghora" value="${SEG&&SEG.vuelta?hhmm(new Date(SEG.vuelta)):""}"></label>
+    <button class="switch" id="sgpos" role="switch" aria-checked="${SEG&&SEG.compartir?"true":"false"}"><span class="k"></span><span class="tx"><b>Que el grupo vea dónde estoy</b>Se actualiza cada 5 minutos cuando hay cobertura, solo mientras dure la salida</span></button>
+    <div class="btns"><button class="btn primary" id="sgok">${SEG?"Guardar cambios":"Empezar salida"}</button>${SEG?'<button class="btn" id="sgfin">He vuelto 👍</button>':""}</div>
+    <button class="btn orange" id="sgsend">📤 Enviar mi ubicación (WhatsApp, SMS…)</button>
+    <p class="h">Mientras la app esté abierta te avisa una hora antes de que se haga de noche, si la batería baja del 20 % y si pasa tu hora de vuelta. Con poca cobertura, un SMS con tu ubicación suele llegar aunque no haya internet.</p>
+    <p class="h">En caso de emergencia llama al <b>112</b>. La app <b>My112</b> envía tu posición exacta.</p>
+  </div>`;
+  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
+  $("#sgpos").onclick=()=>{const s=$("#sgpos");s.setAttribute("aria-checked",s.getAttribute("aria-checked")==="true"?"false":"true");};
+  $("#sgok").onclick=()=>{const h=$("#sghora").value;let vuelta=null;if(h){const [a,b]=h.split(":").map(Number);const d=new Date();d.setHours(a,b,0,0);if(d<Date.now()-36e5)d.setDate(d.getDate()+1);vuelta=d.getTime();}
+    SEG={inicio:SEG?SEG.inicio:Date.now(),vuelta,compartir:$("#sgpos").getAttribute("aria-checked")==="true",avisos:{}};LS.set("salida",SEG);
+    if("Notification" in window&&Notification.permission==="default")Notification.requestPermission();
+    vigilarSalida();closeSheet();toast("Salida en marcha. ¡Buena recogida!");};
+  const fin=$("#sgfin");if(fin)fin.onclick=()=>{SEG=null;LS.set("salida",null);vigilarSalida();borrarPosicion();closeSheet();toast("Salida terminada");};
+  $("#sgsend").onclick=async()=>{let p=pos;try{p=await posActual();}catch(e){}if(!p){toast("No hay GPS ahora mismo");return;}
+    const txt=`Estoy aquí: https://maps.google.com/?q=${p[0].toFixed(5)},${p[1].toFixed(5)} (precisión ${Math.round(p[2]||0)} m, ${hhmm(new Date())})`;
+    if(navigator.share){try{await navigator.share({text:txt});}catch(e){}}else{location.href="sms:?body="+encodeURIComponent(txt);}};
+}
+async function subirPosicion(){
+  if(!SEG||!SEG.compartir||!navigator.onLine||!S.sb||!S.me)return;
+  try{const p=await posActual();await S.sb.from("posiciones").upsert({user_id:S.me,lat:p[0],lon:p[1],precision:Math.round(p[2]||0),vuelta:SEG.vuelta?new Date(SEG.vuelta).toISOString():null,actualizado:new Date().toISOString(),activo:true});}catch(e){}
+}
+async function borrarPosicion(){try{if(S.sb&&S.me)await S.sb.from("posiciones").update({activo:false}).eq("user_id",S.me);}catch(e){}}
+async function vigilarSalida(){
+  clearInterval(SEG_T);clearInterval(POS_T);if(!SEG)return;
+  const tick=async()=>{if(!SEG)return;const av=SEG.avisos||(SEG.avisos={});
+    let ll=null;try{ll=LASTPOS||(MAP?[MAP.getCenter().lat,MAP.getCenter().lng]:null);}catch(e){}
+    if(ll){const ps=puestaSol(ll[0],ll[1]);if(ps){const m=(ps-Date.now())/6e4;if(m<60&&m>0&&!av.sol){av.sol=1;notificar("🌅 Queda menos de una hora de luz","Se pone el sol a las "+hhmm(ps)+". Id pensando en volver al coche.","sol");}}}
+    try{if(navigator.getBattery){const b=await navigator.getBattery();if(b.level<.2&&!b.charging&&!av.bat){av.bat=1;notificar("🔋 Batería por debajo del 20 %","Activa el ahorro de batería para no quedarte sin GPS.","bat");}}}catch(e){}
+    if(SEG.vuelta&&Date.now()>SEG.vuelta&&!av.vuelta){av.vuelta=1;notificar("⏰ Era vuestra hora de vuelta","¿Todo bien? Si os habéis desorientado, usa la ruta del mapa para volver al coche.","vuelta");}
+    LS.set("salida",SEG);};
+  tick();SEG_T=setInterval(tick,60000);
+  if(SEG.compartir){subirPosicion();POS_T=setInterval(subirPosicion,5*60000);}
+}
+let GENTE_L=null;
+async function cargarPosiciones(){
+  if(!S.sb||!GENTE_L)return;
+  try{const {data,error}=await S.sb.from("posiciones_grupo").select("*");if(error)return;GENTE_L.clearLayers();
+    (data||[]).forEach(p=>{const min=Math.round((Date.now()-new Date(p.actualizado))/6e4);
+      L.marker([p.lat,p.lon],{icon:L.divIcon({className:"",html:`<div class="personpin">${initials(p.autor)}</div>`,iconSize:[30,30],iconAnchor:[15,15]})})
+       .bindPopup(`<b>${esc(p.autor||"")}</b><br>Hace ${min<1?"menos de 1":min} min${p.vuelta?`<br>Vuelta prevista: ${hhmm(new Date(p.vuelta))}`:""}`).addTo(GENTE_L);});}catch(e){}
+}
+
+/* ====================== 8. GPX y copia de seguridad ====================== */
+const xesc=s=>String(s??"").replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));
+function descargar(nombre,texto,tipo){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nombre;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);}
+function exportarGPX(){
+  const wpt=[...S.mine,...S.furgo].filter(r=>r.lat!=null).map(r=>`<wpt lat="${r.lat}" lon="${r.lon}">${r.altitud!=null?`<ele>${r.altitud}</ele>`:""}<time>${new Date(r.fecha||r.creado).toISOString()}</time><name>${xesc(r.especie||("🚐 "+(r.nombre||"")))}</name><desc>${xesc([r.zona,r.cantidad!=null?r.cantidad+" "+(r.unidad||"kg"):"",r.notas].filter(Boolean).join(" · "))}</desc></wpt>`).join("\n");
+  const trk=RUTA&&RUTA.pts&&RUTA.pts.length>1?`<trk><name>Ruta ${new Date(RUTA.inicio||Date.now()).toLocaleDateString("es-ES")}</name><trkseg>${RUTA.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join("")}</trkseg></trk>`:"";
+  descargar(`cuaderno-setas-${dayStr(new Date())}.gpx`,`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Cuaderno de Setas" xmlns="http://www.topografix.com/GPX/1/1">\n${wpt}\n${trk}\n</gpx>`,"application/gpx+xml");
+}
+function exportarCopia(){descargar(`copia-cuaderno-setas-${dayStr(new Date())}.json`,JSON.stringify({fecha:new Date().toISOString(),registros:S.mine,furgo:S.furgo,ruta:RUTA},null,1),"application/json");}
+let GPX_L=null;
+function pintarGPX(fit){
+  if(!GPX_L)return;GPX_L.clearLayers();const g=LS.get("gpx_import",null);if(!g)return;
+  g.trks.forEach(t=>L.polyline(t,{color:"#7b3fa0",weight:4,opacity:.85}).addTo(GPX_L));
+  g.wpts.forEach(w=>L.circleMarker([w[0],w[1]],{radius:6,color:"#7b3fa0",fillColor:"#fff",fillOpacity:1,weight:3}).bindPopup(esc(w[2]||"Punto")).addTo(GPX_L));
+  if(fit&&MAP){const b=L.featureGroup(GPX_L.getLayers()).getBounds();if(b.isValid())MAP.fitBounds(b.pad(.1));}
+}
+function importarGPX(){
+  const inp=document.createElement("input");inp.type="file";inp.accept=".gpx,application/gpx+xml,application/xml,text/xml";
+  inp.onchange=async()=>{const f=inp.files[0];if(!f)return;try{const doc=new DOMParser().parseFromString(await f.text(),"application/xml");
+    const pt=e=>[+(+e.getAttribute("lat")).toFixed(6),+(+e.getAttribute("lon")).toFixed(6)];
+    let trks=[...doc.getElementsByTagName("trkseg")].map(s=>[...s.getElementsByTagName("trkpt")].map(pt));
+    trks=trks.concat([...doc.getElementsByTagName("rte")].map(r=>[...r.getElementsByTagName("rtept")].map(pt)));
+    trks=trks.filter(t=>t.length>1).map(t=>{const paso=Math.ceil(t.length/4000);return t.filter((_,i)=>i%paso===0);});
+    const wpts=[...doc.getElementsByTagName("wpt")].slice(0,500).map(w=>{const n=w.getElementsByTagName("name")[0];return [...pt(w),n?n.textContent:""];});
+    if(!trks.length&&!wpts.length){toast("Ese archivo no tiene rutas ni puntos");return;}
+    if(!LS.set("gpx_import",{nombre:f.name,trks,wpts})){toast("La ruta es demasiado grande");return;}
+    closeSheet();setTab("mapa");setTimeout(()=>{if(GPX_L&&!MAP.hasLayer(GPX_L))GPX_L.addTo(MAP);pintarGPX(true);},150);toast("Ruta abierta en el mapa");
+  }catch(e){toast("No se pudo leer el archivo");}};
+  inp.click();
+}
+
+/* ====================== 9. Guía: setas y parecidos peligrosos ====================== */
+const GUIA=[
+ {e:"Boletus edulis",t:"Agosto a noviembre",h:"Pinares, hayedos, robledales y castañares de montaña",c:"Sombrero marrón, poros blancos que pasan a amarillo verdoso y NO azulean. Pie gordo con redecilla blanca arriba.",p:[["Tylopilus felleus (boleto amargo)","ambar","Poros rosados y redecilla oscura en el pie. No es venenoso pero amarga y estropea el guiso. Prueba una miga con la lengua y escupe."],["Boletus de poros rojos (Rubroboletus satanas y parecidos)","rojo","Poros rojos o naranjas, pie con redecilla roja y carne que azulea. Tóxicos: dan fuertes vómitos."]]},
+ {e:"Boletus pinophilus (pinícola)",t:"Junio (montaña) y septiembre a noviembre",h:"Pinares de pino silvestre, a veces bajo hayas",c:"Sombrero rojo granate, pie con tonos rojizos. Poros blancos a amarillos, sin azulear.",p:[["Boletus de poros rojos","rojo","Mira siempre los poros: si son rojos o naranjas, no."],["Tylopilus felleus","ambar","Poros rosados; amargo."]]},
+ {e:"Boletus aereus (negro)",t:"Julio a octubre",h:"Encinares, robledales y castañares más cálidos",c:"Sombrero marrón muy oscuro, casi negro, aterciopelado. Carne blanca y firme que no azulea.",p:[["Boletus de poros rojos","rojo","Poros rojos o carne que azulea: descartar."]]},
+ {e:"Boletus reticulatus (de verano)",t:"Junio a septiembre",h:"Robledales, hayedos y castañares tras tormentas",c:"Sombrero marrón claro, a menudo agrietado. Redecilla marcada en todo el pie.",p:[["Tylopilus felleus","ambar","Poros rosados y redecilla oscura. Amargo."]]},
+ {e:"Butyriboletus regius (real)",t:"Junio a septiembre",h:"Hayedos, robledales y castañares",c:"Sombrero rosa o rojo, poros amarillo vivo. Pie amarillo con redecilla.",p:[["Rubroboletus rhodoxanthus y otros de poros rojos","rojo","Parecen pero tienen los poros rojos. Tóxicos."],["Caloboletus radicans","ambar","Sombrero blanquecino, muy amargo. No comestible."]]},
+ {e:"Robellón (níscalo)",t:"Septiembre a diciembre",h:"Pinares",c:"Al cortarlo suelta leche naranja o rojo vino, nunca blanca. Láminas naranjas que se manchan de verde.",p:[["Lactarius torminosus (falso níscalo)","rojo","Leche BLANCA y borde del sombrero peludo. Tóxico: vómitos y diarrea."],["Lactarius chrysorrheus","ambar","Leche blanca que se vuelve amarilla. No comestible."]]},
+ {e:"Rebozuelo",t:"Junio a noviembre",h:"Hayedos, robledales y pinares",c:"Amarillo huevo, con pliegues gruesos que bajan por el pie (no láminas finas). Olor afrutado.",p:[["Hygrophoropsis aurantiaca (falso rebozuelo)","ambar","Más naranja y con láminas finas de verdad. Mejor no comerlo."],["Omphalotus olearius (seta de olivo)","rojo","Naranja intenso, en grupos sobre tocones o raíces de olivo, encina o castaño. Láminas finas. Tóxica."]]},
+ {e:"Trompeta amarilla",t:"Octubre a enero",h:"Pinares y hayedos húmedos, entre musgo",c:"Embudo pequeño marrón con pie hueco amarillo naranja y pliegues (no láminas).",p:[["Setas pequeñas marrones con láminas (Galerina, Cortinarius)","rojo","Algunas son mortales. Si tiene láminas finas y pie no hueco, no es trompeta."]]},
+ {e:"Trompeta de la muerte",t:"Septiembre a diciembre",h:"Hayedos y robledales",c:"Embudo negro grisáceo, hueco hasta abajo, sin láminas. A pesar del nombre, es un comestible excelente.",p:[["Pocos parecidos peligrosos","verde","Riesgo bajo si es un embudo negro hueco sin láminas."]]},
+ {e:"Seta de cardo",t:"Marzo a mayo y octubre a diciembre",h:"Pastos y campos con cardo corredor",c:"Sale pegada a la raíz del cardo corredor. Láminas que bajan por el pie, olor agradable.",p:[["Clitocybe blancas (C. dealbata, C. rivulosa)","rojo","Pequeñas, blancas y en corros en los mismos prados. Muy tóxicas (sudores, vómitos). Comprueba que salga del cardo."],["Inocybe","rojo","Sombrero fibroso y agrietado. Tóxicas."]]},
+ {e:"Marzuelo",t:"Febrero a mayo, al fundirse la nieve",h:"Pinares y hayedos de montaña, a menudo medio enterrado",c:"Sombrero gris oscuro, láminas gruesas, separadas y cerosas, blancas o grisáceas.",p:[["Tricholoma grises (T. pardinum)","rojo","Salen en otoño, no en primavera, pero ojo con setas grises con láminas apretadas: T. pardinum es tóxico."]]},
+ {e:"Colmenilla",t:"Marzo a mayo",h:"Riberas, fresnos, olmos y zonas quemadas",c:"Sombrero en forma de panal con alveolos. Cortada a lo largo es hueca de arriba abajo. Siempre bien cocinada: cruda es tóxica.",p:[["Gyromitra esculenta (falsa colmenilla)","rojo","Sombrero como un cerebro, no como un panal, y por dentro con tabiques. Puede ser mortal."]]},
+ {e:"Senderuela",t:"Abril a junio y septiembre a noviembre",h:"Prados, en corros",c:"Pequeña, color cuero, pie fino muy flexible (se retuerce sin romperse), láminas separadas.",p:[["Clitocybe blancas (C. dealbata, C. rivulosa)","rojo","Crecen en los mismos corros. Son blanquecinas y con láminas apretadas. Muy tóxicas."],["Inocybe","rojo","Sombrero fibroso con un pico. Tóxicas."]]},
+];
+function openGuia(){
+  const sh=$("#sheet");
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Guía de setas</h2></div></header>
+  <div class="wrap det">
+    <div class="permiso rojo"><b>☠️ Las mortales que hay que conocer</b><br><b>Amanita phalloides</b> y parientes: láminas blancas, anillo en el pie y bolsa (volva) en la base. Saca siempre la seta entera para verle la base.<br><b>Cortinarius orellanus y rubellus</b>: color naranja rojizo, bajo pinos o robles. Dañan el riñón y los síntomas tardan días.<br>Ante la duda, no se come. Si alguien se encuentra mal tras comer setas: <b>112</b> o Información Toxicológica <b>91 562 04 20</b>.</div>
+    ${GUIA.map(g=>`<details class="guia"><summary>${spDot(g.e)} <b>${esc(g.e)}</b><small>${esc(g.t)}</small></summary>
+      <p><b>Dónde:</b> ${esc(g.h)}</p><p><b>Cómo reconocerla:</b> ${esc(g.c)}</p><span class="fieldlabel">Ojo, se puede confundir con</span>
+      ${g.p.map(([n,c,t])=>`<div class="permiso ${c}"><b>${c==="rojo"?"⚠️ ":c==="ambar"?"✋ ":"✅ "}${esc(n)}</b><br>${esc(t)}</div>`).join("")}</details>`).join("")}
+    <p class="h">Es una ayuda, no sustituye a una persona experta. Si dudas, llévala a una asociación micológica.</p>
+  </div>`;
+  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
+}
+
+/* ====================== Enganches con la app ====================== */
+function extrasAccesos(){
+  return `<div class="quick">
+    <button data-q="cal">📅<span>Calendario</span></button><button data-q="res">⚖️<span>Kilos</span></button>
+    <button data-q="guia">📖<span>Guía</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
+}
+function extrasDiario(v){
+  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),guia:openGuia,seg:openSalida})[b.dataset.q]());
+  fillPrev();
+}
+function extrasOverlays(ov){
+  GENTE_L=L.layerGroup();HEAT_L=L.heatLayer([],{radius:24,blur:18,maxZoom:14,minOpacity:.35,gradient:{.3:"#6bb36b",.6:"#e3a21a",1:"#c2412f"}});GPX_L=L.layerGroup();
+  const t='<span class="lc-title">Más</span><br>';
+  ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
+  ov["🔥 Mapa de calor de setas"]=HEAT_L;HEAT_L._key="heat";
+  ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
+  capasPermisos(ov);osmOverlays(ov);
+}
+function extrasMapInit(){
+  MAP.on("overlayadd",e=>{if(e.layer===HEAT_L)showHeatPanel(true);if(e.layer===GENTE_L)cargarPosiciones();if(e.layer===GPX_L)pintarGPX(true);});
+  MAP.on("overlayremove",e=>{if(e.layer===HEAT_L)showHeatPanel(false);});
+  if(MAP.hasLayer(HEAT_L))showHeatPanel(true);pintarGPX(false);cargarPosiciones();osmInit();
+  const Seg=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.title="Salida segura";b.setAttribute("aria-label","Salida segura");b.textContent="🛟";
+    L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);openSalida();});return b;}});
+  MAP.addControl(new Seg());
+  // Tocar el mapa: ¿hay setas aquí? ¿hace falta permiso?
+  MAP.on("click",e=>{const {lat,lng}=e.latlng;const div=document.createElement("div");div.className="pop";
+    div.innerHTML=`<b>Este punto</b><br><span class="h">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="btns" style="margin-top:6px;flex-direction:column;gap:6px"><button class="btn small primary" data-a="p">🍄 ¿Toca ir aquí?</button><button class="btn small" data-a="c">🎫 ¿Hace falta permiso?</button><button class="btn small" data-a="g">🪨 ¿Qué suelo hay?</button></div><div class="popres"></div>`;
+    const res=div.querySelector(".popres");
+    div.querySelector('[data-a="c"]').onclick=async()=>{res.innerHTML='<p class="h">Consultando…</p>';res.innerHTML=await permisoHTML(lat,lng);pop.update();};
+    div.querySelector('[data-a="g"]').onclick=async()=>{res.innerHTML='<p class="h">Consultando…</p>';try{res.innerHTML=await sueloGeologico(lat,lng);}catch(er){res.innerHTML='<p class="h">No se pudo consultar (¿sin conexión?).</p>';}pop.update();};
+    div.querySelector('[data-a="p"]').onclick=async()=>{res.innerHTML='<p class="h">Calculando…</p>';try{const [w]=await withTimeout(PREV.tiempoSitios([{lat,lon:lng}]),15000);const p=PREV.prevision(w,null);
+      res.innerHTML=`<p style="margin:6px 0 2px">🌧️ ${p.lluvia15} mm en 15 días · 🌡️ ${p.tmed!=null?String(p.tmed).replace(".",","):"—"} °C</p>`+p.especies.slice(0,4).map(x=>`<div class="sprow mini"><span>${esc(x.especie.replace(/ \(.*\)/,""))}</span><b class="semtx ${PREV.semaforo(x.hoy.prob).c}">${x.hoy.prob}%</b></div>`).join("");}catch(er){res.innerHTML='<p class="h">Sin conexión.</p>';}pop.update();};
+    const pop=L.popup({maxWidth:260}).setLatLng(e.latlng).setContent(div).openOn(MAP);});
+}
+function extrasAjustes(sh){
+  const lo=sh.querySelector("#lo");if(!lo)return;
+  const box=document.createElement("div");
+  box.innerHTML=`<h3>Avisos</h3><button class="btn" id="xav">🔔 Avisos de lluvia y buen momento</button>
+    <h3>Copias y GPX</h3><div class="btns"><button class="btn small" id="xgpx">⬇️ Mis puntos en GPX</button><button class="btn small" id="xjson">💾 Copia de seguridad</button><button class="btn small" id="xin">📂 Abrir un GPX en el mapa</button></div>
+    <p class="h">El GPX se abre en Wikiloc, OruxMaps, Google Earth y cualquier GPS. La copia guarda todos tus registros y sitios de furgo.</p>`;
+  lo.before(box);
+  box.querySelector("#xav").onclick=openAvisos;box.querySelector("#xgpx").onclick=exportarGPX;box.querySelector("#xjson").onclick=exportarCopia;box.querySelector("#xin").onclick=importarGPX;
+}
+function extrasDatos(){refreshHeat();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
+setTimeout(()=>{comprobarAvisosApp();vigilarSalida();},4000);
