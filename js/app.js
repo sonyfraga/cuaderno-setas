@@ -635,7 +635,7 @@ function drawForm(){
       <span class="fieldlabel">¿Qué has encontrado?</span><input type="hidden" id="especie" value="${esc(F.especie||"")}">
       <div class="species" id="spg">${[...ESPECIES,...(F.especie&&!ESPECIES.includes(F.especie)?[F.especie]:[])].map(e=>`<button type="button" data-sp="${esc(e)}" aria-pressed="${F.especie===e}">${spDot(e)}${esc(e)}</button>`).join("")}</div>
       <label class="f">Título <span class="h">(opcional, corto: se ve en la tarjeta)</span><input id="titulo" type="text" maxlength="70" value="${esc(F.titulo||"")}" placeholder="p. ej. Trompetas al lado mismo del camino"></label>
-      <label class="f">Fecha y hora<input id="fecha" type="datetime-local" value="${esc(F._fechaLocal)}"></label>
+      <label class="f">Fecha y hora <span class="h">(si es de otro día, cámbiala: el tiempo de ese día se busca solo)</span><input id="fecha" type="datetime-local" value="${esc(F._fechaLocal)}"></label>
       <div class="row2"><label class="f">Cantidad<input id="cantidad" type="number" inputmode="decimal" step="0.1" min="0" value="${F.cantidad??""}"></label>
       <label class="f">Unidad<select id="unidad"><option ${F.unidad!=="unidades"?"selected":""}>kg</option><option ${F.unidad==="unidades"?"selected":""}>unidades</option></select></label></div>
       <span class="h" id="mfeTxt"></span>
@@ -741,7 +741,7 @@ async function autoWeather(force){
 }
 function openPicker(cb,obj){cb=cb||setPoint;obj=obj||F;
   const sh=$("#sheet");const wrap=document.createElement("div");wrap.id="pickWrap";wrap.style.cssText="position:fixed;inset:0;z-index:1500;background:var(--bg)";
-  wrap.innerHTML=`<header style="position:absolute;left:0;right:0;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)"><div class="wrap" style="display:flex;gap:10px;align-items:center;padding-block:10px"><button class="btn ghost" id="pkc">Cancelar</button><h2 style="flex:1;font-size:1.2rem">Mueve el mapa hasta el punto</h2></div></header>
+  wrap.innerHTML=`<header style="position:absolute;left:0;right:0;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)"><div class="wrap" style="display:flex;gap:10px;align-items:center;padding-block:10px"><button class="btn ghost" id="pkc">Cancelar</button><h2 style="flex:1;font-size:1.2rem">Mueve el mapa hasta el punto</h2></div><div class="wrap" id="pkbus" style="padding-bottom:8px;display:block"></div></header>
    <div id="pickMap"><svg class="crosshair" viewBox="0 0 34 34"><circle cx="17" cy="17" r="6" fill="none" stroke="#a8571f" stroke-width="3"/><path d="M17 0v10M17 24v10M0 17h10M24 17h10" stroke="#a8571f" stroke-width="3"/></svg></div>
    <div class="foot" style="position:absolute"><div class="wrap"><button class="btn primary" id="pko">Usar este punto</button></div></div>`;
   sh.appendChild(wrap);
@@ -749,6 +749,7 @@ function openPicker(cb,obj){cb=cb||setPoint;obj=obj||F;
   PICK=L.map("pickMap",{zoomControl:true}).setView(start,obj.lat!=null?15:(MAP?MAP.getZoom():7));
   const b=baseLayers();const pref=LS.get("mapPrefs",{}).base;(b[pref]||b["Ortofoto PNOA (IGN)"]).addTo(PICK);L.control.layers(b,{},{position:"topright"}).addTo(PICK);
   const close=()=>{PICK.remove();PICK=null;wrap.remove();};
+  cajaLugar($("#pkbus"),x=>PICK&&PICK.setView([x.lat,x.lon],14),"Buscar pueblo o paraje…");
   $("#pkc").onclick=close;$("#pko").onclick=()=>{const c=PICK.getCenter();close();cb(c.lat,c.lng,null);};
 }
 function chipVal(name){const g=document.querySelector(`[data-chips="${name}"]`);if(!g)return undefined;const on=[...g.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.v);return g.dataset.multi==="1"?on:(on[0]||"");}

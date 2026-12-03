@@ -194,7 +194,7 @@ dl.kv dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;min-width:0;
 /* Mapa */
 #mapWrap{position:fixed;left:0;right:0;top:calc(var(--top-h) + env(safe-area-inset-top,0px));bottom:0;z-index:1}
 #map{position:absolute;inset:0;background:var(--bg2)}
-.sheet #pickMap{position:fixed;left:0;right:0;top:calc(64px + env(safe-area-inset-top,0px));bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+.sheet #pickMap{position:fixed;left:0;right:0;top:calc(122px + env(safe-area-inset-top,0px));bottom:calc(80px + env(safe-area-inset-bottom,0px))}
 .leaflet-container{font-family:var(--f-body)}
 .leaflet-bottom.leaflet-left{bottom:calc(var(--tabs-h) + 16px + env(safe-area-inset-bottom,0px))}
 .leaflet-bottom.leaflet-right{bottom:calc(var(--tabs-h) + 12px + env(safe-area-inset-bottom,0px))}
@@ -372,3 +372,22 @@ details.guia[open]{padding-bottom:12px}
 .raintot .fu{background:color-mix(in srgb,var(--sky) 18%,var(--surface2))}
 .sitioacc{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 #dsp .chip i{font-style:normal;background:none!important}
+/* Buscador de lugares */
+.lugarbox{display:flex;gap:6px}
+.lugarbox input{min-height:42px;padding:8px 12px;font-size:16px}
+.lugares{display:grid;gap:4px;margin-top:4px;max-height:40vh;overflow:auto}
+.lugares button{text-align:left;border:0;background:var(--surface2);color:var(--fg);border-radius:10px;padding:10px 12px;font-size:.9rem;cursor:pointer}
+#pickWrap header{z-index:2}
+/* Buscar sitios en el mapa */
+.mapbtn.mapbtn-wide{width:auto;padding:0 14px;font-size:.95rem;font-weight:800;white-space:nowrap}
+.buspanel{position:absolute;left:8px;right:8px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:1000;background:var(--surface);color:var(--fg);border-radius:18px;box-shadow:var(--shadow-lg);max-height:calc(100% - 190px);display:flex;flex-direction:column;max-width:520px;margin:0 auto}
+.bushead{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 4px}
+.busbody{overflow:auto;padding:0 12px 12px;display:grid;gap:8px}
+.busbody .chip{padding:8px 12px;min-height:38px;font-size:.86rem}
+.frow2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.frow2 label{font-size:.8rem;font-weight:700;color:var(--muted);display:grid;gap:3px}
+.frow2 select{min-height:42px;padding:6px 10px}
+.busres{display:grid;gap:4px}
+.busres button{text-align:left;border:0;background:var(--surface2);color:var(--fg);border-radius:10px;padding:9px 12px;font-size:.9rem;cursor:pointer}
+.buspin span{display:inline-block;color:#fff;font-weight:800;font-size:.8rem;border-radius:999px;padding:4px 8px;box-shadow:0 2px 6px rgba(0,0,0,.35);border:2px solid #fff;white-space:nowrap}
+.buspanel.min .busbody{display:none}.buspanel.min .bushead{padding-bottom:10px}
