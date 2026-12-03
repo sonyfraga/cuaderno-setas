@@ -176,10 +176,13 @@ window.addEventListener("online",()=>{flushOutbox().then(loadData);});
 
 (async function boot(){
   if(!CFG.supabaseUrl||!CFG.supabaseKey||!window.supabase){renderSetup();return;}
+  const recupera=/type=recovery/.test(location.hash+location.search);
   S.sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true}});
   const {data}=await S.sb.auth.getSession();
   S.session=data.session;
-  S.sb.auth.onAuthStateChange((ev,session)=>{const was=!!S.session;S.session=session;if(!session&&was){S.miembro=null;renderLogin();}});
+  S.sb.auth.onAuthStateChange((ev,session)=>{const was=!!S.session;S.session=session;if(ev==="PASSWORD_RECOVERY"){if(!recupera)setTimeout(renderNuevaClave,50);return;}if(!session&&was){S.miembro=null;renderLogin();}});
+  if(recupera&&S.session){renderNuevaClave();return;}
+  if(recupera&&!S.session){renderLogin("entrar","El enlace del correo ha caducado o ya se usó. Pide otro con «¿Has olvidado la contraseña?».");return;}
   if(S.session)await afterLogin();else renderLogin();
 })();
 
@@ -200,7 +203,15 @@ function renderLogin(mode="entrar",msg=""){
     <label class="f">Contraseña${reg?' <span class="h">mínimo 6 letras o números</span>':""}<input id="lpass" type="password" autocomplete="${reg?"new-password":"current-password"}" required></label>
     <p class="err" id="lerr" aria-live="polite">${esc(msg)}</p>
     <button class="btn primary" id="lgo">${reg?"Crear cuenta y entrar":"Entrar"}</button>
+    ${reg?"":`<button type="button" class="btn ghost small" id="lolv">¿Has olvidado la contraseña?</button>`}
   </form>`;
+  const ol=$("#lolv");if(ol)ol.onclick=async()=>{const email=$("#lemail").value.trim().toLowerCase();const err=$("#lerr");
+    if(!/^\S+@\S+\.\S+$/.test(email)){err.textContent="Escribe arriba tu email y vuelve a pulsar aquí.";$("#lemail").focus();return;}
+    ol.disabled=true;ol.textContent="Enviando…";
+    const {error}=await S.sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+    ol.disabled=false;ol.textContent="¿Has olvidado la contraseña?";
+    err.textContent=error?(isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":/rate|seconds/i.test(error.message||"")?"Espera un minuto y vuelve a pulsar.":"No se pudo: "+error.message):"";
+    if(!error){err.innerHTML=`<span style="color:var(--moss)">Te hemos enviado un correo a <b>${esc(email)}</b>. Ábrelo en este móvil y pulsa el enlace: te pedirá una contraseña nueva. Si no lo ves, mira en Spam o Promociones.</span>`;}};
   document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>renderLogin(b.dataset.m));
   $("#lf").onsubmit=async e=>{
     e.preventDefault();const email=$("#lemail").value.trim().toLowerCase(),pass=$("#lpass").value;const err=$("#lerr");err.textContent="";
@@ -209,7 +220,10 @@ function renderLogin(mode="entrar",msg=""){
     const btn=$("#lgo");btn.disabled=true;btn.textContent="Un momento…";
     let r;
     if(reg){const nombre=$("#lnombre").value.trim();LS.set("pendingName",nombre);r=await S.sb.auth.signUp({email,password:pass,options:{data:{nombre}}});}
-    else r=await S.sb.auth.signInWithPassword({email,password:pass});
+    else{r=await S.sb.auth.signInWithPassword({email,password:pass});
+      // Gmail no distingue los puntos: si falla, se prueba también con y sin punto
+      if(r.error&&/Invalid login/i.test(r.error.message||"")&&/@(gmail|googlemail)\.com$/.test(email)){const [u,d]=email.split("@");
+        if(u.includes(".")){const r2=await S.sb.auth.signInWithPassword({email:u.replace(/\./g,"")+"@"+d,password:pass});if(!r2.error)r=r2;}}}
     btn.disabled=false;btn.textContent=reg?"Crear cuenta y entrar":"Entrar";
     if(r.error){const m=r.error.message||"";
       err.textContent=/Invalid login/i.test(m)?"Email o contraseña incorrectos.":/already registered/i.test(m)?"Ese email ya tiene cuenta. Pulsa \"Ya tengo cuenta\".":/Email not confirmed/i.test(m)?"Falta confirmar el email: mira tu correo.":isNetErr(m)?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+m;return;}
@@ -218,6 +232,19 @@ function renderLogin(mode="entrar",msg=""){
   };
 }
 
+/* Al venir del correo "he olvidado la contraseña": se pone una nueva */
+function renderNuevaClave(){
+  $("#tabs").hidden=true;$("#menuBtn").hidden=true;$("#mapWrap").hidden=true;
+  $("#view").innerHTML=`<form class="login" id="nf" novalidate><h2>Contraseña nueva</h2><p class="h" style="margin:0">Escribe la contraseña que quieras usar a partir de ahora (mínimo 6 letras o números).</p>
+    <label class="f">Contraseña nueva<input id="np1" type="password" autocomplete="new-password"></label>
+    <label class="f">Repítela<input id="np2" type="password" autocomplete="new-password"></label>
+    <p class="err" id="nerr" aria-live="polite"></p><button class="btn primary" id="ngo">Guardar y entrar</button></form>`;
+  $("#nf").onsubmit=async e=>{e.preventDefault();const a=$("#np1").value,b=$("#np2").value,err=$("#nerr");
+    if(a.length<6){err.textContent="Tiene que tener al menos 6 caracteres.";return;}if(a!==b){err.textContent="Las dos no coinciden.";return;}
+    $("#ngo").disabled=true;const {data,error}=await S.sb.auth.updateUser({password:a});$("#ngo").disabled=false;
+    if(error){err.textContent="No se pudo: "+error.message;return;}
+    history.replaceState(null,"",location.pathname);toast("Contraseña cambiada");const {data:sd}=await S.sb.auth.getSession();S.session=sd.session;if(S.session)await afterLogin();else renderLogin();};
+}
 async function afterLogin(){
   S.me=S.session.user.id;
   $("#view").innerHTML=`<p class="notice">Cargando…</p>`;
