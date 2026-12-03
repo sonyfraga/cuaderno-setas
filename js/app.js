@@ -265,7 +265,7 @@ async function afterLogin(){
   await flushOutbox();await loadData();
 }
 function renderNoInvite(){
-  $("#view").innerHTML=`<div class="empty"><h2>Todavía no estás en el grupo</h2><p>Tu cuenta (${esc(S.session.user.email)}) se ha creado, pero falta que Sonia te añada al grupo desde la app. Cuando te avise, vuelve a abrirla.</p><div class="btns"><button class="btn primary" id="retry">Ya me ha añadido</button><button class="btn ghost" id="out">Salir</button></div></div>`;
+  $("#view").innerHTML=`<div class="empty"><h2>Todavía no estás en el grupo</h2><p>Tu cuenta (${esc(S.session.user.email)}) se ha creado y a Sonia le ha llegado tu petición para entrar. En cuanto te acepte, pulsa el botón de abajo (o vuelve a abrir la app). No hace falta registrarte otra vez.</p><div class="btns"><button class="btn primary" id="retry">Ya me ha aceptado</button><button class="btn ghost" id="out">Salir</button></div></div>`;
   $("#retry").onclick=afterLogin;$("#out").onclick=logout;
 }
 async function logout(){await S.sb.auth.signOut();LS.set("cache_mine",[]);LS.set("cache_group",[]);LS.set("miembro",null);S.mine=[];S.group=[];S.session=null;renderLogin();}
@@ -285,7 +285,7 @@ async function loadData(){
     await loadFurgo();
     await signPhotos([...S.mine,...S.group,...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean));
   }catch(e){S.err=isNetErr(e)?"offline":"error";}
-  S.loading=false;render();refreshMapLayers();extrasDatos();
+  S.loading=false;render();refreshMapLayers();extrasDatos();avisoSolicitudes();
 }
 async function signPhotos(paths){
   const need=paths.filter(p=>!S.urls[p]);if(!need.length)return;
@@ -801,6 +801,7 @@ async function openGroupSheet(){
   const sh=$("#sheet");const admin=S.miembro&&S.miembro.es_admin;const appUrl=location.origin+location.pathname;
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Grupo y ajustes</h2></div></header>
   <div class="wrap det">
+    ${admin?`<div id="solis"></div>`:""}
     <h3>Quién está en el grupo</h3><div class="members" id="mlist"><p class="h">Cargando…</p></div>
     ${admin?`<h3>Invitar a alguien</h3>
       <form id="inv" class="box" novalidate><label class="f">Su email<input id="iemail" type="email" inputmode="email" placeholder="nombre@correo.com"></label><button class="btn primary" id="ibtn">Añadir al grupo</button><p class="err" id="ierr"></p></form>
@@ -823,7 +824,21 @@ async function openGroupSheet(){
       $("#iemail").value="";toast("Añadido. Ahora envíale el mensaje de abajo.");loadMembers();};
     $("#icopy").onclick=async()=>{const t=$("#imsg").textContent;try{await navigator.clipboard.writeText(t);toast("Mensaje copiado");}catch(e){const r=document.createRange();r.selectNodeContents($("#imsg"));getSelection().removeAllRanges();getSelection().addRange(r);}};
   }
-  loadMembers();
+  loadMembers();if(admin)loadSolicitudes();
+}
+/* Gente que se ha registrado sin estar invitada: la administradora la acepta o la rechaza */
+async function loadSolicitudes(){
+  const el=$("#solis");if(!el)return;
+  const {data,error}=await S.sb.from("solicitudes").select("*").order("creado");
+  if(error||!data||!data.length){el.innerHTML="";return;}
+  el.innerHTML=`<h3>🙋 Quieren entrar</h3><div class="members">${data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}<small>${esc(m.email)}</small></div><div class="btns" style="gap:6px"><button class="btn small primary" data-ok="${esc(m.email)}">Aceptar</button><button class="btn small ghost" data-no="${esc(m.email)}">Rechazar</button></div></div>`).join("")}</div>`;
+  el.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{b.disabled=true;const {error}=await S.sb.rpc("aceptar",{p_email:b.dataset.ok});if(error){toast("No se pudo aceptar");b.disabled=false;return;}toast("Aceptado. Dile que pulse «Ya me ha aceptado» o que vuelva a abrir la app.",4500);loadSolicitudes();loadMembers();});
+  el.querySelectorAll("[data-no]").forEach(b=>b.onclick=async()=>{if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";return;}const {error}=await S.sb.from("solicitudes").delete().eq("email",b.dataset.no);if(error){toast("No se pudo");return;}toast("Rechazado");loadSolicitudes();});
+}
+/* Aviso a la administradora al abrir la app si alguien quiere entrar */
+async function avisoSolicitudes(){
+  if(!S.miembro||!S.miembro.es_admin||avisoSolicitudes._v)return;avisoSolicitudes._v=1;
+  try{const {data}=await S.sb.from("solicitudes").select("email,nombre");if(data&&data.length)toast(`🙋 ${data.length===1?(data[0].nombre||data[0].email)+" quiere":data.length+" personas quieren"} entrar al grupo. Míralo en el botón de Grupo (arriba a la derecha).`,6000);}catch(e){}
 }
 async function loadMembers(){
   const el=$("#mlist");if(!el)return;
