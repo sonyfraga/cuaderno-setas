@@ -165,7 +165,13 @@ const S={furgo:LS.get("cache_furgo",[]),furgoGroup:LS.get("cache_furgoG",[]),fur
 
 /* ---------- Arranque ---------- */
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();S.installEvt=e;});
-if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+/* La app se actualiza sola: busca versión nueva al abrirla y al volver a ella, y recarga si no estás rellenando nada */
+if("serviceWorker" in navigator){
+  const habia=!!navigator.serviceWorker.controller;let recargado=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!habia||recargado)return;const sh=document.getElementById("sheet");if(sh&&!sh.hidden)return;recargado=true;location.reload();});
+  window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(reg=>{
+    reg.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")reg.update().catch(()=>{});});}).catch(()=>{}));
+}
 window.addEventListener("online",()=>{flushOutbox().then(loadData);});
 
 (async function boot(){
