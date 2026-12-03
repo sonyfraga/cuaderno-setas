@@ -93,7 +93,7 @@ async function openSitio(i){
     <div class="splist">${p.especies.slice(0,8).map(e=>{const c=PREV.semaforo(e.hoy.prob).c;return `<div class="sprow"><span>${spDot(e.especie)} ${esc(e.especie)}</span><span class="bar"><i class="${c}" style="width:${e.hoy.prob}%"></i></span><b>${e.hoy.prob}%</b>
       ${e.senal?`<small class="${e.senal.tipo==="poco"?"senno":"senok"}">${e.senal.tipo==="poco"?"📋":"✅"} ${esc(e.senal.txt)}</small>`:""}
       ${e.mejor.off>0?`<small>Mejor el ${diaNombre(e.mejor.dia,e.mejor.off)} (${e.mejor.prob}%)</small>`:""}
-      <small>${e.hoy.sLluvia<.5?"Falta lluvia":e.hoy.sTemp<.5?"Temperatura poco favorable":e.hoy.sMes<.5?"Fuera de su época":e.hoy.sAire<.9?"El viento o el aire seco están secando el suelo":"Condiciones favorables"}</small></div>`;}).join("")}</div>
+      ${e.senal&&e.senal.tipo!=="poco"?"":`<small>${e.hoy.sLluvia<.5?"Falta lluvia":e.hoy.sTemp<.5?"Temperatura poco favorable":e.hoy.sMes<.5?"Fuera de su época":e.hoy.sAire<.9?"El viento o el aire seco están secando el suelo":"Condiciones favorables"}</small>`}</div>`;}).join("")}</div>
     ${(()=>{const pa=parteDe(s);return pa?`<h3>📋 Qué dice el parte oficial</h3><div class="parte"><b>${esc(pa.fuente||"Parte micológico")} · ${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</b><p>${esc(pa.texto||"")}</p>${pa.url?`<a href="${esc(pa.url)}" target="_blank" rel="noopener">Leer el parte completo</a>`:""}</div>`:"";})()}
     <p class="h">El tiempo es la media de ${s.w.modelos||1} modelos meteorológicos (incluidos los de alta resolución AROME y HARMONIE).</p>
     <h3>Otros años por estas fechas</h3>

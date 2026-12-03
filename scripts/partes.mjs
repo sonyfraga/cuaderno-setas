@@ -1,6 +1,6 @@
 // Lee el último "parte micológico" oficial de Castilla y León (micocyl.es) y lo resume en data/partes.json
 // para que la app sepa si en Soria (y otras provincias) ya se está cogiendo cada seta. Lo ejecuta GitHub Actions.
-import {writeFileSync, readFileSync, existsSync} from "node:fs";
+import {writeFileSync, readFileSync, existsSync, mkdirSync} from "node:fs";
 
 const BASE = "https://www.micocyl.es";
 const PROVS = ["Ávila","Burgos","León","Palencia","Salamanca","Segovia","Soria","Valladolid","Zamora"];
@@ -62,6 +62,7 @@ parte.actualizado = new Date().toISOString();
 const prev = existsSync("data/partes.json") ? readFileSync("data/partes.json", "utf8") : "";
 const sinFecha = o => JSON.stringify({...o, actualizado: undefined});
 if (prev && sinFecha(JSON.parse(prev)) === sinFecha(parte)) { console.log("Sin cambios"); process.exit(0); }
+mkdirSync("data", {recursive: true});
 writeFileSync("data/partes.json", JSON.stringify(parte, null, 1));
 console.log("Parte del", parte.fecha, "provincias:", Object.keys(parte.provincias).join(", "));
 console.log(JSON.stringify(parte.provincias.Soria || {}, null, 1));

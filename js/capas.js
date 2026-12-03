@@ -87,7 +87,7 @@ const ProbCapa=L.Layer.extend({
     this._ws.forEach((w,k)=>{const i=Math.min(w.hoy+PROB_F.off,w.dias.length-1);const p=PREV.probDia(w,i,PROB_F.sp).prob;mx=Math.max(mx,p);
       const c=p>=60?[63,154,78]:p>=35?[227,162,26]:[201,87,63];const a=p<15?0:Math.round(60+p*1.6);
       im.data[k*4]=c[0];im.data[k*4+1]=c[1];im.data[k*4+2]=c[2];im.data[k*4+3]=Math.min(220,a);});
-    cx.putImageData(im,0,0);this._ov.clearLayers();L.imageOverlay(cv.toDataURL(),this._b,{opacity:.7,className:"rainov"}).addTo(this._ov);
+    cx.putImageData(im,0,0);this._ov.clearLayers();L.imageOverlay(cv.toDataURL(),this._b,{opacity:.55,className:"rainov"}).addTo(this._ov);
     const el=document.getElementById("probmax");if(el)el.textContent=`máx. ${mx}%`;
   }
 });
