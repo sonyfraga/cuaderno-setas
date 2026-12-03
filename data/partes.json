@@ -15,7 +15,6 @@
    "texto": "El boletus (Boletus spp.) ha caído a niveles residuales, en línea con el final de su periodo productivo. El níscalo (Lactarius deliciosus) mantiene una producción baja, con un ligero aumento respecto a los últimos muestreos. Como fructifica con temperaturas más bajas que el boletus, en algunas zonas se podrá recoger hasta bien entrado diciembre. Ya aparece la lengua de vaca (Hydnum repandum), una de las especies tardías que toleran el frío y suelen cerrar la campaña, y, de forma puntual, el rebozuelo (Cantharellus spp.), que pertenece al mismo grupo. La capuchina (Tricholoma portentosum) todavía no ha aparecido en los muestreos.",
    "especies": {
     "Boletus": "poco",
-    "Rebozuelo": "sale",
     "Lengua de vaca": "sale"
    }
   },
@@ -30,38 +29,37 @@
    "especies": {
     "Robellón (níscalo)": "sale",
     "Boletus": "sale",
-    "Seta de cardo": "sale",
-    "Lengua de vaca": "sale",
-    "Negrilla (llanega negra)": "sale",
-    "Senderuela": "sale"
+    "Lengua de vaca": "sale"
    }
   },
   "Salamanca": {
    "texto": "El boletus (Boletus edulis) sigue escaseando: las lluvias de las últimas semanas han sido abundantes, pero el suelo aún no se ha recuperado del todo. El níscalo (Lactarius deliciosus) mantiene su producción, sobre todo en los pinares de repoblación del norte, donde da más, aunque en el sur la producción también es aceptable. Destaca la aparición de Tricholoma en cantidades considerables, en especial la capuchina (Tricholoma portentosum), conocida como carbonera. La seta de cardo (Pleurotus eryngii) sigue saliendo en los pastizales de la dehesa salmantina, aunque se teme que las heladas de los últimos días frenen su producción.",
    "especies": {
-    "Boletus": "poco"
+    "Boletus": "poco",
+    "Seta de cardo": "sale"
    }
   },
   "Segovia": {
    "texto": "En la comarca Norte abundan la seta de cardo (Pleurotus eryngii) y, en menor cantidad, el níscalo (Lactarius deliciosus). En la comarca Oeste y Tierra de Pinares se dan las fructificaciones de níscalo más abundantes de la provincia, y ha aumentado también la seta de cardo. En las comarcas Este y Sierra hay más diversidad de especies: la negrilla (Tricholoma terreum), la capuchina (Tricholoma portentosum), Suillus sp., el pie azul (Lepista nuda) y el níscalo, este último con menos fructificación que en el resto de comarcas. También sale la seta de cardo, muy apreciada por los segovianos.",
    "especies": {
+    "Seta de cardo": "sale",
     "Robellón (níscalo)": "sale",
-    "Seta de cardo": "sale"
+    "Negrilla (llanega negra)": "sale"
    }
   },
   "Soria": {
    "texto": "La campaña se apaga en la provincia. Todavía hay níscalo (Lactarius deliciosus) y sigue saliendo la seta de cardo (Pleurotus eryngii), pero ya no queda boletus (Boletus spp.). Las heladas han empezado y es probable que frenen la producción en los próximos días: el lunes Soria puede llegar a -4 ºC. Mientras la campaña de setas se despide, arranca la de la trufa negra (Tuber melanosporum): en las plantaciones ya han empezado a recoger, con una calidad acorde a la temporada y una madurez variable.",
    "especies": {
-    "Robellón (níscalo)": "poco",
-    "Boletus": "poco",
-    "Seta de cardo": "poco"
+    "Robellón (níscalo)": "sale",
+    "Seta de cardo": "sale",
+    "Boletus": "poco"
    }
   },
   "Valladolid": {
    "texto": "Abundan el parasol (Macrolepiota procera) y la Russula spp., llamada chivata del níscalo. El níscalo (Lactarius deliciosus) sigue apareciendo, pero su producción empieza a bajar. La platera (Clitocybe geotropa) y la seta de cardo (Pleurotus eryngii) ya no son tan abundantes y, con las temperaturas bajas de estos días, su producción se reducirá. Las nieblas son intensas en la provincia, así que conviene extremar la precaución en los pinares llanos, donde no hay referencias de relieve y es fácil desorientarse.",
    "especies": {
-    "Robellón (níscalo)": "sale",
     "Parasol": "sale",
+    "Robellón (níscalo)": "sale",
     "Seta de cardo": "poco"
    }
   },
@@ -70,11 +68,9 @@
    "especies": {
     "Robellón (níscalo)": "poco",
     "Boletus": "poco",
-    "Rebozuelo": "sale",
-    "Lengua de vaca": "sale",
-    "Negrilla (llanega negra)": "sale"
+    "Lengua de vaca": "sale"
    }
   }
  },
- "actualizado": "2026-12-03T20:08:03.553Z"
+ "actualizado": "2026-12-03T20:08:48.546Z"
 }
