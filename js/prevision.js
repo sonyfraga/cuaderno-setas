@@ -20,6 +20,10 @@ const PERFIL={
   "Robellón (níscalo)":              {m:[9,10,11,12], t:[8,18],  ll:40, d:[7,21]},
   "Colmenilla":                      {m:[3,4,5],      t:[8,16],  ll:25, d:[7,18]},
   "Senderuela":                      {m:[4,5,6,9,10,11],t:[10,20],ll:20,d:[3,10]},
+  "Lengua de vaca":                  {m:[9,10,11,12], t:[5,15],  ll:35, d:[8,21]},
+  "Seta de chopo":                   {m:[4,5,6,7,8,9,10,11],t:[12,22],ll:20,d:[4,12]},
+  "Negrilla (llanega negra)":        {m:[10,11,12,1], t:[3,12],  ll:35, d:[10,25]},
+  "Parasol":                         {m:[8,9,10,11],  t:[10,20], ll:30, d:[6,15]},
   "Otra":                            {m:[9,10,11],    t:[8,20],  ll:35, d:[7,21]}
 };
 const ZONAS_BASE=[
@@ -48,15 +52,21 @@ function sitiosDe(recs,max){
   return s.slice(0,max||12);
 }
 
+/* Modelos del tiempo que se combinan: [nombre en Open-Meteo, peso]. AROME (Météo-France) y HARMONIE son de alta resolución. */
+const MODELOS=[["ecmwf_ifs025",1],["icon_seamless",1],["meteofrance_seamless",2],["ukmo_seamless",1],["knmi_harmonie_arome_europe",2]];
 /* Tiempo de varios puntos de golpe: 21 días atrás y 10 de previsión */
 async function tiempoSitios(pts){
   if(!pts.length)return [];
   const r4=x=>Math.round(x*1000)/1000;
   const u="https://api.open-meteo.com/v1/forecast?latitude="+pts.map(p=>r4(p.lat)).join(",")+"&longitude="+pts.map(p=>r4(p.lon)).join(",")+
-    "&daily=precipitation_sum,temperature_2m_mean,temperature_2m_min,temperature_2m_max&past_days=21&forecast_days=10&timezone=Europe%2FMadrid";
-  const r=await fetch(u);if(!r.ok)throw new Error("tiempo "+r.status);
+    "&daily=precipitation_sum,temperature_2m_mean,temperature_2m_min,temperature_2m_max,wind_speed_10m_max,relative_humidity_2m_mean&past_days=21&forecast_days=16&timezone=Europe%2FMadrid";
+  const r=await fetch(u+"&models="+MODELOS.map(m=>m[0]).join(","));if(!r.ok)throw new Error("tiempo "+r.status);
   let j=await r.json();if(!Array.isArray(j))j=[j];
-  return j.map(x=>{const d=x.daily;return {dias:d.time,lluvia:d.precipitation_sum.map(v=>v||0),tmed:d.temperature_2m_mean,tmin:d.temperature_2m_min,tmax:d.temperature_2m_max,hoy:d.time.length-10};});
+  return j.map(x=>{const d=x.daily;const usados=new Set();
+    // Media de varios modelos (los de alta resolución cuentan doble): más fiable que uno solo
+    const media=v=>d.time.map((_,i)=>{let s=0,n=0;MODELOS.forEach(([m,peso])=>{const a=d[v+"_"+m];if(a&&a[i]!=null){s+=a[i]*peso;n+=peso;usados.add(m);}});return n?s/n:null;});
+    const lluvia=media("precipitation_sum").map(v=>v==null?0:Math.round(v*10)/10);
+    return {dias:d.time,lluvia,tmed:media("temperature_2m_mean"),tmin:media("temperature_2m_min"),tmax:media("temperature_2m_max"),viento:media("wind_speed_10m_max"),humedad:media("relative_humidity_2m_mean"),hoy:d.time.length-16,elev:x.elevation,modelos:usados.size};});
 }
 
 /* Lluvia que de verdad aprovecha el suelo: los chaparrones con calor se evaporan, los de menos de 3 mm casi no cuentan */
@@ -73,20 +83,35 @@ function probDia(w,i,sp){
   tm=n?tm/n:null;
   let sTemp=1;if(tm!=null){if(tm<p.t[0])sTemp=clamp(1-(p.t[0]-tm)/6,0,1);else if(tm>p.t[1])sTemp=clamp(1-(tm-p.t[1])/6,0,1);}
   if(hel>=2)sTemp*=.35;else if(hel===1)sTemp*=.7;
+  // Viento y aire seco de los últimos 3 días: secan el suelo y frenan la salida
+  let vm=0,hm=0,nv=0,nh=0;for(let k=i-2;k<=i;k++){if(k<0)continue;if(w.viento&&w.viento[k]!=null){vm+=w.viento[k];nv++;}if(w.humedad&&w.humedad[k]!=null){hm+=w.humedad[k];nh++;}}
+  vm=nv?vm/nv:null;hm=nh?hm/nh:null;
+  let sAire=1;if(vm!=null){if(vm>40)sAire*=.75;else if(vm>30)sAire*=.87;}if(hm!=null){if(hm<55)sAire*=.85;else if(hm>85)sAire*=1.05;}
   const mes=+String(w.dias[i]).slice(5,7);
   const sMes=p.m.includes(mes)?1:(p.m.includes(mes===1?12:mes-1)||p.m.includes(mes===12?1:mes+1))?.45:.08;
-  return {prob:Math.round(95*Math.pow(clamp(sLluvia,0,1),.8)*sTemp*sMes),lluvia:Math.round(ll),tmed:tm==null?null:Math.round(tm*10)/10,sLluvia,sTemp,sMes};
+  return {prob:Math.min(95,Math.round(95*Math.pow(clamp(sLluvia,0,1),.8)*sTemp*sMes*sAire)),lluvia:Math.round(ll),tmed:tm==null?null:Math.round(tm*10)/10,viento:vm==null?null:Math.round(vm),humedad:hm==null?null:Math.round(hm),sLluvia,sTemp,sMes,sAire};
 }
 
 /* Resumen para un sitio y una lista de especies: hoy y el mejor día de los próximos 9 */
-function prevision(w,especies){
-  const sp=(especies&&especies.length?especies:Object.keys(PERFIL).filter(k=>k!=="Otra"&&k!=="Boletus (otro)"));
-  const out=sp.map(e=>{const hoy=probDia(w,w.hoy,e);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
-    for(let k=1;k<=9;k++){const x=probDia(w,w.hoy+k,e);if(x.prob>mejor.prob+4)mejor={prob:x.prob,dia:w.dias[w.hoy+k],off:k};}
-    return {especie:e,hoy,mejor};}).sort((a,b)=>Math.max(b.hoy.prob,b.mejor.prob*.9)-Math.max(a.hoy.prob,a.mejor.prob*.9));
+/* Señales reales: alguien del grupo la ha cogido hace poco, o el parte oficial dice que sale o que se ha acabado */
+function ajustar(prob,s){if(!s)return prob;if(s.tipo==="cogido")return Math.min(95,Math.max(prob+20,65));if(s.tipo==="sale")return Math.min(95,Math.max(prob+12,45));if(s.tipo==="poco")return Math.round(prob*.5);return prob;}
+function senalDe(senal,e){if(!senal||!senal.especies)return null;return senal.especies[e]||(/boletus/i.test(e)?senal.especies["Boletus"]:null)||null;}
+function prevision(w,especies,senal){
+  let sp=(especies&&especies.length?[...especies]:Object.keys(PERFIL).filter(k=>k!=="Otra"&&k!=="Boletus (otro)"));
+  if(senal&&senal.especies)Object.keys(senal.especies).forEach(e=>{if(PERFIL[e]&&!sp.includes(e)&&senal.especies[e].tipo!=="poco")sp.push(e);});
+  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.prob=ajustar(hoy.prob,s);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
+    for(let k=1;k<=15&&w.hoy+k<w.dias.length;k++){const x=ajustar(probDia(w,w.hoy+k,e).prob,s&&s.tipo==="poco"?s:null);if(x>mejor.prob+4)mejor={prob:x,dia:w.dias[w.hoy+k],off:k};}
+    return {especie:e,hoy,mejor,senal:s};}).sort((a,b)=>Math.max(b.hoy.prob,b.mejor.prob*.9)-Math.max(a.hoy.prob,a.mejor.prob*.9));
   let l7=0,l15=0;for(let k=w.hoy-1;k>=w.hoy-15;k--){if(k<0)break;const mm=w.lluvia[k]||0;l15+=mm;if(k>=w.hoy-7)l7+=mm;}
   let prox=0;for(let k=w.hoy;k<w.hoy+7&&k<w.lluvia.length;k++)prox+=w.lluvia[k]||0;
   return {especies:out,max:out.length?out[0].hoy.prob:0,lluvia7:Math.round(l7),lluvia15:Math.round(l15),lluviaProx:Math.round(prox),tmed:out.length?out[0].hoy.tmed:null};
+}
+/* Mejor probabilidad para el sábado y el domingo que vienen */
+function finde(w,especies,senal){
+  let best=null;
+  for(let k=w.hoy;k<w.hoy+7&&k<w.dias.length;k++){const d=new Date(w.dias[k]+"T12:00").getDay();if(d!==6&&d!==0)continue;
+    (especies&&especies.length?especies:Object.keys(PERFIL).filter(e=>e!=="Otra")).forEach(e=>{const s=senalDe(senal,e);const p=ajustar(probDia(w,k,e).prob,s);if(!best||p>best.prob)best={prob:p,especie:e,dia:w.dias[k],off:k-w.hoy,senal:s};});}
+  return best;
 }
 const semaforo=p=>p>=60?{c:"verde",t:"Buen momento"}:p>=35?{c:"ambar",t:"Puede haber"}:{c:"rojo",t:"Poco probable"};
 
@@ -106,15 +131,21 @@ async function comprobarAvisos(notificar){
       est.lluvia[s.nombre]=ahora;n++;
       await notificar("🌧️ Ha llovido "+ll+" mm en "+s.nombre,"Si no hace frío ni calor fuerte, las setas suelen salir de 1 a 3 semanas después. Mira la previsión en la app.","lluvia-"+s.nombre);
     }
-    const p=prevision(w,s.especies);
+    const p=prevision(w,s.especies,s.senal);
     if(p.max>=60&&ahora-(est.bueno[s.nombre]||0)>7*864e5){
       est.bueno[s.nombre]=ahora;n++;const e=p.especies[0];
       await notificar("🍄 Buen momento en "+s.nombre,e.especie+": "+e.hoy.prob+" % de probabilidad hoy. Han caído "+p.lluvia15+" mm en 15 días.","bueno-"+s.nombre);
     }
   }
+  // Parte del fin de semana: jueves o viernes, una vez por semana
+  const hoyD=new Date(),dw=hoyD.getDay(),semana=hoyD.getFullYear()+"-"+Math.floor((hoyD-new Date(hoyD.getFullYear(),0,1))/6048e5);
+  if((dw===4||dw===5)&&est.finde!==semana){
+    const top=cfg.sitios.map((s,i)=>{const w=ws[i];if(!w)return null;const f=finde(w,s.especies,s.senal);return f&&{n:s.nombre,...f};}).filter(Boolean).sort((a,b)=>b.prob-a.prob).slice(0,3);
+    if(top.length){est.finde=semana;n++;await notificar("🍄 Dónde ir este fin de semana",top.map(t=>t.n+": "+t.prob+" % "+t.especie.replace(/ \(.*\)/,"")+(t.senal&&t.senal.tipo==="cogido"?" (ya se coge)":"")).join(" · "),"finde");}
+  }
   est.ultima=ahora;await c.put("estado.json",new Response(JSON.stringify(est),{headers:{"content-type":"application/json"}}));
   return n;
 }
 
-G.PREV={comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre};
+G.PREV={finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre};
 })(typeof self!=="undefined"?self:window);

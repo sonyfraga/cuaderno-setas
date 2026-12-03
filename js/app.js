@@ -2,8 +2,8 @@
 /* Cuaderno de Setas: diario de setas del grupo (PWA + Supabase + mapas del IGN) */
 
 /* ---------- Datos de referencia ---------- */
-const ESPECIES = ["Boletus edulis","Boletus pinophilus (pinícola)","Boletus aereus (negro)","Boletus reticulatus (de verano)","Butyriboletus regius (real)","Boletus (otro)","Trompeta amarilla","Seta de cardo","Rebozuelo","Marzuelo","Trompeta de la muerte","Robellón (níscalo)","Colmenilla","Senderuela","Otra"];
-const SP_COLOR={"Boletus":"#8b5a2b","Boletus edulis":"#9a6a3a","Boletus pinophilus (pinícola)":"#a0462e","Boletus aereus (negro)":"#3e2a1e","Boletus reticulatus (de verano)":"#b98b55","Butyriboletus regius (real)":"#c4405a","Boletus (otro)":"#8b5a2b","Trompeta amarilla":"#e3a21a","Seta de cardo":"#bfa98a","Rebozuelo":"#f0a020","Marzuelo":"#8f7e70","Trompeta de la muerte":"#2b2b2b","Robellón (níscalo)":"#e2672b","Colmenilla":"#a5844f","Senderuela":"#d8b58a","Otra":"#7a8a7e"};
+const ESPECIES = ["Boletus edulis","Boletus pinophilus (pinícola)","Boletus aereus (negro)","Boletus reticulatus (de verano)","Butyriboletus regius (real)","Boletus (otro)","Trompeta amarilla","Seta de cardo","Rebozuelo","Marzuelo","Trompeta de la muerte","Robellón (níscalo)","Colmenilla","Senderuela","Lengua de vaca","Seta de chopo","Negrilla (llanega negra)","Parasol","Otra"];
+const SP_COLOR={"Boletus":"#8b5a2b","Boletus edulis":"#9a6a3a","Boletus pinophilus (pinícola)":"#a0462e","Boletus aereus (negro)":"#3e2a1e","Boletus reticulatus (de verano)":"#b98b55","Butyriboletus regius (real)":"#c4405a","Boletus (otro)":"#8b5a2b","Trompeta amarilla":"#e3a21a","Seta de cardo":"#bfa98a","Rebozuelo":"#f0a020","Marzuelo":"#8f7e70","Trompeta de la muerte":"#2b2b2b","Robellón (níscalo)":"#e2672b","Colmenilla":"#a5844f","Senderuela":"#d8b58a","Lengua de vaca":"#e8b36a","Seta de chopo":"#9c6b3c","Negrilla (llanega negra)":"#4a4a52","Parasol":"#c9a27a","Otra":"#7a8a7e"};
 const spDot=n=>`<i style="background:${SP_COLOR[n]||"#7a8a7e"}22;color:${SP_COLOR[n]||"#7a8a7e"}">●</i>`;
 const initials=n=>esc((n||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase());
 const ZONAS = ["Pirineo aragonés","Sierra de Albarracín","Soria (pinares)","Urdiain y alrededores"];
@@ -333,8 +333,8 @@ function render(){
     const nom=(S.miembro.nombre||"").split(" ")[0];
     v.innerHTML=statusNotice()+(all.length?`<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p>
       <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div></section>${extrasAccesos()}
-      <div class="section-title"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div>
-      <div class="list">${all.map(r=>card(r,false)).join("")}</div>`:
+      <div class="section-title"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div>${spFiltroHTML(all)}
+      <div class="list">${filtraSp(all).map(r=>card(r,false)).join("")||'<p class="h">No tienes registros de esa seta.</p>'}</div>`:
       `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p></section>${extrasAccesos()}<div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
       <div class="guide"><h3>Qué conviene apuntar</h3><ul><li>Especie y cantidad, con una foto</li><li>Terreno y árboles cercanos</li><li>Orientación de la ladera y cómo estaba el suelo</li><li>Si estaban jóvenes o pasadas</li><li>La lluvia de los días antes, la temperatura y la luna se apuntan solas</li></ul></div>
       <button class="btn orange" data-new>🍄 Apuntar la primera</button></div>`);
@@ -342,13 +342,14 @@ function render(){
   }else if(S.tab==="grupo"){
     $("#sub").textContent="Grupo · lo que han compartido los demás";
     const all=S.group;
-    v.innerHTML=statusNotice()+(all.length?`<div class="section-title"><h2>Lo que comparte el grupo</h2><span>${all.length}</span></div><div class="list">${all.map(r=>card(r,true)).join("")}</div>`:
+    v.innerHTML=statusNotice()+(all.length?`<div class="section-title"><h2>Lo que comparte el grupo</h2><span>${all.length}</span></div>${spFiltroHTML(all)}<div class="list">${filtraSp(all).map(r=>card(r,true)).join("")||'<p class="h">Nadie ha compartido esa seta.</p>'}</div>`:
       `<div class="empty"><div class="ill">👥</div><h2>Aún nadie ha compartido nada</h2><p>Cuando alguien marque <b>Compartir con el grupo</b> en un registro, aparecerá aquí con su nombre. Cada uno decide si enseña el punto exacto o solo la zona.</p><button class="btn ghost" id="gm">Ver quién está en el grupo</button></div>`);
     const gm=$("#gm");if(gm)gm.onclick=openGroupSheet;
   }else if(S.tab==="furgo"){renderFurgo(v);return;
   }else{v.innerHTML="";}
   v.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openDetail(b.dataset.open,b.dataset.g==="1"));
   v.querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>openForm());
+  bindSpFiltro(v);
 }
 
 /* ---------- Mapa ---------- */
@@ -517,7 +518,7 @@ function refreshMapLayers(fit){
     const div=document.createElement("div");div.className="pop";
     div.innerHTML=`<b>${esc(r.especie)}</b><br>${esc(fmtFecha(r.fecha))}${g?`<br><span class="who">${esc(r.autor||"")}${r.sitio==="zona"?" · zona aproximada":""}</span>`:""}<br><button class="btn small primary" style="margin-top:6px">Ver registro</button>`;
     div.querySelector("button").onclick=()=>openDetail(r.id,g);m.bindPopup(div);m.addTo(layer);};
-  [...pendingRecs(),...S.mine].forEach(r=>add(r,MINE_L,false));S.group.forEach(r=>add(r,GROUP_L,true));
+  filtraSp([...pendingRecs(),...S.mine]).forEach(r=>add(r,MINE_L,false));filtraSp(S.group).forEach(r=>add(r,GROUP_L,true));
   FURGO_L.clearLayers();[...pendingFurgo(),...S.furgo.map(x=>({...x,_g:false})),...S.furgoGroup.map(x=>({...x,_g:true}))].forEach(r=>{if(r.lat==null)return;
     const m=L.marker([r.lat,r.lon],{icon:L.divIcon({className:"",html:'<div class="vanpin">🚐</div>',iconSize:[34,34],iconAnchor:[17,17]})});
     const div=document.createElement("div");div.className="pop";div.innerHTML=`<b>${esc(r.nombre)}</b><br>${"★".repeat(r.valoracion||0)}${r._g?`<br><span class="who">${esc(r.autor||"")}</span>`:""}<br><button class="btn small primary" style="margin-top:6px">Ver sitio</button>`;

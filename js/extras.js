@@ -3,7 +3,7 @@
 
 /* ====================== 1. ¿Toca ir? (previsión por sitio) ====================== */
 const DIAS=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
-const diaNombre=(iso,off)=>off===0?"hoy":off===1?"mañana":DIAS[new Date(iso+"T12:00").getDay()];
+const diaNombre=(iso,off)=>off===0?"hoy":off===1?"mañana":off<7?DIAS[new Date(iso+"T12:00").getDay()]:new Date(iso+"T12:00").toLocaleDateString("es-ES",{weekday:"short",day:"numeric",month:"short"});
 function misSitios(){
   const recs=[...pendingRecs(),...S.mine,...S.group];
   let s=PREV.sitiosDe(recs,8);
@@ -14,38 +14,65 @@ function misSitios(){
 let PREVD=LS.get("prev_cache",null);
 async function cargarPrevision(forzar){
   const sitios=misSitios();
-  const clave=sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
+  const clave="v2;"+sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
   if(!forzar&&PREVD&&PREVD.clave===clave&&Date.now()-PREVD.at<3*3600e3)return PREVD;
   const ws=await withTimeout(PREV.tiempoSitios(sitios),15000);
   PREVD={at:Date.now(),clave,sitios:sitios.map((s,i)=>({nombre:s.nombre,lat:s.lat,lon:s.lon,n:s.n,base:!!s.base,especies:s.especiesLista.slice(0,6),w:ws[i]}))};
   LS.set("prev_cache",PREVD);guardarAvisosCfg();
   return PREVD;
 }
-function prevDe(s){return PREV.prevision(s.w,s.especies.length?s.especies:null);}
+function prevDe(s){return PREV.prevision(s.w,s.especies.length?s.especies:null,senalSitio(s));}
+/* ---- Señales reales: lo que ha cogido el grupo estos días y los partes oficiales ---- */
+let PARTES=LS.get("partes",null);
+async function cargarPartes(){try{const r=await fetch("data/partes.json",{cache:"no-cache"});if(r.ok){PARTES=await r.json();LS.set("partes",PARTES);}}catch(e){}return PARTES;}
+const PROV_BBOX={Soria:[41.05,-3.55,42.2,-1.75],Burgos:[41.55,-4.2,43.2,-2.85],"León":[42.0,-7.1,43.25,-4.7],Segovia:[40.7,-4.6,41.6,-3.2],"Ávila":[40.15,-5.75,41.2,-4.2]};
+function provinciaDe(lat,lon){for(const [p,b] of Object.entries(PROV_BBOX))if(lat>=b[0]&&lat<=b[2]&&lon>=b[1]&&lon<=b[3])return p;return null;}
+function parteDe(s){if(!PARTES||!PARTES.provincias)return null;const p=provinciaDe(s.lat,s.lon);if(!p||!PARTES.provincias[p])return null;
+  const dias=(Date.now()-new Date(PARTES.fecha))/864e5;if(dias>16)return null;return {prov:p,...PARTES.provincias[p],fecha:PARTES.fecha,url:PARTES.url,fuente:PARTES.fuente};}
+function senalSitio(s){
+  const out={especies:{}};
+  const pa=parteDe(s);if(pa&&pa.especies)Object.entries(pa.especies).forEach(([e,t])=>{out.especies[e]={tipo:t,txt:`Parte oficial de ${pa.prov} (${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}): ${t==="sale"?"se está cogiendo":"ya casi no sale"}`};});
+  const lim=Date.now()-10*864e5;
+  [...pendingRecs(),...S.mine,...S.group].filter(r=>r.lat!=null&&r.especie&&new Date(r.fecha)>lim&&PREV.kmEntre(r,s)<20).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha)).forEach(r=>{
+    if(out.especies[r.especie]&&out.especies[r.especie].tipo==="cogido")return;
+    const d=Math.round((Date.now()-new Date(r.fecha))/864e5);
+    out.especies[r.especie]={tipo:"cogido",txt:`${r.user_id&&r.user_id!==S.me?(r.autor||"Alguien del grupo"):"Tú"} la cogi${r.user_id&&r.user_id!==S.me?"ó":"ste"} ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
+  return out;
+}
 async function fillPrev(){
   const el=$("#prev");if(!el)return;
+  if(!fillPrev._p){fillPrev._p=1;cargarPartes().then(()=>{if(PREVD&&S.tab==="diario")fillPrev();});}
   const pintar=(d,viejo)=>{
     if(!d){el.innerHTML="";return;}
     const hace=Math.round((Date.now()-d.at)/36e5);
+    const orden=LS.get("prev_orden","prob");const dw=new Date().getDay();
+    const lista=d.sitios.map((s,i)=>({s,i,p:prevDe(s)}));
+    if(orden==="lluvia")lista.sort((a,b)=>b.p.lluvia15-a.p.lluvia15);else lista.sort((a,b)=>b.p.max-a.p.max);
+    const fin=(dw>=4||dw===0)?d.sitios.map(s=>({s,f:PREV.finde(s.w,s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
     el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></div>
       ${viejo?`<p class="h">Sin conexión: previsión de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
-      <div class="prevlist">${d.sitios.map((s,i)=>{const p=prevDe(s);const sm=PREV.semaforo(p.max);const e=p.especies[0];
+      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(x.s.nombre)} · <b>${x.f.prob}%</b> ${esc(x.f.especie.replace(/ \(.*\)/,""))} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
+      <div class="seg prevord"><button data-po="prob" aria-pressed="${orden!=="lluvia"}">🍄 Más probables</button><button data-po="lluvia" aria-pressed="${orden==="lluvia"}">🌧️ Más lluvia</button></div>
+      <div class="prevlist">${lista.map(({s,i,p})=>{const sm=PREV.semaforo(p.max);const e=p.especies[0];
         const prox=p.especies.find(x=>x.mejor.off>0&&x.mejor.prob>=Math.max(35,x.hoy.prob+10));
-        return `<button class="prevcard" data-sitio="${i}"><span class="sem ${sm.c}"><b>${p.max}%</b></span>
+        return `<button class="prevcard" data-sitio="${i}"><span class="sem ${sm.c}"><b>${orden==="lluvia"?p.lluvia15+"<small>mm</small>":p.max+"%"}</b></span>
           <span class="tx"><b>${esc(s.nombre)}</b><small>${esc(sm.t)}${e?" · "+esc(e.especie.replace(/ \(.*\)/,"")):""}</small>
           <small>🌧️ ${p.lluvia15} mm en 15 días${p.tmed!=null?` · 🌡️ ${String(p.tmed).replace(".",",")} °C`:""}</small>
+          ${(()=>{const c=p.especies.find(x=>x.senal&&x.senal.tipo==="cogido");const sa=p.especies.find(x=>x.senal&&x.senal.tipo==="sale");const po=p.especies.find(x=>x.senal&&x.senal.tipo==="poco");
+            return c?`<small class="badge ok">✅ Ya se coge ${esc(c.especie.replace(/ \(.*\)/,"").toLowerCase())}</small>`:sa?`<small class="badge ok">📋 El parte dice que sale ${esc(sa.especie.replace(/ \(.*\)/,"").toLowerCase())}</small>`:po?`<small class="badge no">📋 Parte: ${esc(po.especie.replace(/ \(.*\)/,"").toLowerCase())} ya casi no sale</small>`:"";})()}
           ${prox?`<small class="up">↗ Mejor el ${diaNombre(prox.mejor.dia,prox.mejor.off)}: ${esc(prox.especie.replace(/ \(.*\)/,""))} ${prox.mejor.prob}%</small>`:""}</span></button>`;}).join("")}</div>
       <p class="h">Calculado con la lluvia y la temperatura de las últimas semanas y la época de cada seta (como sporas.io). Es una orientación, no una garantía.</p>`;
     el.querySelectorAll("[data-sitio]").forEach(b=>b.onclick=()=>openSitio(+b.dataset.sitio));
     el.querySelector("#avisosBtn").onclick=openAvisos;
+    el.querySelectorAll("[data-po]").forEach(b=>b.onclick=()=>{LS.set("prev_orden",b.dataset.po);pintar(d,viejo);});
   };
   if(PREVD)pintar(PREVD,true);else el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">Calculando la previsión de tus sitios…</p>`;
   try{const d=await cargarPrevision();pintar(d,false);}catch(e){if(PREVD)pintar(PREVD,true);else el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">Sin conexión. La previsión aparecerá cuando haya cobertura.</p>`;}
 }
 function barrasLluvia(w){
-  const from=Math.max(0,w.hoy-21),to=Math.min(w.lluvia.length,w.hoy+8);const max=Math.max(10,...w.lluvia.slice(from,to));
+  const from=Math.max(0,w.hoy-21),to=Math.min(w.lluvia.length,w.hoy+16);const max=Math.max(10,...w.lluvia.slice(from,to));
   let h="";for(let k=from;k<to;k++){const v=w.lluvia[k]||0;h+=`<i class="${k>=w.hoy?"fut":""}${k===w.hoy?" hoy":""}" style="height:${Math.max(2,Math.round(v/max*60))}px" title="${w.dias[k]}: ${v} mm"></i>`;}
-  return `<div class="rainbars">${h}</div><div class="rainleg"><span>hace 3 semanas</span><span>hoy</span><span>próx. días</span></div>`;
+  return `<div class="rainbars">${h}</div><div class="rainleg"><span>hace 3 semanas</span><span>hoy</span><span>próximas 2 semanas</span></div>`;
 }
 function otrosAnos(recs,dia){
   const d0=new Date(dia+"T12:00");const yd=x=>{const d=new Date(x);return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);};
@@ -61,11 +88,14 @@ async function openSitio(i){
   <div class="wrap det">
     <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"Zona general (aún no tienes registros aquí).":`${s.n} registro(s) en este sitio.`}</p></div></div>
     <h3>Lluvia</h3>${barrasLluvia(s.w)}
-    <div class="facts"><div><span>Últimos 7 días</span><b>${p.lluvia7} mm</b></div><div><span>Últimos 15 días</span><b>${p.lluvia15} mm</b></div><div><span>Previsión 7 días</span><b>${p.lluviaProx} mm</b></div><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div></div>
+    <div class="facts"><div><span>Últimos 7 días</span><b>${p.lluvia7} mm</b></div><div><span>Últimos 15 días</span><b>${p.lluvia15} mm</b></div><div><span>Previsión 7 días</span><b>${p.lluviaProx} mm</b></div><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
     <h3>Por especie</h3>
     <div class="splist">${p.especies.slice(0,8).map(e=>{const c=PREV.semaforo(e.hoy.prob).c;return `<div class="sprow"><span>${spDot(e.especie)} ${esc(e.especie)}</span><span class="bar"><i class="${c}" style="width:${e.hoy.prob}%"></i></span><b>${e.hoy.prob}%</b>
+      ${e.senal?`<small class="${e.senal.tipo==="poco"?"senno":"senok"}">${e.senal.tipo==="poco"?"📋":"✅"} ${esc(e.senal.txt)}</small>`:""}
       ${e.mejor.off>0?`<small>Mejor el ${diaNombre(e.mejor.dia,e.mejor.off)} (${e.mejor.prob}%)</small>`:""}
-      <small>${e.hoy.sLluvia<.5?"Falta lluvia":e.hoy.sTemp<.5?"Temperatura poco favorable":e.hoy.sMes<.5?"Fuera de su época":"Condiciones favorables"}</small></div>`;}).join("")}</div>
+      <small>${e.hoy.sLluvia<.5?"Falta lluvia":e.hoy.sTemp<.5?"Temperatura poco favorable":e.hoy.sMes<.5?"Fuera de su época":e.hoy.sAire<.9?"El viento o el aire seco están secando el suelo":"Condiciones favorables"}</small></div>`;}).join("")}</div>
+    ${(()=>{const pa=parteDe(s);return pa?`<h3>📋 Qué dice el parte oficial</h3><div class="parte"><b>${esc(pa.fuente||"Parte micológico")} · ${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</b><p>${esc(pa.texto||"")}</p>${pa.url?`<a href="${esc(pa.url)}" target="_blank" rel="noopener">Leer el parte completo</a>`:""}</div>`:"";})()}
+    <p class="h">El tiempo es la media de ${s.w.modelos||1} modelos meteorológicos (incluidos los de alta resolución AROME y HARMONIE).</p>
     <h3>Otros años por estas fechas</h3>
     ${oa.length?`<div class="list">${oa.slice(0,6).map(r=>card(r,r.user_id!==S.me)).join("")}</div>`:`<p class="h">No hay registros de otros años por estas fechas en este sitio.</p>`}
     <h3>🚐 Para dormir cerca</h3>${furgoCercaHTML(s.lat,s.lon)}
@@ -82,7 +112,7 @@ async function openSitio(i){
 /* ====================== 2. Avisos al móvil ====================== */
 async function guardarAvisosCfg(){
   try{const c=await caches.open("avisos");const old=await PREV_leer(c);
-    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,sitios:(PREVD?PREVD.sitios:[]).map(s=>({nombre:s.nombre,lat:s.lat,lon:s.lon,especies:s.especies}))};
+    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,sitios:(PREVD?PREVD.sitios:[]).map(s=>({nombre:s.nombre,lat:s.lat,lon:s.lon,especies:s.especies,senal:senalSitio(s)}))};
     await c.put("avisos.json",new Response(JSON.stringify(cfg),{headers:{"content-type":"application/json"}}));return cfg;}catch(e){return null;}
 }
 async function PREV_leer(c){try{const r=await c.match("avisos.json");return r?await r.json():null;}catch(e){return null;}}
@@ -336,19 +366,23 @@ function importarGPX(){
 
 /* ====================== 9. Guía: setas y parecidos peligrosos ====================== */
 const GUIA=[
- {e:"Boletus edulis",t:"Agosto a noviembre",h:"Pinares, hayedos, robledales y castañares de montaña",c:"Sombrero marrón, poros blancos que pasan a amarillo verdoso y NO azulean. Pie gordo con redecilla blanca arriba.",p:[["Tylopilus felleus (boleto amargo)","ambar","Poros rosados y redecilla oscura en el pie. No es venenoso pero amarga y estropea el guiso. Prueba una miga con la lengua y escupe."],["Boletus de poros rojos (Rubroboletus satanas y parecidos)","rojo","Poros rojos o naranjas, pie con redecilla roja y carne que azulea. Tóxicos: dan fuertes vómitos."]]},
+ {e:"Boletus edulis",pi:"Donde ves matamoscas (Amanita muscaria, la roja con puntos blancos) suele haber boletus: comparten árbol. También en claros y bordes de pista bajo árboles grandes y viejos.",t:"Agosto a noviembre",h:"Pinares, hayedos, robledales y castañares de montaña",c:"Sombrero marrón, poros blancos que pasan a amarillo verdoso y NO azulean. Pie gordo con redecilla blanca arriba.",p:[["Tylopilus felleus (boleto amargo)","ambar","Poros rosados y redecilla oscura en el pie. No es venenoso pero amarga y estropea el guiso. Prueba una miga con la lengua y escupe."],["Boletus de poros rojos (Rubroboletus satanas y parecidos)","rojo","Poros rojos o naranjas, pie con redecilla roja y carne que azulea. Tóxicos: dan fuertes vómitos."]]},
  {e:"Boletus pinophilus (pinícola)",t:"Junio (montaña) y septiembre a noviembre",h:"Pinares de pino silvestre, a veces bajo hayas",c:"Sombrero rojo granate, pie con tonos rojizos. Poros blancos a amarillos, sin azulear.",p:[["Boletus de poros rojos","rojo","Mira siempre los poros: si son rojos o naranjas, no."],["Tylopilus felleus","ambar","Poros rosados; amargo."]]},
  {e:"Boletus aereus (negro)",t:"Julio a octubre",h:"Encinares, robledales y castañares más cálidos",c:"Sombrero marrón muy oscuro, casi negro, aterciopelado. Carne blanca y firme que no azulea.",p:[["Boletus de poros rojos","rojo","Poros rojos o carne que azulea: descartar."]]},
  {e:"Boletus reticulatus (de verano)",t:"Junio a septiembre",h:"Robledales, hayedos y castañares tras tormentas",c:"Sombrero marrón claro, a menudo agrietado. Redecilla marcada en todo el pie.",p:[["Tylopilus felleus","ambar","Poros rosados y redecilla oscura. Amargo."]]},
  {e:"Butyriboletus regius (real)",t:"Junio a septiembre",h:"Hayedos, robledales y castañares",c:"Sombrero rosa o rojo, poros amarillo vivo. Pie amarillo con redecilla.",p:[["Rubroboletus rhodoxanthus y otros de poros rojos","rojo","Parecen pero tienen los poros rojos. Tóxicos."],["Caloboletus radicans","ambar","Sombrero blanquecino, muy amargo. No comestible."]]},
- {e:"Robellón (níscalo)",t:"Septiembre a diciembre",h:"Pinares",c:"Al cortarlo suelta leche naranja o rojo vino, nunca blanca. Láminas naranjas que se manchan de verde.",p:[["Lactarius torminosus (falso níscalo)","rojo","Leche BLANCA y borde del sombrero peludo. Tóxico: vómitos y diarrea."],["Lactarius chrysorrheus","ambar","Leche blanca que se vuelve amarilla. No comestible."]]},
- {e:"Rebozuelo",t:"Junio a noviembre",h:"Hayedos, robledales y pinares",c:"Amarillo huevo, con pliegues gruesos que bajan por el pie (no láminas finas). Olor afrutado.",p:[["Hygrophoropsis aurantiaca (falso rebozuelo)","ambar","Más naranja y con láminas finas de verdad. Mejor no comerlo."],["Omphalotus olearius (seta de olivo)","rojo","Naranja intenso, en grupos sobre tocones o raíces de olivo, encina o castaño. Láminas finas. Tóxica."]]},
- {e:"Trompeta amarilla",t:"Octubre a enero",h:"Pinares y hayedos húmedos, entre musgo",c:"Embudo pequeño marrón con pie hueco amarillo naranja y pliegues (no láminas).",p:[["Setas pequeñas marrones con láminas (Galerina, Cortinarius)","rojo","Algunas son mortales. Si tiene láminas finas y pie no hueco, no es trompeta."]]},
- {e:"Trompeta de la muerte",t:"Septiembre a diciembre",h:"Hayedos y robledales",c:"Embudo negro grisáceo, hueco hasta abajo, sin láminas. A pesar del nombre, es un comestible excelente.",p:[["Pocos parecidos peligrosos","verde","Riesgo bajo si es un embudo negro hueco sin láminas."]]},
- {e:"Seta de cardo",t:"Marzo a mayo y octubre a diciembre",h:"Pastos y campos con cardo corredor",c:"Sale pegada a la raíz del cardo corredor. Láminas que bajan por el pie, olor agradable.",p:[["Clitocybe blancas (C. dealbata, C. rivulosa)","rojo","Pequeñas, blancas y en corros en los mismos prados. Muy tóxicas (sudores, vómitos). Comprueba que salga del cardo."],["Inocybe","rojo","Sombrero fibroso y agrietado. Tóxicas."]]},
- {e:"Marzuelo",t:"Febrero a mayo, al fundirse la nieve",h:"Pinares y hayedos de montaña, a menudo medio enterrado",c:"Sombrero gris oscuro, láminas gruesas, separadas y cerosas, blancas o grisáceas.",p:[["Tricholoma grises (T. pardinum)","rojo","Salen en otoño, no en primavera, pero ojo con setas grises con láminas apretadas: T. pardinum es tóxico."]]},
- {e:"Colmenilla",t:"Marzo a mayo",h:"Riberas, fresnos, olmos y zonas quemadas",c:"Sombrero en forma de panal con alveolos. Cortada a lo largo es hueca de arriba abajo. Siempre bien cocinada: cruda es tóxica.",p:[["Gyromitra esculenta (falsa colmenilla)","rojo","Sombrero como un cerebro, no como un panal, y por dentro con tabiques. Puede ser mortal."]]},
- {e:"Senderuela",t:"Abril a junio y septiembre a noviembre",h:"Prados, en corros",c:"Pequeña, color cuero, pie fino muy flexible (se retuerce sin romperse), láminas separadas.",p:[["Clitocybe blancas (C. dealbata, C. rivulosa)","rojo","Crecen en los mismos corros. Son blanquecinas y con láminas apretadas. Muy tóxicas."],["Inocybe","rojo","Sombrero fibroso con un pico. Tóxicas."]]},
+ {e:"Robellón (níscalo)",pi:"Solo bajo pinos. Busca en las zonas con musgo y en los bordes del pinar; las manchas verdes en el suelo delatan los que ya se han pasado.",t:"Septiembre a diciembre",h:"Pinares",c:"Al cortarlo suelta leche naranja o rojo vino, nunca blanca. Láminas naranjas que se manchan de verde.",p:[["Lactarius torminosus (falso níscalo)","rojo","Leche BLANCA y borde del sombrero peludo. Tóxico: vómitos y diarrea."],["Lactarius chrysorrheus","ambar","Leche blanca que se vuelve amarilla. No comestible."]]},
+ {e:"Rebozuelo",pi:"Le gustan las laderas con musgo y brezo; donde sale uno suele haber muchos.",t:"Junio a noviembre",h:"Hayedos, robledales y pinares",c:"Amarillo huevo, con pliegues gruesos que bajan por el pie (no láminas finas). Olor afrutado.",p:[["Hygrophoropsis aurantiaca (falso rebozuelo)","ambar","Más naranja y con láminas finas de verdad. Mejor no comerlo."],["Omphalotus olearius (seta de olivo)","rojo","Naranja intenso, en grupos sobre tocones o raíces de olivo, encina o castaño. Láminas finas. Tóxica."]]},
+ {e:"Trompeta amarilla",pi:"Sale en alfombras entre el musgo de pinares y hayedos húmedos: si ves una, mira alrededor con calma.",t:"Octubre a enero",h:"Pinares y hayedos húmedos, entre musgo",c:"Embudo pequeño marrón con pie hueco amarillo naranja y pliegues (no láminas).",p:[["Setas pequeñas marrones con láminas (Galerina, Cortinarius)","rojo","Algunas son mortales. Si tiene láminas finas y pie no hueco, no es trompeta."]]},
+ {e:"Trompeta de la muerte",pi:"Busca en hondonadas con mucha hoja de haya o roble. Se camufla: agáchate y mira a contraluz.",t:"Septiembre a diciembre",h:"Hayedos y robledales",c:"Embudo negro grisáceo, hueco hasta abajo, sin láminas. A pesar del nombre, es un comestible excelente.",p:[["Pocos parecidos peligrosos","verde","Riesgo bajo si es un embudo negro hueco sin láminas."]]},
+ {e:"Seta de cardo",pi:"Solo donde hay cardo corredor. Tras las lluvias de otoño, recorre los pastos mirando la base de los cardos secos.",t:"Marzo a mayo y octubre a diciembre",h:"Pastos y campos con cardo corredor",c:"Sale pegada a la raíz del cardo corredor. Láminas que bajan por el pie, olor agradable.",p:[["Clitocybe blancas (C. dealbata, C. rivulosa)","rojo","Pequeñas, blancas y en corros en los mismos prados. Muy tóxicas (sudores, vómitos). Comprueba que salga del cardo."],["Inocybe","rojo","Sombrero fibroso y agrietado. Tóxicas."]]},
+ {e:"Marzuelo",pi:"Sale justo cuando se funde la nieve. Si ves en flor la hepática (flor pequeña morada o azul, hojas de tres lóbulos), es su momento. Busca bultitos en la hojarasca.",t:"Febrero a mayo, al fundirse la nieve",h:"Pinares y hayedos de montaña, a menudo medio enterrado",c:"Sombrero gris oscuro, láminas gruesas, separadas y cerosas, blancas o grisáceas.",p:[["Tricholoma grises (T. pardinum)","rojo","Salen en otoño, no en primavera, pero ojo con setas grises con láminas apretadas: T. pardinum es tóxico."]]},
+ {e:"Colmenilla",pi:"Fresnos, olmos secos y zonas quemadas el año anterior. También con las primeras flores de los endrinos.",t:"Marzo a mayo",h:"Riberas, fresnos, olmos y zonas quemadas",c:"Sombrero en forma de panal con alveolos. Cortada a lo largo es hueca de arriba abajo. Siempre bien cocinada: cruda es tóxica.",p:[["Gyromitra esculenta (falsa colmenilla)","rojo","Sombrero como un cerebro, no como un panal, y por dentro con tabiques. Puede ser mortal."]]},
+ {e:"Lengua de vaca",t:"Septiembre a diciembre",h:"Hayedos, robledales, pinares y castañares, entre musgo",c:"Color crema o anaranjado y, debajo del sombrero, pinchitos como púas (no láminas ni poros). Aguanta bien el frío.",pi:"Busca en zonas con musgo y hojarasca húmeda, a menudo en corros.",p:[["Pocos parecidos peligrosos","verde","Las púas bajo el sombrero la hacen muy fácil de reconocer. Las viejas amargan: cógelas jóvenes."]]},
+ {e:"Seta de chopo",t:"Abril a noviembre",h:"Chopos, sauces y olmos, sobre tocones o troncos",c:"Sale en racimos sobre la madera. Sombrero marrón claro, láminas que pasan de blancas a marrón tabaco y anillo en el pie.",pi:"Revisa tocones y chopos cortados en riberas después de llover.",p:[["Hypholoma fasciculare (falsa seta de chopo)","rojo","También en racimos sobre madera, pero de color amarillo azufre y láminas verdosas. Muy amarga y tóxica."],["Galerina marginata","rojo","Pequeña, marrón, sobre madera, con anillo. Es MORTAL. Si son pequeñas y sobre madera de pino o abeto, no las cojas."]]},
+ {e:"Negrilla (llanega negra)",t:"Octubre a enero",h:"Pinares sobre suelo calizo (pino carrasco y salgareño)",c:"Sombrero gris oscuro y viscoso, láminas blancas y separadas, pie blanco con escamas grises. Sale tarde, con frío.",pi:"Muy típica de pinares calizos como los de Albarracín y Teruel. Sale tras las primeras heladas suaves.",p:[["Tricholoma pardinum (tigrino)","rojo","Gris con escamas en el sombrero y láminas apretadas. Tóxico fuerte."],["Tricholoma terreum y parecidos","ambar","Grises con láminas apretadas y sombrero seco (no viscoso). Mejor no mezclarlos."]]},
+ {e:"Parasol",t:"Agosto a noviembre",h:"Claros, bordes de bosque, prados y cunetas",c:"Muy grande (sombrero de 15 a 30 cm) con escamas marrones, pie alto atigrado y anillo doble que se mueve por el pie.",pi:"En claros y bordes de pinar o robledal con hierba. Suele repetir sitio cada año.",p:[["Lepiotas pequeñas","rojo","Parecen parasoles en miniatura (menos de 10 cm). Algunas son MORTALES. Nunca cojas parasoles pequeños."],["Chlorophyllum rhacodes y C. molybdites","ambar","Carne que se vuelve rojiza al cortar y pie liso, sin atigrado. Pueden sentar muy mal."]]},
+ {e:"Senderuela",pi:"Los corros de hierba más verde o con un anillo seco en los prados delatan dónde sale.",t:"Abril a junio y septiembre a noviembre",h:"Prados, en corros",c:"Pequeña, color cuero, pie fino muy flexible (se retuerce sin romperse), láminas separadas.",p:[["Clitocybe blancas (C. dealbata, C. rivulosa)","rojo","Crecen en los mismos corros. Son blanquecinas y con láminas apretadas. Muy tóxicas."],["Inocybe","rojo","Sombrero fibroso con un pico. Tóxicas."]]},
 ];
 function openGuia(){
   const sh=$("#sheet");
@@ -356,7 +390,7 @@ function openGuia(){
   <div class="wrap det">
     <div class="permiso rojo"><b>☠️ Las mortales que hay que conocer</b><br><b>Amanita phalloides</b> y parientes: láminas blancas, anillo en el pie y bolsa (volva) en la base. Saca siempre la seta entera para verle la base.<br><b>Cortinarius orellanus y rubellus</b>: color naranja rojizo, bajo pinos o robles. Dañan el riñón y los síntomas tardan días.<br>Ante la duda, no se come. Si alguien se encuentra mal tras comer setas: <b>112</b> o Información Toxicológica <b>91 562 04 20</b>.</div>
     ${GUIA.map(g=>`<details class="guia"><summary>${spDot(g.e)} <b>${esc(g.e)}</b><small>${esc(g.t)}</small></summary>
-      <p><b>Dónde:</b> ${esc(g.h)}</p><p><b>Cómo reconocerla:</b> ${esc(g.c)}</p><span class="fieldlabel">Ojo, se puede confundir con</span>
+      <p><b>Dónde:</b> ${esc(g.h)}</p><p><b>Cómo reconocerla:</b> ${esc(g.c)}</p>${g.pi?`<p class="pista">🌿 <b>Pistas en el monte:</b> ${esc(g.pi)}</p>`:""}<span class="fieldlabel">Ojo, se puede confundir con</span>
       ${g.p.map(([n,c,t])=>`<div class="permiso ${c}"><b>${c==="rojo"?"⚠️ ":c==="ambar"?"✋ ":"✅ "}${esc(n)}</b><br>${esc(t)}</div>`).join("")}</details>`).join("")}
     <p class="h">Es una ayuda, no sustituye a una persona experta. Si dudas, llévala a una asociación micológica.</p>
   </div>`;
@@ -388,6 +422,7 @@ function extrasMapInit(){
   const Seg=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.title="Salida segura";b.setAttribute("aria-label","Salida segura");b.textContent="🛟";
     L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);openSalida();});return b;}});
   MAP.addControl(new Seg());
+  mapaSpFiltro();
   // Tocar el mapa: ¿hay setas aquí? ¿hace falta permiso?
   MAP.on("click",e=>{const {lat,lng}=e.latlng;const div=document.createElement("div");div.className="pop";
     div.innerHTML=`<b>Este punto</b><br><span class="h">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="btns" style="margin-top:6px;flex-direction:column;gap:6px"><button class="btn small primary" data-a="p">🍄 ¿Toca ir aquí?</button><button class="btn small" data-a="c">🎫 ¿Hace falta permiso?</button><button class="btn small" data-a="g">🪨 ¿Qué suelo hay?</button></div><div class="popres"></div>`;
@@ -407,5 +442,22 @@ function extrasAjustes(sh){
   lo.before(box);
   box.querySelector("#xav").onclick=openAvisos;box.querySelector("#xgpx").onclick=exportarGPX;box.querySelector("#xjson").onclick=exportarCopia;box.querySelector("#xin").onclick=importarGPX;
 }
-function extrasDatos(){refreshHeat();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
+function extrasDatos(){refreshHeat();if(MAPSP_PINT)MAPSP_PINT();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
 setTimeout(()=>{comprobarAvisosApp();vigilarSalida();},4000);
+
+/* ====================== Filtro por tipo de seta (diario, grupo y mapa) ====================== */
+let SPFIL=LS.get("spFil","");
+function filtraSp(l){return SPFIL?l.filter(r=>SPFIL==="Boletus (todos)"?/boletus/i.test(r.especie||""):r.especie===SPFIL):l;}
+function spOpciones(l){const sp=[...new Set(l.map(r=>r.especie).filter(Boolean))].sort();const hayBol=sp.filter(x=>/boletus/i.test(x)).length>1;
+  return [["","🍄 Todas las setas"],...(hayBol?[["Boletus (todos)","Boletus (todos)"]]:[]),...sp.map(x=>[x,x])];}
+function spFiltroHTML(l){if(!l.length)return "";const o=spOpciones(l);if(SPFIL&&!o.some(x=>x[0]===SPFIL))o.push([SPFIL,SPFIL]);
+  return `<div class="spfil"><select data-spfil aria-label="Filtrar por seta">${o.map(([k,t])=>`<option value="${esc(k)}"${k===SPFIL?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`;}
+function setSpFil(v){SPFIL=v;LS.set("spFil",v);render();refreshMapLayers();const m=document.querySelector(".mapspfil select");if(m)m.value=v;}
+function bindSpFiltro(root){root.querySelectorAll("[data-spfil]").forEach(sel=>sel.onchange=()=>setSpFil(sel.value));}
+let MAPSP_PINT=null;
+function mapaSpFiltro(){
+  const C=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div","mapspfil");L.DomEvent.disableClickPropagation(d);
+    const pint=()=>{d.innerHTML=`<select aria-label="Ver solo una seta">${spOpciones([...S.mine,...S.group]).map(([k,t])=>`<option value="${esc(k)}"${k===SPFIL?" selected":""}>${esc(t)}</option>`).join("")}</select>`;d.querySelector("select").onchange=e=>setSpFil(e.target.value);};
+    pint();MAPSP_PINT=pint;return d;}});
+  MAP.addControl(new C());
+}

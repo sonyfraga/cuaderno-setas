@@ -52,6 +52,45 @@ const LluviaCapa=L.Layer.extend({
   }
 });
 
+
+/* ---- Mapa de probabilidad por especie en la zona que se ve (malla de 10 x 10 puntos con Open-Meteo) ---- */
+const PROB_F=LS.get("probF",{sp:"Boletus edulis",off:0});
+const ProbCapa=L.Layer.extend({
+  onAdd(map){this._map=map;this._ov=L.layerGroup().addTo(map);map.on("moveend",this._pedir,this);this._panel();this._pedir();},
+  onRemove(map){map.off("moveend",this._pedir,this);map.removeLayer(this._ov);if(this._ctrl)map.removeControl(this._ctrl);clearTimeout(this._t);},
+  _pedir(){clearTimeout(this._t);this._t=setTimeout(()=>this._cargar(),600);},
+  _panel(){
+    const self=this,hoy=new Date();const dias=[[0,"Hoy"],[1,"Mañana"],[2,"Pasado mañana"]];
+    for(let k=3;k<=15;k++){const d=new Date(hoy.getTime()+k*864e5);dias.push([k,d.toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"short"})]);}
+    const sps=Object.keys(PREV.PERFIL).filter(e=>e!=="Otra");
+    const C=L.Control.extend({options:{position:"bottomright"},onAdd(){const d=L.DomUtil.create("details","heatpanel probpanel");d.open=true;L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
+      d.innerHTML=`<summary><b>🍄 Probabilidad</b> <span class="h" id="probmax"></span></summary>
+        <select id="prsp">${sps.map(e=>`<option${e===PROB_F.sp?" selected":""}>${esc(e)}</option>`).join("")}</select>
+        <select id="proff">${dias.map(([k,t])=>`<option value="${k}"${k===PROB_F.off?" selected":""}>${esc(t)}</option>`).join("")}</select>
+        <div class="lg"><span><i style="background:#c9573f"></i>Baja</span><span><i style="background:#e3a21a"></i>Media</span><span><i style="background:#3f9a4e"></i>Alta</span></div>
+        <small>No mira el tipo de bosque: enciende también la capa de bosques de esa seta.</small>`;
+      d.querySelector("#prsp").onchange=e=>{PROB_F.sp=e.target.value;LS.set("probF",PROB_F);self._pintar();};
+      d.querySelector("#proff").onchange=e=>{PROB_F.off=+e.target.value;LS.set("probF",PROB_F);self._pintar();};return d;}});
+    this._ctrl=new C();this._map.addControl(this._ctrl);
+  },
+  async _cargar(){
+    const m=this._map;if(!m)return;
+    if(m.getZoom()<7){const el=document.getElementById("probmax");if(el)el.textContent="(acércate)";this._ov.clearLayers();return;}
+    const b=m.getBounds(),N=10;const s=b.getSouth(),n=b.getNorth(),w=b.getWest(),e=b.getEast();const pts=[];
+    for(let j=0;j<N;j++)for(let i=0;i<N;i++)pts.push({lat:n-(n-s)*(j+.5)/N,lon:w+(e-w)*(i+.5)/N});
+    try{const el=document.getElementById("probmax");if(el)el.textContent="calculando…";
+      this._ws=await withTimeout(PREV.tiempoSitios(pts),20000);this._b=b;this._N=N;this._pintar();}
+    catch(er){toast("No se pudo calcular la probabilidad (¿sin conexión?)");}
+  },
+  _pintar(){
+    if(!this._ws)return;const N=this._N;const cv=document.createElement("canvas");cv.width=cv.height=N;const cx=cv.getContext("2d");const im=cx.createImageData(N,N);let mx=0;
+    this._ws.forEach((w,k)=>{const i=Math.min(w.hoy+PROB_F.off,w.dias.length-1);const p=PREV.probDia(w,i,PROB_F.sp).prob;mx=Math.max(mx,p);
+      const c=p>=60?[63,154,78]:p>=35?[227,162,26]:[201,87,63];const a=p<15?0:Math.round(60+p*1.6);
+      im.data[k*4]=c[0];im.data[k*4+1]=c[1];im.data[k*4+2]=c[2];im.data[k*4+3]=Math.min(220,a);});
+    cx.putImageData(im,0,0);this._ov.clearLayers();L.imageOverlay(cv.toDataURL(),this._b,{opacity:.7,className:"rainov"}).addTo(this._ov);
+    const el=document.getElementById("probmax");if(el)el.textContent=`máx. ${mx}%`;
+  }
+});
 /* ---- Radar de lluvia de ahora mismo (RainViewer) ---- */
 function radarCapa(){
   const l=L.tileLayer("",{maxNativeZoom:7,maxZoom:19,opacity:.6,attribution:"RainViewer"});
@@ -91,6 +130,7 @@ function capasExtraOverlays(ov){
   add("🌳 Relieve LiDAR (se ven los árboles)",L.tileLayer(IDEE_WMTS("https://wmts-mapa-lidar.idee.es/lidar","EL.GridCoverageDSM"),{maxZoom:19,maxNativeZoom:18,minZoom:11,opacity:.8,attribution:IGN_ATT}),"lidar");
   add("🪨 Mapa geológico (tipo de roca)",L.tileLayer.wms(WMS_GEO,{layers:"1,2,3",format:"image/png",transparent:true,version:"1.1.1",opacity:.5,minZoom:9,maxZoom:19,attribution:"IGME"}),"geo");
   add("🥾 Senderos marcados",L.tileLayer("https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png",{maxZoom:19,maxNativeZoom:17,attribution:"waymarkedtrails.org"}),"senderos");
+  add('<span class="lc-title">Previsión</span><br>🍄 Mapa de probabilidad por especie',new ProbCapa(),"prob");
   const t2='<span class="lc-title">Lluvia</span><br>';
   add(t2+"🌧️ Lluvia de los últimos 7 días",new LluviaCapa(),"lluvia7","lluvia");
   add("📡 Radar: lluvia ahora mismo",radarCapa(),"radar");
