@@ -1,5 +1,5 @@
 // Guarda la app en el móvil para que abra sin cobertura. Los mapas y datos van siempre por internet.
-const V = "setas-v4";
+const V = "setas-v5";
 const SHELL = ["./","index.html","css/app.css","js/app.js","js/config.js","manifest.webmanifest",
   "vendor/leaflet/leaflet.js","vendor/leaflet/leaflet.css","vendor/supabase/supabase.js",
   "icons/icon-192.png","icons/icon-512.png"];

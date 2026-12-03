@@ -3,6 +3,9 @@
 
 /* ---------- Datos de referencia ---------- */
 const ESPECIES = ["Boletus","Trompeta amarilla","Seta de cardo","Rebozuelo","Marzuelo","Trompeta de la muerte","Robellón (níscalo)","Colmenilla","Senderuela","Otra"];
+const SP_COLOR={"Boletus":"#8b5a2b","Trompeta amarilla":"#e3a21a","Seta de cardo":"#bfa98a","Rebozuelo":"#f0a020","Marzuelo":"#8f7e70","Trompeta de la muerte":"#2b2b2b","Robellón (níscalo)":"#e2672b","Colmenilla":"#a5844f","Senderuela":"#d8b58a","Otra":"#7a8a7e"};
+const spDot=n=>`<i style="background:${SP_COLOR[n]||"#7a8a7e"}22;color:${SP_COLOR[n]||"#7a8a7e"}">●</i>`;
+const initials=n=>esc((n||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase());
 const ZONAS = ["Pirineo aragonés","Sierra de Albarracín","Soria (pinares)","Urdiain y alrededores"];
 const TERRENOS=["Pinar","Hayedo","Robledal","Encinar","Abetal","Pradera / pasto","Campo de cardos","Mixto"];
 const ARBOLES=["Pino silvestre","Pino negro","Pino laricio","Haya","Roble","Encina","Abeto","Castaño","Jara","Cardo corredor"];
@@ -271,15 +274,23 @@ function setTab(t){
 
 /* ---------- Vistas ---------- */
 function card(r,showAutor){
-  const big=r.cantidad!=null?`${r.cantidad} ${r.unidad||"kg"}`:"";
-  const extra=[r.terreno,(r.arboles||[]).slice(0,2).join(", ")].filter(Boolean).join(" · ");
-  const ph=photoOf(r);
+  const big=r.cantidad!=null?`${String(r.cantidad).replace(".",",")} ${r.unidad||"kg"}`:"";
+  const ph=photoOf(r);const d=new Date(r.fecha);
+  const fecha=isNaN(d)?"":d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"});
   return `<button class="card" data-open="${esc(r.id)}" data-g="${showAutor?1:0}">
-    <div class="ph" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}</div>
-    <div class="bd"><div class="t"><b>${esc(r.especie||"Sin especie")}</b><span class="big">${esc(big)}</span></div>
-    <div class="meta">${esc(fmtFecha(r.fecha))}${r.zona?" · "+esc(r.zona):""}</div>
-    <div class="meta">${esc(extra)}</div>
-    <div>${showAutor?`<span class="who">${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">Pendiente de subir</span> ':""}${!showAutor&&r.compartir?'<span class="tag">Compartido</span>':""}</div></div></button>`;
+    <div class="ph${ph?"":" noimg"}" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}
+      <div class="sp"><b>${esc(r.especie||"Sin especie")}</b>${big?`<span class="qty">${esc(big)}</span>`:""}</div></div>
+    <div class="bd">
+      <div class="meta"><span>📅 ${esc(fecha)}</span>${r.zona?`<span>📍 ${esc(r.zona)}</span>`:""}${r.terreno?`<span>🌲 ${esc(r.terreno)}</span>`:""}${r.altitud!=null?`<span>⛰️ ${esc(r.altitud)} m</span>`:""}</div>
+      <div class="btns" style="gap:6px">${showAutor?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':""}${!showAutor&&r.compartir?'<span class="tag on">👥 Compartida</span>':""}${!showAutor&&!r.compartir&&!r._pend?'<span class="tag">🔒 Privada</span>':""}</div>
+    </div></button>`;
+}
+function temporada(){
+  const m=new Date().getMonth()+1;
+  if(m>=9&&m<=11)return "Plena temporada de otoño: boletus, robellones, rebozuelos y trompetas.";
+  if(m===12||m<=2)return "Final de temporada: trompetas de la muerte y algún robellón en zonas bajas.";
+  if(m>=3&&m<=5)return "Primavera: atentos a los marzuelos al derretir la nieve y a la seta de cardo.";
+  return "Verano: si llueve con calor, pueden salir boletus aereus y los primeros rebozuelos.";
 }
 function statusNotice(){
   if(S.err==="offline")return `<p class="notice">Sin conexión. Ves lo último que se cargó, y lo que apuntes se subirá solo cuando haya cobertura.</p>`;
@@ -293,16 +304,19 @@ function render(){
     const all=[...pendingRecs(),...S.mine.filter(r=>!S.outbox.some(o=>o.rec.id===r.id))];
     $("#sub").textContent="Mi diario · solo tú ves lo que no compartes";
     const kg=all.reduce((a,r)=>a+(r.unidad!=="unidades"&&r.cantidad?+r.cantidad:0),0);
-    v.innerHTML=statusNotice()+(all.length?`<div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1)}</b>kg en total</span><span class="stat"><b>${all.filter(r=>r.compartir).length}</b>compartidas</span></div>
+    const nom=(S.miembro.nombre||"").split(" ")[0];
+    v.innerHTML=statusNotice()+(all.length?`<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p>
+      <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div></section>
+      <div class="section-title"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div>
       <div class="list">${all.map(r=>card(r,false)).join("")}</div>`:
-      `<div class="empty"><h2>Tu diario está vacío</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
+      `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p></section><div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
       <div class="guide"><h3>Qué conviene apuntar</h3><ul><li>Especie y cantidad, con una foto</li><li>Terreno y árboles cercanos</li><li>Orientación de la ladera y cómo estaba el suelo</li><li>Si estaban jóvenes o pasadas</li><li>La lluvia de los días antes, la temperatura y la luna se apuntan solas</li></ul></div>
-      <button class="btn primary" data-new>Apuntar la primera</button></div>`);
+      <button class="btn orange" data-new>🍄 Apuntar la primera</button></div>`);
   }else if(S.tab==="grupo"){
     $("#sub").textContent="Grupo · lo que han compartido los demás";
     const all=S.group;
-    v.innerHTML=statusNotice()+(all.length?`<div class="list">${all.map(r=>card(r,true)).join("")}</div>`:
-      `<div class="empty"><h2>Aún nadie ha compartido nada</h2><p>Cuando alguien marque <b>Compartir con el grupo</b> en un registro, aparecerá aquí con su nombre. Cada uno decide si enseña el punto exacto o solo la zona.</p><button class="btn ghost" id="gm">Ver quién está en el grupo</button></div>`);
+    v.innerHTML=statusNotice()+(all.length?`<div class="section-title"><h2>Lo que comparte el grupo</h2><span>${all.length}</span></div><div class="list">${all.map(r=>card(r,true)).join("")}</div>`:
+      `<div class="empty"><div class="ill">👥</div><h2>Aún nadie ha compartido nada</h2><p>Cuando alguien marque <b>Compartir con el grupo</b> en un registro, aparecerá aquí con su nombre. Cada uno decide si enseña el punto exacto o solo la zona.</p><button class="btn ghost" id="gm">Ver quién está en el grupo</button></div>`);
     const gm=$("#gm");if(gm)gm.onclick=openGroupSheet;
   }else{v.innerHTML="";}
   v.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openDetail(b.dataset.open,b.dataset.g==="1"));
@@ -478,6 +492,7 @@ function refreshMapLayers(fit){
 
 /* ---------- Detalle ---------- */
 function findRec(id,g){return g?S.group.find(r=>r.id===id):[...pendingRecs(),...S.mine].find(r=>r.id===id);}
+function facts(rows){const h=rows.filter(([,v])=>v!==""&&v!=null).map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");return h?`<div class="facts">${h}</div>`:"";}
 function kv(rows){const h=rows.filter(([,v])=>v!==""&&v!=null&&!(Array.isArray(v)&&!v.length)).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v)?v.join(", "):v)}</dd>`).join("");return h?`<dl class="kv">${h}</dl>`:"";}
 function openDetail(id,g){
   const r=findRec(id,g);if(!r)return;const t=r.tiempo||{};const ph=photoOf(r);
@@ -486,14 +501,15 @@ function openDetail(id,g){
   <div class="wrap det">
     ${ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:""}
     ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
-    ${kv([["Fecha",fmtFecha(r.fecha)],["Zona",r.zona],["Punto",r.lat!=null?coordTxt(r.lat,r.lon)+(g&&r.sitio==="zona"?" (zona aproximada)":r.precision_m?` (±${r.precision_m} m)`:""):""]])}
-    ${r.lat!=null?`<div class="btns"><button class="btn ghost" data-onmap>Ver en el mapa</button><a class="btn ghost" href="${gmaps(r.lat,r.lon)}" target="_blank" rel="noopener">Cómo llegar</a></div>`:""}
-    <h3>Hallazgo</h3>
-    ${kv([["Cantidad",r.cantidad!=null?`${r.cantidad} ${r.unidad||"kg"}`:""],["Terreno",r.terreno],["Árboles",r.arboles],["Altitud",r.altitud!=null?r.altitud+" m":""],["Orientación",r.orientacion],["Suelo",r.suelo],["Estado",r.estado]])}
-    <h3>Tiempo</h3>
+    <div class="panel">${kv([["Fecha",fmtFecha(r.fecha)],["Zona",r.zona],["Punto",r.lat!=null?coordTxt(r.lat,r.lon)+(g&&r.sitio==="zona"?" (zona aproximada)":r.precision_m?` (±${r.precision_m} m)`:""):""]])}
+    ${r.lat!=null?`<div class="btns"><button class="btn ghost" data-onmap>🗺️ Ver en el mapa</button><a class="btn ghost" href="${gmaps(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Cómo llegar</a></div>`:""}</div>
+    <div class="panel"><h3>🍄 Hallazgo</h3>
+    ${facts([["Cantidad",r.cantidad!=null?`${String(r.cantidad).replace(".",",")} ${r.unidad||"kg"}`:""],["Terreno",r.terreno],["Altitud",r.altitud!=null?r.altitud+" m":""],["Orientación",r.orientacion],["Suelo",r.suelo],["Estado",r.estado]])}
+    ${r.arboles&&r.arboles.length?`<div class="h">🌲 ${esc(r.arboles.join(", "))}</div>`:""}</div>
+    <div class="panel"><h3>🌦️ Tiempo</h3>
     ${tiempoHTML(t)}
-    ${r.luna?`<div class="moon">${moonSVG(r.luna)}<span><b>${esc(r.luna.fase)}</b> · ${esc(r.luna.ilum)}% iluminada</span></div>`:""}
-    ${r.notas?`<h3>Notas</h3><p style="white-space:pre-wrap;margin:0">${esc(r.notas)}</p>`:""}
+    ${r.luna?`<div class="moon">${moonSVG(r.luna)}<span><b>${esc(r.luna.fase)}</b> · ${esc(r.luna.ilum)}% iluminada</span></div>`:""}</div>
+    ${r.notas?`<div class="panel"><h3>📝 Notas</h3><p style="white-space:pre-wrap;margin:0">${esc(r.notas)}</p></div>`:""}
   </div>
   ${!g?`<div class="foot"><div class="wrap"><button class="btn danger" data-del>Borrar</button><button class="btn primary" data-edit>Editar</button></div></div>`:""}`;
   sh.hidden=false;sh.scrollTop=0;
@@ -535,14 +551,15 @@ function drawForm(){
   const sh=$("#sheet");const m=luna(F._fechaLocal);const ph=F._fotoData||(!F._fotoChanged&&photoOf(F))||"";
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><h2>${F._edit?"Editar registro":"Apuntar setas"}</h2></div></header>
   <form class="wrap" id="frm" novalidate>
-    <fieldset style="border-top:0"><legend>Foto</legend>
+    <fieldset><legend data-i="📷">Foto</legend>
       <div class="photo"><div class="prev${ph?" has":""}">${ph?`<img src="${esc(ph)}" alt="Foto">`:"Sin foto todavía"}</div>
-      <div class="btns"><label class="btn"><input id="cam" type="file" accept="image/*" capture="environment" hidden>📷 Hacer foto</label>
-      <label class="btn"><input id="gal" type="file" accept="image/*" hidden>De la galería</label>${ph?'<button type="button" class="btn ghost" id="nofoto">Quitar</button>':""}</div>
+      <div class="btns"><label class="btn orange"><input id="cam" type="file" accept="image/*" capture="environment" hidden>📷 Hacer foto</label>
+      <label class="btn ghost"><input id="gal" type="file" accept="image/*" hidden>🖼️ De la galería</label>${ph?'<button type="button" class="btn ghost" id="nofoto">Quitar</button>':""}</div>
       <span id="exifmsg" class="ok" aria-live="polite"></span></div>
     </fieldset>
-    <fieldset><legend>El hallazgo</legend>
-      <label class="f">Especie<select id="especie"><option value="">Elige…</option>${ESPECIES.map(e=>`<option ${F.especie===e?"selected":""}>${esc(e)}</option>`).join("")}${F.especie&&!ESPECIES.includes(F.especie)?`<option selected>${esc(F.especie)}</option>`:""}</select></label>
+    <fieldset><legend data-i="🍄">El hallazgo</legend>
+      <span class="fieldlabel">¿Qué has encontrado?</span><input type="hidden" id="especie" value="${esc(F.especie||"")}">
+      <div class="species" id="spg">${[...ESPECIES,...(F.especie&&!ESPECIES.includes(F.especie)?[F.especie]:[])].map(e=>`<button type="button" data-sp="${esc(e)}" aria-pressed="${F.especie===e}">${spDot(e)}${esc(e)}</button>`).join("")}</div>
       <label class="f">Fecha y hora<input id="fecha" type="datetime-local" value="${esc(F._fechaLocal)}"></label>
       <div class="row2"><label class="f">Cantidad<input id="cantidad" type="number" inputmode="decimal" step="0.1" min="0" value="${F.cantidad??""}"></label>
       <label class="f">Unidad<select id="unidad"><option ${F.unidad!=="unidades"?"selected":""}>kg</option><option ${F.unidad==="unidades"?"selected":""}>unidades</option></select></label></div>
@@ -554,28 +571,28 @@ function drawForm(){
       <span class="fieldlabel">Suelo</span>${chipGroup("suelo",SUELO,F.suelo)}
       <span class="fieldlabel">Estado</span>${chipGroup("estado",ESTADO,F.estado)}
     </fieldset>
-    <fieldset><legend>Dónde</legend>
-      <div class="box"><div id="locTxt">${F.lat!=null?`📍 ${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`:"Sin punto todavía"}</div>
-      <div class="btns"><button type="button" class="btn small" id="gps">Usar mi ubicación</button><button type="button" class="btn small" id="pick">Elegir en el mapa</button></div>
+    <fieldset><legend data-i="📍">Dónde</legend>
+      <div class="box"><div id="locTxt" class="loc">${F.lat!=null?`${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`:"Sin punto todavía"}</div>
+      <div class="btns"><button type="button" class="btn small ghost" id="gps">🎯 Mi ubicación</button><button type="button" class="btn small ghost" id="pick">🗺️ Elegir en el mapa</button></div>
       <details><summary class="h">Pegar coordenadas</summary><input id="coords" type="text" inputmode="decimal" placeholder="42.6201, -0.3303" style="margin-top:6px"></details></div>
       <label class="f">Zona <span class="h">para agrupar y para compartir sin dar el punto</span><input id="zona" type="text" list="zl" value="${esc(F.zona||"")}" placeholder="p. ej. Pirineo aragonés"></label>
       <datalist id="zl">${zonasSugeridas().map(z=>`<option value="${esc(z)}">`).join("")}</datalist>
     </fieldset>
-    <fieldset><legend>Tiempo</legend>
+    <fieldset><legend data-i="🌦️">Tiempo</legend>
       <div class="box"><div id="wx">${F.tiempo?tiempoHTML(F.tiempo):'<span class="h">Se apunta solo cuando hay punto y fecha.</span>'}</div>
       <div class="moon" id="moon">${moonSVG(m)}<span><b>${m.fase}</b> · ${m.ilum}% iluminada</span></div></div>
     </fieldset>
-    <fieldset><legend>Notas</legend>
+    <fieldset><legend data-i="📝">Notas</legend>
       <textarea id="notas" placeholder="Cómo estaba el monte, dónde salían, con quién fuiste…">${esc(F.notas||"")}</textarea>
     </fieldset>
-    <fieldset><legend>Grupo</legend>
+    <fieldset><legend data-i="👥">Grupo</legend>
       <div class="switch" role="switch" tabindex="0" id="sw" aria-checked="${!!F.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${F.compartir?"Lo verán los del grupo con tu nombre":"Solo lo ves tú"}</span></span></div>
       <div ${F.compartir?"":"hidden"}><span class="fieldlabel">Qué ubicación enseñar</span>
       ${chipGroup("sitio",["Punto exacto","Solo la zona (unos 10 km)"],F.sitio==="zona"?"Solo la zona (unos 10 km)":"Punto exacto")}</div>
     </fieldset>
     <p id="ferr" class="err" aria-live="polite"></p>
   </form>
-  <div class="foot"><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="save">Guardar</button></div></div>`;
+  <div class="foot"><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><button class="btn orange" id="save">Guardar</button></div></div>`;
   sh.hidden=false;
   sh.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet);
   sh.querySelectorAll("[data-chips]").forEach(g=>g.addEventListener("click",e=>{
@@ -598,6 +615,7 @@ function drawForm(){
     }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
   $("#cam").onchange=onFile;$("#gal").onchange=onFile;
   const nf=$("#nofoto");if(nf)nf.onclick=()=>{collect();F._fotoData="";F._fotoChanged=true;drawForm();};
+  $("#spg").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;$("#spg").querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#especie").value=b.dataset.sp;if(navigator.vibrate)navigator.vibrate(10);};
   $("#altitud").oninput=()=>{F._altManual=true;};$("#orientacion").onchange=()=>{F._oriManual=true;};
   $("#save").onclick=save;
 }
@@ -612,7 +630,7 @@ async function autoTerreno(){
 }
 function setPoint(lat,lon,acc){
   F.lat=+lat.toFixed(6);F.lon=+lon.toFixed(6);F.precision_m=acc!=null?Math.round(acc):null;
-  const lt=$("#locTxt");if(lt)lt.textContent=`📍 ${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`;
+  const lt=$("#locTxt");if(lt)lt.textContent=`${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`;
   autoWeather(true);autoTerreno();
 }
 function useGPS(silent){
@@ -661,7 +679,7 @@ function buildRec(){
 let saving=false;
 async function save(){
   if(saving)return;collect();const err=$("#ferr");err.textContent="";
-  if(!F.especie){err.textContent="Elige la especie para poder guardar.";$("#especie").focus();return;}
+  if(!F.especie){err.textContent="Elige la especie para poder guardar.";$("#spg").scrollIntoView({behavior:"smooth",block:"center"});return;}
   if(F.compartir&&F.sitio==="zona"&&!F.zona){err.textContent="Escribe la zona para compartir solo la zona.";$("#zona").focus();return;}
   saving=true;const btn=$("#save");btn.disabled=true;btn.textContent="Guardando…";
   if(F.lat!=null&&(!F.tiempo||F.tiempo.pendiente)&&navigator.onLine){try{F.tiempo=await fetchTiempo(F.lat,F.lon,F._fechaLocal);}catch(e){}}
