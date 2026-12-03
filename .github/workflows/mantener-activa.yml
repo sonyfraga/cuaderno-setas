@@ -1,0 +1,29 @@
+# Supabase gratis pausa la base de datos tras 7 días sin uso.
+# Esto la "toca" cada 3 días para que no se pause, aunque nadie abra la app.
+name: Mantener activa la base de datos
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Consultar Supabase
+        run: |
+          URL=$(grep -oP 'supabaseUrl:\s*"\K[^"]+' js/config.js)
+          KEY=$(grep -oP 'supabaseKey:\s*"\K[^"]+' js/config.js)
+          test -n "$URL" && test -n "$KEY"
+          curl -fsS "$URL/rest/v1/registros_grupo?select=id&limit=1" -H "apikey: $KEY" -o /dev/null -w "HTTP %{http_code}\n"
+      # GitHub apaga las tareas programadas si el repositorio pasa 60 días sin cambios: esto lo evita.
+      - name: Anotar la fecha
+        run: |
+          date -u +%F > .ultima-comprobacion
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .ultima-comprobacion
+          git commit -m "Comprobación automática $(date -u +%F)" || true
+          git push || true

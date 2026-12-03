@@ -1,0 +1,594 @@
+"use strict";
+/* Cuaderno de Setas: diario de setas del grupo (PWA + Supabase + mapas del IGN) */
+
+/* ---------- Datos de referencia ---------- */
+const ESPECIES = ["Boletus","Trompeta amarilla","Seta de cardo","Rebozuelo","Marzuelo","Trompeta de la muerte","Robellón (níscalo)","Colmenilla","Senderuela","Otra"];
+const ZONAS = ["Pirineo aragonés","Sierra de Albarracín","Soria (pinares)","Urdiain y alrededores"];
+const TERRENOS=["Pinar","Hayedo","Robledal","Encinar","Abetal","Pradera / pasto","Campo de cardos","Mixto"];
+const ARBOLES=["Pino silvestre","Pino negro","Pino laricio","Haya","Roble","Encina","Abeto","Castaño","Jara","Cardo corredor"];
+const ORIENT=["Norte","Sur","Este","Oeste","Llano"];
+const ESTADO=["Jóvenes","En su punto","Pasadas"];
+const SUELO=["Seco","Húmedo","Encharcado"];
+const DIRS=["N","NE","E","SE","S","SO","O","NO"];
+
+/* ---------- Utilidades ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const localISO=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const dayStr=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const fmtFecha=iso=>{if(!iso)return"";const d=new Date(iso);if(isNaN(d))return iso;return d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"})+" · "+d.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});};
+const num=v=>{if(v===""||v==null)return null;const n=parseFloat(String(v).replace(",","."));return isFinite(n)?n:null;};
+const uuid=()=>(crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+function toast(msg,ms=2800){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,ms);}
+const isNetErr=e=>!navigator.onLine||/fetch|network|Load failed|timeout/i.test(String(e&&(e.message||e)));
+const gmaps=(lat,lon)=>`https://www.google.com/maps?q=${lat},${lon}`;
+const coordTxt=(lat,lon)=>`${(+lat).toFixed(5)}, ${(+lon).toFixed(5)}`;
+function parseCoords(s){const m=/(-?\d{1,2}[.,]\d+)\s*[,; ]\s*(-?\d{1,3}[.,]\d+)/.exec(s||"");if(!m)return null;const lat=num(m[1]),lon=num(m[2]);if(lat==null||lon==null||Math.abs(lat)>90||Math.abs(lon)>180)return null;return{lat:+lat.toFixed(6),lon:+lon.toFixed(6)};}
+function withTimeout(p,ms){return Promise.race([p,new Promise((_,ko)=>setTimeout(()=>ko(new Error("timeout")),ms))]);}
+
+/* Luna */
+function luna(iso){
+  const d=iso?new Date(iso):new Date();const syn=29.530588853;
+  let age=((d.getTime()-Date.UTC(2000,0,6,18,14))/864e5)%syn;if(age<0)age+=syn;
+  const ilum=Math.round((1-Math.cos(2*Math.PI*age/syn))/2*100);
+  const names=["Luna nueva","Luna creciente","Cuarto creciente","Gibosa creciente","Luna llena","Gibosa menguante","Cuarto menguante","Luna menguante"];
+  return {fase:names[Math.floor((age/syn)*8+0.5)%8],ilum,edad:Math.round(age*10)/10};
+}
+function moonSVG(m){
+  const k=m.ilum/100,waxing=m.edad<14.77,rx=Math.abs(1-2*k)*10;
+  const inner=k<0.5?(waxing?0:1):(waxing?1:0);
+  return `<svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="10" fill="var(--surface2)" stroke="var(--line)"/>${k>0.02?`<path d="M0,-10 A10,10 0 0 ${waxing?1:0} 0,10 A${rx},10 0 0 ${inner} 0,-10Z" fill="var(--fg)"/>`:""}</svg>`;
+}
+
+/* EXIF: GPS y fecha de una foto JPEG */
+function readExif(buf){
+  try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return null;let o=2;
+    while(o<v.byteLength-4){const m=v.getUint16(o),len=v.getUint16(o+2);if(m===0xFFE1&&v.getUint32(o+4)===0x45786966)return parseTiff(v,o+10);o+=2+len;}
+  }catch(e){}return null;
+}
+function parseTiff(v,s){
+  const le=v.getUint16(s)===0x4949,u16=p=>v.getUint16(p,le),u32=p=>v.getUint32(p,le);
+  const ifd=p=>{const n=u16(p),out={};for(let i=0;i<n;i++){const e=p+2+i*12;out[u16(e)]={type:u16(e+2),count:u32(e+4),off:e+8};}return out;};
+  const rat=p=>u32(p)/u32(p+4),valOff=en=>s+u32(en.off);
+  const ascii=en=>{const p=en.count>4?valOff(en):en.off;let t="";for(let i=0;i<en.count-1;i++)t+=String.fromCharCode(v.getUint8(p+i));return t;};
+  const res={},i0=ifd(s+u32(s+4));
+  if(i0[0x8769]){const ex=ifd(s+u32(i0[0x8769].off));if(ex[0x9003])res.fecha=ascii(ex[0x9003]);}
+  if(!res.fecha&&i0[0x0132])res.fecha=ascii(i0[0x0132]);
+  if(i0[0x8825]){const g=ifd(s+u32(i0[0x8825].off));
+    if(g[2]&&g[4]){const la=valOff(g[2]),lo=valOff(g[4]);
+      let lat=rat(la)+rat(la+8)/60+rat(la+16)/3600,lon=rat(lo)+rat(lo+8)/60+rat(lo+16)/3600;
+      if(g[1]&&String.fromCharCode(v.getUint8(g[1].off))==="S")lat=-lat;
+      if(g[3]&&String.fromCharCode(v.getUint8(g[3].off))==="W")lon=-lon;
+      if(isFinite(lat)&&isFinite(lon)&&(lat||lon)){res.lat=+lat.toFixed(6);res.lon=+lon.toFixed(6);}}
+    if(g[6])res.alt=Math.round(rat(valOff(g[6])));
+  }
+  return res;
+}
+const exifDate=s=>{const m=/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)/.exec(s||"");return m?`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`:null;};
+
+/* Foto ligera (JPEG ~1200 px) */
+async function compress(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=url;});
+    let max=1400,q=0.78,blob=null;
+    for(let k=0;k<5;k++){
+      const sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+      const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*sc);c.height=Math.round(img.naturalHeight*sc);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      blob=await new Promise(ok=>c.toBlob(ok,"image/jpeg",q));
+      if(blob.size<450000)break;max=Math.round(max*0.82);q=Math.max(0.6,q-0.05);
+    }
+    return blob;
+  }finally{URL.revokeObjectURL(url);}
+}
+const blobToDataURL=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(b);});
+const dataURLToBlob=async d=>(await fetch(d)).blob();
+
+/* ---------- Tiempo automático (Open-Meteo) ---------- */
+const cardinal=deg=>deg==null?"":DIRS[Math.round(((deg%360)+360)%360/45)%8];
+async function fetchTiempo(lat,lon,fechaLocal){
+  const d=new Date(fechaLocal);if(isNaN(d))throw new Error("fecha");
+  const daysAgo=(Date.now()-d.getTime())/864e5;if(daysAgo<-1)throw new Error("futuro");
+  const start=new Date(d.getTime()-15*864e5);
+  const base=daysAgo>80?"https://archive-api.open-meteo.com/v1/archive":"https://api.open-meteo.com/v1/forecast";
+  const q=new URLSearchParams({latitude:lat.toFixed(4),longitude:lon.toFixed(4),start_date:dayStr(start),end_date:dayStr(d),
+    hourly:"temperature_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation",
+    daily:"precipitation_sum,temperature_2m_max,temperature_2m_min",timezone:"Europe/Madrid"});
+  const r=await withTimeout(fetch(`${base}?${q}`),12000);if(!r.ok)throw new Error("tiempo "+r.status);
+  const j=await r.json();const H=j.hourly,D=j.daily;
+  const key=`${dayStr(d)}T${pad(d.getHours())}:00`;let i=H.time.indexOf(key);if(i<0)i=H.time.length-1;
+  const at=a=>{for(let k=i;k>=0;k--)if(a[k]!=null)return a[k];return null;};
+  const p0=at(H.pressure_msl),p3=i>=3?H.pressure_msl[i-3]:null;
+  const diff=p0!=null&&p3!=null?p0-p3:null;
+  const di=D.time.indexOf(dayStr(d));const sumPrev=n=>{let s=0;for(let k=Math.max(0,di-n);k<di;k++)s+=D.precipitation_sum[k]||0;return Math.round(s*10)/10;};
+  let lluvia24=0;for(let k=Math.max(0,i-23);k<=i;k++)lluvia24+=H.precipitation[k]||0;
+  const temp=at(H.temperature_2m),nubes=at(H.cloud_cover),pr=H.precipitation[i]||0;
+  const cielo=pr>0.2?(temp!=null&&temp<1?"Nieve":"Lluvia"):nubes==null?"":nubes<25?"Sol":nubes<70?"Nubes y claros":"Cubierto";
+  return {auto:true,fuente:"Open-Meteo",
+    temp:temp!=null?Math.round(temp*10)/10:null,humedad:at(H.relative_humidity_2m),
+    presion:p0!=null?Math.round(p0):null,presionTend:diff==null?"":diff>1?"Subiendo":diff<-1?"Bajando":"Estable",
+    viento:at(H.wind_speed_10m)!=null?Math.round(at(H.wind_speed_10m)):null,vientoDir:cardinal(at(H.wind_direction_10m)),
+    nubes,cielo,lluvia24:Math.round(lluvia24*10)/10,
+    lluvia7:di>=0?sumPrev(7):null,lluvia15:di>=0?sumPrev(15):null,
+    tmax:di>=0?D.temperature_2m_max[di]:null,tmin:di>=0?D.temperature_2m_min[di]:null,
+    elev:j.elevation!=null?Math.round(j.elevation):null};
+}
+function tiempoHTML(t){
+  if(!t)return "";
+  if(t.pendiente)return `<p class="h">El tiempo se apuntará solo cuando haya cobertura.</p>`;
+  const c=(v,u,l)=>v==null||v===""?"":`<div><b>${esc(v)}${u}</b><span>${l}</span></div>`;
+  return `<div class="wx">${c(t.temp,"°C","Temperatura")}${c(t.cielo,"","Cielo")}${c(t.presion,` hPa`,`Presión ${esc((t.presionTend||"").toLowerCase())}`)}${c(t.viento,` km/h ${esc(t.vientoDir||"")}`,"Viento")}${c(t.humedad,"%","Humedad")}${c(t.lluvia7," mm","Lluvia 7 días antes")}${c(t.lluvia15," mm","Lluvia 15 días antes")}${c(t.lluvia24," mm","Lluvia últimas 24 h")}</div>`;
+}
+
+/* ---------- Estado ---------- */
+const CFG=window.CONFIG||{};
+const S={sb:null,session:null,me:null,miembro:null,tab:"diario",mine:LS.get("cache_mine",[]),group:LS.get("cache_group",[]),urls:{},loading:false,err:null,outbox:LS.get("outbox",[]),members:[],installEvt:null,filtro:"todo"};
+
+/* ---------- Arranque ---------- */
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();S.installEvt=e;});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+window.addEventListener("online",()=>{flushOutbox().then(loadData);});
+
+(async function boot(){
+  if(!CFG.supabaseUrl||!CFG.supabaseKey||!window.supabase){renderSetup();return;}
+  S.sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true}});
+  const {data}=await S.sb.auth.getSession();
+  S.session=data.session;
+  S.sb.auth.onAuthStateChange((ev,session)=>{const was=!!S.session;S.session=session;if(!session&&was){S.miembro=null;renderLogin();}});
+  if(S.session)await afterLogin();else renderLogin();
+})();
+
+function renderSetup(){
+  $("#view").innerHTML=`<div class="empty"><h2>Falta conectar la base de datos</h2><p>Esta copia de la app aún no tiene los datos de Supabase en <code>js/config.js</code>.</p></div>`;
+}
+
+/* ---------- Entrar ---------- */
+function renderLogin(mode="entrar",msg=""){
+  $("#tabs").hidden=true;$("#menuBtn").hidden=true;$("#mapWrap").hidden=true;
+  $("#sub").textContent="Setas del grupo";
+  const reg=mode==="registro";
+  $("#view").innerHTML=`<form class="login" id="lf" novalidate>
+    <h2>${reg?"Crear mi cuenta":"Entrar"}</h2>
+    <div class="seg"><button type="button" data-m="entrar" aria-pressed="${!reg}">Ya tengo cuenta</button><button type="button" data-m="registro" aria-pressed="${reg}">Soy nuevo</button></div>
+    ${reg?`<p class="h" style="margin:0">Usa el mismo email con el que te invitaron al grupo.</p><label class="f">Tu nombre<input id="lnombre" type="text" autocomplete="name" placeholder="Cómo te verá el grupo"></label>`:""}
+    <label class="f">Email<input id="lemail" type="email" autocomplete="email" inputmode="email" required></label>
+    <label class="f">Contraseña${reg?' <span class="h">mínimo 6 letras o números</span>':""}<input id="lpass" type="password" autocomplete="${reg?"new-password":"current-password"}" required></label>
+    <p class="err" id="lerr" aria-live="polite">${esc(msg)}</p>
+    <button class="btn primary" id="lgo">${reg?"Crear cuenta y entrar":"Entrar"}</button>
+  </form>`;
+  document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>renderLogin(b.dataset.m));
+  $("#lf").onsubmit=async e=>{
+    e.preventDefault();const email=$("#lemail").value.trim().toLowerCase(),pass=$("#lpass").value;const err=$("#lerr");err.textContent="";
+    if(!/^\S+@\S+\.\S+$/.test(email)){err.textContent="Escribe un email válido.";return;}
+    if(pass.length<6){err.textContent="La contraseña debe tener al menos 6 caracteres.";return;}
+    const btn=$("#lgo");btn.disabled=true;btn.textContent="Un momento…";
+    let r;
+    if(reg){const nombre=$("#lnombre").value.trim();LS.set("pendingName",nombre);r=await S.sb.auth.signUp({email,password:pass,options:{data:{nombre}}});}
+    else r=await S.sb.auth.signInWithPassword({email,password:pass});
+    btn.disabled=false;btn.textContent=reg?"Crear cuenta y entrar":"Entrar";
+    if(r.error){const m=r.error.message||"";
+      err.textContent=/Invalid login/i.test(m)?"Email o contraseña incorrectos.":/already registered/i.test(m)?"Ese email ya tiene cuenta. Pulsa \"Ya tengo cuenta\".":/Email not confirmed/i.test(m)?"Falta confirmar el email: mira tu correo.":isNetErr(m)?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+m;return;}
+    if(!r.data.session){err.textContent="Te hemos enviado un correo para confirmar la cuenta. Ábrelo y luego entra aquí.";return;}
+    S.session=r.data.session;await afterLogin();
+  };
+}
+
+async function afterLogin(){
+  S.me=S.session.user.id;
+  $("#view").innerHTML=`<p class="notice">Cargando…</p>`;
+  const nombre=LS.get("pendingName","")||S.session.user.user_metadata?.nombre||null;
+  try{
+    const {data,error}=await withTimeout(S.sb.rpc("entrar",{p_nombre:nombre}),12000);
+    if(error)throw error;
+    LS.set("pendingName","");
+    if(!data||!data.email){renderNoInvite();return;}
+    S.miembro=data;LS.set("miembro",data);
+  }catch(e){
+    const cached=LS.get("miembro",null);
+    if(cached&&isNetErr(e)){S.miembro=cached;S.err="offline";}
+    else{$("#view").innerHTML=`<div class="empty"><h2>No se pudo entrar</h2><p>${esc(isNetErr(e)?"Sin conexión. Vuelve a abrir la app cuando tengas cobertura.":(e.message||e))}</p><button class="btn" id="out">Salir</button></div>`;$("#out").onclick=logout;return;}
+  }
+  $("#tabs").hidden=false;$("#menuBtn").hidden=false;
+  setTab("diario");
+  await flushOutbox();await loadData();
+}
+function renderNoInvite(){
+  $("#view").innerHTML=`<div class="empty"><h2>Todavía no estás en el grupo</h2><p>Tu cuenta (${esc(S.session.user.email)}) se ha creado, pero falta que Sonia te añada al grupo desde la app. Cuando te avise, vuelve a abrirla.</p><div class="btns"><button class="btn primary" id="retry">Ya me ha añadido</button><button class="btn ghost" id="out">Salir</button></div></div>`;
+  $("#retry").onclick=afterLogin;$("#out").onclick=logout;
+}
+async function logout(){await S.sb.auth.signOut();LS.set("cache_mine",[]);LS.set("cache_group",[]);LS.set("miembro",null);S.mine=[];S.group=[];S.session=null;renderLogin();}
+
+/* ---------- Datos ---------- */
+async function loadData(){
+  if(!S.sb||!S.session||!S.miembro)return;
+  S.loading=true;
+  try{
+    const [a,b]=await withTimeout(Promise.all([
+      S.sb.from("registros").select("*").order("fecha",{ascending:false}),
+      S.sb.from("registros_grupo").select("*").neq("user_id",S.me).order("fecha",{ascending:false}).limit(1000)
+    ]),20000);
+    if(a.error)throw a.error;if(b.error)throw b.error;
+    S.mine=a.data;S.group=b.data;S.err=null;
+    LS.set("cache_mine",S.mine);LS.set("cache_group",S.group);
+    await signPhotos([...S.mine,...S.group].map(r=>r.foto).filter(Boolean));
+  }catch(e){S.err=isNetErr(e)?"offline":"error";}
+  S.loading=false;render();refreshMapLayers();
+}
+async function signPhotos(paths){
+  const need=paths.filter(p=>!S.urls[p]);if(!need.length)return;
+  for(let i=0;i<need.length;i+=100){
+    const {data}=await S.sb.storage.from("fotos").createSignedUrls(need.slice(i,i+100),60*60*24);
+    (data||[]).forEach(d=>{if(d.signedUrl)S.urls[d.path]=d.signedUrl;});
+  }
+}
+const photoOf=r=>r._local||(r.foto&&S.urls[r.foto])||"";
+
+/* Cola de registros sin cobertura */
+async function flushOutbox(){
+  if(!S.sb||!S.session||!navigator.onLine||!S.outbox.length)return;
+  const left=[];
+  for(const it of S.outbox){
+    try{
+      const rec=it.rec;
+      if(rec.tiempo&&rec.tiempo.pendiente&&rec.lat!=null){try{rec.tiempo=await fetchTiempo(rec.lat,rec.lon,it.fechaLocal);if(rec.altitud==null&&rec.tiempo.elev!=null)rec.altitud=rec.tiempo.elev;}catch(e){}}
+      if(it.foto){const blob=await dataURLToBlob(it.foto);const path=`${S.me}/${rec.id}.jpg`;
+        const up=await S.sb.storage.from("fotos").upload(path,blob,{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;rec.foto=path;}
+      const {error}=await S.sb.from("registros").upsert(rec);if(error)throw error;
+    }catch(e){left.push(it);}
+  }
+  const sent=S.outbox.length-left.length;S.outbox=left;LS.set("outbox",left);
+  if(sent)toast(`${sent} registro(s) pendientes subidos`);
+}
+
+/* ---------- Pestañas ---------- */
+document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>{
+  if(b.dataset.tab==="nuevo"){openForm();return;}setTab(b.dataset.tab);window.scrollTo(0,0);
+}));
+$("#menuBtn").onclick=openGroupSheet;
+function setTab(t){
+  S.tab=t;document.querySelectorAll("nav.tabs button").forEach(x=>x.dataset.tab===t?x.setAttribute("aria-current","page"):x.removeAttribute("aria-current"));
+  const isMap=t==="mapa";$("#mapWrap").hidden=!isMap;$("#view").hidden=isMap;
+  if(isMap){$("#sub").textContent="Mapa · capas del IGN y bosques";initMap();setTimeout(()=>MAP&&MAP.invalidateSize(),50);}
+  render();
+}
+
+/* ---------- Vistas ---------- */
+function card(r,showAutor){
+  const big=r.cantidad!=null?`${r.cantidad} ${r.unidad||"kg"}`:"";
+  const extra=[r.terreno,(r.arboles||[]).slice(0,2).join(", ")].filter(Boolean).join(" · ");
+  const ph=photoOf(r);
+  return `<button class="card" data-open="${esc(r.id)}" data-g="${showAutor?1:0}">
+    <div class="ph" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}</div>
+    <div class="bd"><div class="t"><b>${esc(r.especie||"Sin especie")}</b><span class="big">${esc(big)}</span></div>
+    <div class="meta">${esc(fmtFecha(r.fecha))}${r.zona?" · "+esc(r.zona):""}</div>
+    <div class="meta">${esc(extra)}</div>
+    <div>${showAutor?`<span class="who">${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">Pendiente de subir</span> ':""}${!showAutor&&r.compartir?'<span class="tag">Compartido</span>':""}</div></div></button>`;
+}
+function statusNotice(){
+  if(S.err==="offline")return `<p class="notice">Sin conexión. Ves lo último que se cargó, y lo que apuntes se subirá solo cuando haya cobertura.</p>`;
+  if(S.err==="error")return `<p class="notice">No se pudieron cargar los datos. Cierra y vuelve a abrir la app.</p>`;
+  return "";
+}
+function pendingRecs(){return S.outbox.map(it=>({...it.rec,_pend:true,_local:it.foto||""}));}
+function render(){
+  const v=$("#view");if(!S.miembro||!v)return;
+  if(S.tab==="diario"){
+    const all=[...pendingRecs(),...S.mine.filter(r=>!S.outbox.some(o=>o.rec.id===r.id))];
+    $("#sub").textContent="Mi diario · solo tú ves lo que no compartes";
+    const kg=all.reduce((a,r)=>a+(r.unidad!=="unidades"&&r.cantidad?+r.cantidad:0),0);
+    v.innerHTML=statusNotice()+(all.length?`<div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1)}</b>kg en total</span><span class="stat"><b>${all.filter(r=>r.compartir).length}</b>compartidas</span></div>
+      <div class="list">${all.map(r=>card(r,false)).join("")}</div>`:
+      `<div class="empty"><h2>Tu diario está vacío</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
+      <div class="guide"><h3>Qué conviene apuntar</h3><ul><li>Especie y cantidad, con una foto</li><li>Terreno y árboles cercanos</li><li>Orientación de la ladera y cómo estaba el suelo</li><li>Si estaban jóvenes o pasadas</li><li>La lluvia de los días antes, la temperatura y la luna se apuntan solas</li></ul></div>
+      <button class="btn primary" data-new>Apuntar la primera</button></div>`);
+  }else if(S.tab==="grupo"){
+    $("#sub").textContent="Grupo · lo que han compartido los demás";
+    const all=S.group;
+    v.innerHTML=statusNotice()+(all.length?`<div class="list">${all.map(r=>card(r,true)).join("")}</div>`:
+      `<div class="empty"><h2>Aún nadie ha compartido nada</h2><p>Cuando alguien marque <b>Compartir con el grupo</b> en un registro, aparecerá aquí con su nombre. Cada uno decide si enseña el punto exacto o solo la zona.</p><button class="btn ghost" id="gm">Ver quién está en el grupo</button></div>`);
+    const gm=$("#gm");if(gm)gm.onclick=openGroupSheet;
+  }else{v.innerHTML="";}
+  v.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openDetail(b.dataset.open,b.dataset.g==="1"));
+  v.querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>openForm());
+}
+
+/* ---------- Mapa ---------- */
+const ign=(svc,layer,fmt)=>`https://www.ign.es/wmts/${svc}?service=WMTS&request=GetTile&version=1.0.0&Format=${fmt}&layer=${layer}&style=default&tilematrixset=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}`;
+const IGN_ATT='<a href="https://www.ign.es" target="_blank" rel="noopener">IGN</a>';
+function baseLayers(){
+  const o={maxZoom:19,maxNativeZoom:18,attribution:IGN_ATT};
+  return {
+    "Mapa topográfico (IGN)":L.tileLayer(ign("mapa-raster","MTN","image/jpeg"),{...o,maxNativeZoom:17}),
+    "Ortofoto PNOA (IGN)":L.tileLayer(ign("pnoa-ma","OI.OrthoimageCoverage","image/jpeg"),{...o,maxNativeZoom:19}),
+    "Mapa base (IGN)":L.tileLayer(ign("ign-base","IGNBaseTodo","image/png"),o),
+    "OpenStreetMap":L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© OpenStreetMap'})
+  };
+}
+const BOSQUES=[["Pino albar (silvestre)","pinar_pino_albar","#2e7d32"],["Pino negro","pinar_pino_negro","#1b5e20"],["Pino laricio (salgareño)","pinar_pino_salgareno","#558b2f"],["Pino rodeno (pinaster)","pinar_pino_pinaster_reg_mediterranea","#689f38"],["Pino carrasco","pinar_pino_carrasco","#9e9d24"],["Hayedos","hayedos","#ef6c00"],["Abetales","abetales","#00695c"],["Robledales","robledales_qrobur_qpetraea","#8d6e63"],["Roble pubescente","robledales_roble_pubescente","#a1887f"],["Melojares (rebollo)","melojares","#795548"],["Quejigares","quejigares","#bcaaa4"],["Encinares","encinares","#5d4037"],["Castañares","castanares","#bf360c"],["Abedulares","abedulares","#c0ca33"],["Bosque mixto de montaña","mezcla_coniferas_frondosas_autoc_regbio_alpina","#4e342e"]];
+let MAP=null,MINE_L=null,GROUP_L=null,ME_L=null;
+function overlayLayers(){
+  const ov={};
+  ov['<span class="lc-title">Registros</span><br>Mis setas']=MINE_L;
+  ov["Setas del grupo"]=GROUP_L;
+  ov['<span class="lc-title">Sobre la ortofoto</span><br>Nombres y carreteras (IGN)']=L.tileLayer(ign("ign-base","IGNBaseOrto","image/png"),{maxZoom:19,maxNativeZoom:18});
+  BOSQUES.forEach(([n,layer,c],i)=>{
+    const lab=`${i===0?'<span class="lc-title">Mapa Forestal (bosques)</span><br>':""}<i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${c};margin-right:4px"></i>${n}`;
+    ov[lab]=L.tileLayer.wms("https://iepnb.gob.es/geoserver/foto_fija_mfe/wms",{layers:layer,format:"image/png",transparent:true,version:"1.3.0",opacity:.65,minZoom:8,maxZoom:19,attribution:'Mapa Forestal de España (MITECO)'});
+    ov[lab]._key=layer;
+  });
+  return ov;
+}
+function initMap(){
+  if(MAP)return;
+  MAP=L.map("map",{zoomControl:true,attributionControl:true}).setView([41.6,-1.5],7);
+  const bases=baseLayers();MINE_L=L.layerGroup();GROUP_L=L.layerGroup();
+  const ovs=overlayLayers();
+  const pref=LS.get("mapPrefs",{base:"Mapa topográfico (IGN)",on:["mine","group"]});
+  (bases[pref.base]||bases["Mapa topográfico (IGN)"]).addTo(MAP);
+  if(pref.on.includes("mine"))MINE_L.addTo(MAP);if(pref.on.includes("group"))GROUP_L.addTo(MAP);
+  Object.values(ovs).forEach(l=>{if(l._key&&pref.on.includes(l._key))l.addTo(MAP);});
+  L.control.layers(bases,ovs,{collapsed:true,position:"topright"}).addTo(MAP);
+  const save=()=>{const on=[];if(MAP.hasLayer(MINE_L))on.push("mine");if(MAP.hasLayer(GROUP_L))on.push("group");Object.values(ovs).forEach(l=>{if(l._key&&MAP.hasLayer(l))on.push(l._key);});
+    const base=Object.keys(bases).find(k=>MAP.hasLayer(bases[k]));LS.set("mapPrefs",{base,on});};
+  MAP.on("baselayerchange overlayadd overlayremove",save);
+  const Loc=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.title="Dónde estoy";b.setAttribute("aria-label","Dónde estoy");
+    b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+    L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);locateMe();});return b;}});
+  MAP.addControl(new Loc());
+  ME_L=L.layerGroup().addTo(MAP);
+  refreshMapLayers(true);
+}
+function locateMe(){
+  if(!navigator.geolocation){toast("Este móvil no da la ubicación");return;}
+  toast("Buscando tu posición…");
+  navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];ME_L.clearLayers();
+    L.circle(ll,{radius:p.coords.accuracy,color:"#1a73e8",weight:1,fillOpacity:.1}).addTo(ME_L);
+    L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="pin me"></div>',iconSize:[18,18]})}).addTo(ME_L);MAP.setView(ll,Math.max(MAP.getZoom(),14));toast("Estás aquí");},
+    ()=>toast("No se pudo obtener la ubicación. Revisa que el GPS esté activado."),{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+}
+function refreshMapLayers(fit){
+  if(!MAP)return;MINE_L.clearLayers();GROUP_L.clearLayers();const pts=[];
+  const add=(r,layer,g)=>{if(r.lat==null||r.lon==null)return;const ll=[r.lat,r.lon];pts.push(ll);
+    const m=L.marker(ll,{icon:L.divIcon({className:"",html:`<div class="pin${g?" g":""}"></div>`,iconSize:[22,22]})});
+    const div=document.createElement("div");div.className="pop";
+    div.innerHTML=`<b>${esc(r.especie)}</b><br>${esc(fmtFecha(r.fecha))}${g?`<br><span class="who">${esc(r.autor||"")}${r.sitio==="zona"?" · zona aproximada":""}</span>`:""}<br><button class="btn small primary" style="margin-top:6px">Ver registro</button>`;
+    div.querySelector("button").onclick=()=>openDetail(r.id,g);m.bindPopup(div);m.addTo(layer);};
+  [...pendingRecs(),...S.mine].forEach(r=>add(r,MINE_L,false));S.group.forEach(r=>add(r,GROUP_L,true));
+  if(fit&&pts.length)MAP.fitBounds(L.latLngBounds(pts).pad(0.2),{maxZoom:13});
+}
+
+/* ---------- Detalle ---------- */
+function findRec(id,g){return g?S.group.find(r=>r.id===id):[...pendingRecs(),...S.mine].find(r=>r.id===id);}
+function kv(rows){const h=rows.filter(([,v])=>v!==""&&v!=null&&!(Array.isArray(v)&&!v.length)).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v)?v.join(", "):v)}</dd>`).join("");return h?`<dl class="kv">${h}</dl>`:"";}
+function openDetail(id,g){
+  const r=findRec(id,g);if(!r)return;const t=r.tiempo||{};const ph=photoOf(r);
+  const sh=$("#sheet");
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.especie||"Registro")}</h2></div></header>
+  <div class="wrap det">
+    ${ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:""}
+    <div>${g?`<span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}</span>`:r._pend?'<span class="tag warn">Pendiente de subir</span>':r.compartir?'<span class="tag">Compartido con el grupo</span>':'<span class="tag">Privado</span>'}</div>
+    ${kv([["Fecha",fmtFecha(r.fecha)],["Zona",r.zona],["Punto",r.lat!=null?coordTxt(r.lat,r.lon)+(g&&r.sitio==="zona"?" (zona aproximada)":r.precision_m?` (±${r.precision_m} m)`:""):""]])}
+    ${r.lat!=null?`<div class="btns"><button class="btn ghost" data-onmap>Ver en el mapa</button><a class="btn ghost" href="${gmaps(r.lat,r.lon)}" target="_blank" rel="noopener">Cómo llegar</a></div>`:""}
+    <h3>Hallazgo</h3>
+    ${kv([["Cantidad",r.cantidad!=null?`${r.cantidad} ${r.unidad||"kg"}`:""],["Terreno",r.terreno],["Árboles",r.arboles],["Altitud",r.altitud!=null?r.altitud+" m":""],["Orientación",r.orientacion],["Suelo",r.suelo],["Estado",r.estado]])}
+    <h3>Tiempo</h3>
+    ${tiempoHTML(t)}
+    ${r.luna?`<div class="moon">${moonSVG(r.luna)}<span><b>${esc(r.luna.fase)}</b> · ${esc(r.luna.ilum)}% iluminada</span></div>`:""}
+    ${r.notas?`<h3>Notas</h3><p style="white-space:pre-wrap;margin:0">${esc(r.notas)}</p>`:""}
+  </div>
+  ${!g?`<div class="foot"><div class="wrap"><button class="btn danger" data-del>Borrar</button><button class="btn primary" data-edit>Editar</button></div></div>`:""}`;
+  sh.hidden=false;sh.scrollTop=0;
+  sh.querySelector("[data-close]").onclick=closeSheet;
+  const om=sh.querySelector("[data-onmap]");if(om)om.onclick=()=>{closeSheet();setTab("mapa");MAP.setView([r.lat,r.lon],15);};
+  if(!g){sh.querySelector("[data-edit]").onclick=()=>openForm(r);
+    const del=sh.querySelector("[data-del]");del.onclick=async()=>{
+      if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="¿Seguro? Pulsa otra vez";return;}
+      del.disabled=true;
+      try{
+        if(r._pend){S.outbox=S.outbox.filter(o=>o.rec.id!==r.id);LS.set("outbox",S.outbox);}
+        else{const {error}=await S.sb.from("registros").delete().eq("id",r.id);if(error)throw error;if(r.foto)await S.sb.storage.from("fotos").remove([r.foto]);}
+        S.mine=S.mine.filter(x=>x.id!==r.id);LS.set("cache_mine",S.mine);closeSheet();render();refreshMapLayers();toast("Registro borrado");
+      }catch(e){del.disabled=false;del.textContent="Borrar";toast(isNetErr(e)?"Sin conexión: bórralo cuando tengas cobertura.":"No se pudo borrar.");}
+    };}
+}
+function closeSheet(){const sh=$("#sheet");if(PICK){PICK.remove();PICK=null;}sh.hidden=true;sh.innerHTML="";}
+
+/* ---------- Formulario ---------- */
+let F=null,PICK=null;
+function chipGroup(name,opts,sel,multi){
+  return `<div class="chips" data-chips="${name}" data-multi="${multi?1:0}">${opts.map(o=>`<button type="button" class="chip" data-v="${esc(o)}" aria-pressed="${multi?(sel||[]).includes(o):sel===o}">${esc(o)}</button>`).join("")}</div>`;
+}
+function openForm(rec){
+  if(!S.miembro){toast("Entra primero en tu cuenta");return;}
+  const editing=!!rec;
+  F=rec?JSON.parse(JSON.stringify(rec)):{id:uuid(),fecha:localISO(new Date()),especie:"",cantidad:null,unidad:"kg",terreno:"",arboles:[],altitud:null,orientacion:"",suelo:"",estado:"",notas:"",zona:"",lat:null,lon:null,precision_m:null,tiempo:null,compartir:false,sitio:"exacto",foto:null};
+  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._edit=editing;F._fotoData=rec&&rec._pend?rec._local:"";F._fotoChanged=false;F._wxKey="";
+  drawForm();
+  if(!editing)useGPS(true);
+}
+function zonasSugeridas(){return [...new Set([...ZONAS,...S.mine.map(r=>r.zona).filter(Boolean)])];}
+function drawForm(){
+  const sh=$("#sheet");const m=luna(F._fechaLocal);const ph=F._fotoData||(!F._fotoChanged&&photoOf(F))||"";
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><h2>${F._edit?"Editar registro":"Apuntar setas"}</h2></div></header>
+  <form class="wrap" id="frm" novalidate>
+    <fieldset style="border-top:0"><legend>Foto</legend>
+      <div class="photo"><div class="prev${ph?" has":""}">${ph?`<img src="${esc(ph)}" alt="Foto">`:"Sin foto todavía"}</div>
+      <div class="btns"><label class="btn"><input id="cam" type="file" accept="image/*" capture="environment" hidden>📷 Hacer foto</label>
+      <label class="btn"><input id="gal" type="file" accept="image/*" hidden>De la galería</label>${ph?'<button type="button" class="btn ghost" id="nofoto">Quitar</button>':""}</div>
+      <span id="exifmsg" class="ok" aria-live="polite"></span></div>
+    </fieldset>
+    <fieldset><legend>El hallazgo</legend>
+      <label class="f">Especie<select id="especie"><option value="">Elige…</option>${ESPECIES.map(e=>`<option ${F.especie===e?"selected":""}>${esc(e)}</option>`).join("")}${F.especie&&!ESPECIES.includes(F.especie)?`<option selected>${esc(F.especie)}</option>`:""}</select></label>
+      <label class="f">Fecha y hora<input id="fecha" type="datetime-local" value="${esc(F._fechaLocal)}"></label>
+      <div class="row2"><label class="f">Cantidad<input id="cantidad" type="number" inputmode="decimal" step="0.1" min="0" value="${F.cantidad??""}"></label>
+      <label class="f">Unidad<select id="unidad"><option ${F.unidad!=="unidades"?"selected":""}>kg</option><option ${F.unidad==="unidades"?"selected":""}>unidades</option></select></label></div>
+      <span class="fieldlabel">Terreno</span>${chipGroup("terreno",TERRENOS,F.terreno)}
+      <span class="fieldlabel">Árboles cercanos (puedes marcar varios)</span>${chipGroup("arboles",ARBOLES,F.arboles,true)}
+      <div class="row2"><label class="f">Altitud (m)<input id="altitud" type="number" inputmode="numeric" step="10" value="${F.altitud??""}"></label>
+      <label class="f">Orientación<select id="orientacion"><option value="">—</option>${ORIENT.map(o=>`<option ${F.orientacion===o?"selected":""}>${o}</option>`).join("")}</select></label></div>
+      <span class="fieldlabel">Suelo</span>${chipGroup("suelo",SUELO,F.suelo)}
+      <span class="fieldlabel">Estado</span>${chipGroup("estado",ESTADO,F.estado)}
+    </fieldset>
+    <fieldset><legend>Dónde</legend>
+      <div class="box"><div id="locTxt">${F.lat!=null?`📍 ${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`:"Sin punto todavía"}</div>
+      <div class="btns"><button type="button" class="btn small" id="gps">Usar mi ubicación</button><button type="button" class="btn small" id="pick">Elegir en el mapa</button></div>
+      <details><summary class="h">Pegar coordenadas</summary><input id="coords" type="text" inputmode="decimal" placeholder="42.6201, -0.3303" style="margin-top:6px"></details></div>
+      <label class="f">Zona <span class="h">para agrupar y para compartir sin dar el punto</span><input id="zona" type="text" list="zl" value="${esc(F.zona||"")}" placeholder="p. ej. Pirineo aragonés"></label>
+      <datalist id="zl">${zonasSugeridas().map(z=>`<option value="${esc(z)}">`).join("")}</datalist>
+    </fieldset>
+    <fieldset><legend>Tiempo</legend>
+      <div class="box"><div id="wx">${F.tiempo?tiempoHTML(F.tiempo):'<span class="h">Se apunta solo cuando hay punto y fecha.</span>'}</div>
+      <div class="moon" id="moon">${moonSVG(m)}<span><b>${m.fase}</b> · ${m.ilum}% iluminada</span></div></div>
+    </fieldset>
+    <fieldset><legend>Notas</legend>
+      <textarea id="notas" placeholder="Cómo estaba el monte, dónde salían, con quién fuiste…">${esc(F.notas||"")}</textarea>
+    </fieldset>
+    <fieldset><legend>Grupo</legend>
+      <div class="switch" role="switch" tabindex="0" id="sw" aria-checked="${!!F.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${F.compartir?"Lo verán los del grupo con tu nombre":"Solo lo ves tú"}</span></span></div>
+      <div ${F.compartir?"":"hidden"}><span class="fieldlabel">Qué ubicación enseñar</span>
+      ${chipGroup("sitio",["Punto exacto","Solo la zona (unos 10 km)"],F.sitio==="zona"?"Solo la zona (unos 10 km)":"Punto exacto")}</div>
+    </fieldset>
+    <p id="ferr" class="err" aria-live="polite"></p>
+  </form>
+  <div class="foot"><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="save">Guardar</button></div></div>`;
+  sh.hidden=false;
+  sh.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet);
+  sh.querySelectorAll("[data-chips]").forEach(g=>g.addEventListener("click",e=>{
+    const b=e.target.closest("[data-v]");if(!b)return;
+    if(g.dataset.multi==="1")b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true");
+    else{const on=b.getAttribute("aria-pressed")==="true";g.querySelectorAll("[data-v]").forEach(x=>x.setAttribute("aria-pressed","false"));if(!on)b.setAttribute("aria-pressed","true");}
+  }));
+  const sw=$("#sw");const toggle=()=>{collect();F.compartir=!F.compartir;drawForm();$("#sw").focus();};
+  sw.onclick=toggle;sw.onkeydown=e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();toggle();}};
+  $("#fecha").onchange=()=>{collect();const mm=luna(F._fechaLocal);$("#moon").innerHTML=`${moonSVG(mm)}<span><b>${mm.fase}</b> · ${mm.ilum}% iluminada</span>`;autoWeather();};
+  $("#coords").onchange=()=>{const c=parseCoords($("#coords").value);if(!c){toast("No reconozco esas coordenadas. Ejemplo: 42.6201, -0.3303");return;}collect();setPoint(c.lat,c.lon,null);};
+  $("#gps").onclick=()=>useGPS(false);
+  $("#pick").onclick=()=>{collect();openPicker();};
+  const onFile=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;collect();$("#exifmsg").textContent="Preparando la foto…";
+    try{const ex=readExif(await file.arrayBuffer());const blob=await compress(file);F._fotoData=await blobToDataURL(blob);F._fotoChanged=true;
+      const parts=[];const fromGallery=e.target.id==="gal";
+      if(ex&&ex.lat!=null&&(fromGallery||F.lat==null)){F.lat=ex.lat;F.lon=ex.lon;F.precision_m=null;parts.push("ubicación");if(ex.alt!=null&&F.altitud==null){F.altitud=ex.alt;parts.push("altitud");}}
+      const fd=ex&&exifDate(ex.fecha);if(fd&&fromGallery&&!F._edit){F._fechaLocal=fd;parts.push("fecha");}
+      drawForm();$("#exifmsg").textContent=parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:"Foto lista.";if(parts.length)autoWeather(true);
+    }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
+  $("#cam").onchange=onFile;$("#gal").onchange=onFile;
+  const nf=$("#nofoto");if(nf)nf.onclick=()=>{collect();F._fotoData="";F._fotoChanged=true;drawForm();};
+  $("#save").onclick=save;
+}
+function setPoint(lat,lon,acc){
+  F.lat=+lat.toFixed(6);F.lon=+lon.toFixed(6);F.precision_m=acc!=null?Math.round(acc):null;
+  const lt=$("#locTxt");if(lt)lt.textContent=`📍 ${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`;
+  autoWeather(true);
+}
+function useGPS(silent){
+  if(!navigator.geolocation){if(!silent)toast("Este móvil no da la ubicación");return;}
+  const lt=$("#locTxt");if(lt&&F.lat==null)lt.textContent="Buscando tu posición…";
+  navigator.geolocation.getCurrentPosition(p=>{if(!F||!$("#frm"))return;collect();setPoint(p.coords.latitude,p.coords.longitude,p.coords.accuracy);
+      if(p.coords.altitude!=null&&F.altitud==null){F.altitud=Math.round(p.coords.altitude);const a=$("#altitud");if(a)a.value=F.altitud;}},
+    ()=>{const l=$("#locTxt");if(l&&F.lat==null)l.textContent="No se pudo obtener la ubicación. Actívala o elige el punto en el mapa.";},
+    {enableHighAccuracy:true,timeout:20000,maximumAge:60000});
+}
+async function autoWeather(force){
+  if(!F||F.lat==null)return;const key=`${F.lat.toFixed(3)},${F.lon.toFixed(3)},${F._fechaLocal.slice(0,13)}`;
+  if(!force&&F._wxKey===key)return;if(F._wxKey===key&&F.tiempo&&!F.tiempo.pendiente)return;
+  F._wxKey=key;const w=$("#wx");if(w)w.innerHTML='<span class="h">Buscando el tiempo de ese día…</span>';
+  try{const t=await fetchTiempo(F.lat,F.lon,F._fechaLocal);if(F._wxKey!==key)return;F.tiempo=t;
+    if(F.altitud==null&&t.elev!=null){F.altitud=t.elev;const a=$("#altitud");if(a&&!a.value)a.value=t.elev;}
+    const w2=$("#wx");if(w2)w2.innerHTML=tiempoHTML(t);}
+  catch(e){F.tiempo={pendiente:true};const w2=$("#wx");if(w2)w2.innerHTML=isNetErr(e)?tiempoHTML(F.tiempo):'<span class="h">No hay datos del tiempo para esa fecha.</span>';}
+}
+function openPicker(){
+  const sh=$("#sheet");const wrap=document.createElement("div");wrap.id="pickWrap";wrap.style.cssText="position:fixed;inset:0;z-index:1500;background:var(--bg)";
+  wrap.innerHTML=`<header style="position:absolute;left:0;right:0;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)"><div class="wrap" style="display:flex;gap:10px;align-items:center;padding-block:10px"><button class="btn ghost" id="pkc">Cancelar</button><h2 style="flex:1;font-size:1.2rem">Mueve el mapa hasta el punto</h2></div></header>
+   <div id="pickMap"><svg class="crosshair" viewBox="0 0 34 34"><circle cx="17" cy="17" r="6" fill="none" stroke="#a8571f" stroke-width="3"/><path d="M17 0v10M17 24v10M0 17h10M24 17h10" stroke="#a8571f" stroke-width="3"/></svg></div>
+   <div class="foot" style="position:absolute"><div class="wrap"><button class="btn primary" id="pko">Usar este punto</button></div></div>`;
+  sh.appendChild(wrap);
+  const start=F.lat!=null?[F.lat,F.lon]:MAP?MAP.getCenter():[41.6,-1.5];
+  PICK=L.map("pickMap",{zoomControl:true}).setView(start,F.lat!=null?15:(MAP?MAP.getZoom():7));
+  const b=baseLayers();const pref=LS.get("mapPrefs",{}).base;(b[pref]||b["Ortofoto PNOA (IGN)"]).addTo(PICK);L.control.layers(b,{},{position:"topright"}).addTo(PICK);
+  const close=()=>{PICK.remove();PICK=null;wrap.remove();};
+  $("#pkc").onclick=close;$("#pko").onclick=()=>{const c=PICK.getCenter();close();setPoint(c.lat,c.lng,null);};
+}
+function chipVal(name){const g=document.querySelector(`[data-chips="${name}"]`);if(!g)return undefined;const on=[...g.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.v);return g.dataset.multi==="1"?on:(on[0]||"");}
+function collect(){
+  if(!$("#frm"))return;
+  F.especie=$("#especie").value;F._fechaLocal=$("#fecha").value||F._fechaLocal;F.notas=$("#notas").value.trim();
+  F.cantidad=num($("#cantidad").value);F.unidad=$("#unidad").value;F.altitud=num($("#altitud").value);F.orientacion=$("#orientacion").value;
+  F.terreno=chipVal("terreno");F.arboles=chipVal("arboles");F.suelo=chipVal("suelo");F.estado=chipVal("estado");F.zona=$("#zona").value.trim();
+  const s=chipVal("sitio");if(s!==undefined)F.sitio=s.startsWith("Solo")?"zona":"exacto";
+}
+function buildRec(){
+  return {id:F.id,user_id:S.me,fecha:new Date(F._fechaLocal).toISOString(),especie:F.especie,cantidad:F.cantidad,unidad:F.unidad,terreno:F.terreno||null,
+    arboles:F.arboles&&F.arboles.length?F.arboles:null,altitud:F.altitud!=null?Math.round(F.altitud):null,orientacion:F.orientacion||null,suelo:F.suelo||null,estado:F.estado||null,
+    notas:F.notas||null,zona:F.zona||null,lat:F.lat,lon:F.lon,precision_m:F.precision_m,tiempo:F.tiempo||(F.lat!=null?{pendiente:true}:null),luna:luna(F._fechaLocal),
+    foto:F._fotoChanged?(F._fotoData?`${S.me}/${F.id}.jpg`:null):(F.foto||null),compartir:!!F.compartir,sitio:F.sitio||"exacto",editado:new Date().toISOString()};
+}
+let saving=false;
+async function save(){
+  if(saving)return;collect();const err=$("#ferr");err.textContent="";
+  if(!F.especie){err.textContent="Elige la especie para poder guardar.";$("#especie").focus();return;}
+  if(F.compartir&&F.sitio==="zona"&&!F.zona){err.textContent="Escribe la zona para compartir solo la zona.";$("#zona").focus();return;}
+  saving=true;const btn=$("#save");btn.disabled=true;btn.textContent="Guardando…";
+  if(F.lat!=null&&(!F.tiempo||F.tiempo.pendiente)&&navigator.onLine){try{F.tiempo=await fetchTiempo(F.lat,F.lon,F._fechaLocal);if(F.altitud==null&&F.tiempo.elev!=null)F.altitud=F.tiempo.elev;}catch(e){}}
+  const rec=buildRec();const oldFoto=F.foto;
+  try{
+    if(!navigator.onLine)throw new Error("network offline");
+    if(F._fotoChanged&&F._fotoData){const up=await withTimeout(S.sb.storage.from("fotos").upload(rec.foto,await dataURLToBlob(F._fotoData),{upsert:true,contentType:"image/jpeg"}),40000);if(up.error)throw up.error;delete S.urls[rec.foto];}
+    const {error}=await withTimeout(S.sb.from("registros").upsert(rec),20000);if(error)throw error;
+    if(F._fotoChanged&&!F._fotoData&&oldFoto)S.sb.storage.from("fotos").remove([oldFoto]);
+    S.outbox=S.outbox.filter(o=>o.rec.id!==rec.id);LS.set("outbox",S.outbox);
+    closeSheet();toast(rec.compartir?"Guardado y compartido con el grupo":"Guardado en tu diario");
+    setTab("diario");loadData();
+  }catch(e){
+    if(isNetErr(e)){
+      const it={rec:{...rec,foto:F._fotoChanged?null:rec.foto},foto:F._fotoChanged?F._fotoData:"",fechaLocal:F._fechaLocal};
+      S.outbox=S.outbox.filter(o=>o.rec.id!==rec.id).concat(it);
+      if(!LS.set("outbox",S.outbox)){it.foto="";LS.set("outbox",S.outbox);toast("Guardado sin la foto: el móvil no tiene sitio para guardarla sin conexión.",4500);}
+      else toast("Sin cobertura: guardado en el móvil, se subirá solo",3500);
+      closeSheet();setTab("diario");
+    }else{err.textContent="No se pudo guardar: "+(e.message||e);}
+  }finally{saving=false;btn.disabled=false;btn.textContent="Guardar";}
+}
+
+/* ---------- Grupo y ajustes ---------- */
+async function openGroupSheet(){
+  const sh=$("#sheet");const admin=S.miembro&&S.miembro.es_admin;const appUrl=location.origin+location.pathname;
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Grupo y ajustes</h2></div></header>
+  <div class="wrap det">
+    <h3>Quién está en el grupo</h3><div class="members" id="mlist"><p class="h">Cargando…</p></div>
+    ${admin?`<h3>Invitar a alguien</h3>
+      <form id="inv" class="box" novalidate><label class="f">Su email<input id="iemail" type="email" inputmode="email" placeholder="nombre@correo.com"></label><button class="btn primary" id="ibtn">Añadir al grupo</button><p class="err" id="ierr"></p></form>
+      <div class="box"><span class="fieldlabel">Mensaje para enviarle</span><p style="margin:0" id="imsg">Te he añadido a nuestro Cuaderno de Setas. Abre ${esc(appUrl)} en Chrome, pulsa "Soy nuevo" y crea tu cuenta con este mismo email. Luego en el menú ⋮ elige "Añadir a pantalla de inicio".</p><button class="btn small" id="icopy">Copiar mensaje</button></div>`:""}
+    <h3>Mi cuenta</h3>
+    <div class="box"><label class="f">Mi nombre en el grupo<input id="mname" type="text" value="${esc(S.miembro?.nombre||"")}"></label><button class="btn small" id="msave">Guardar nombre</button><span class="h">${esc(S.session?.user?.email||"")}</span></div>
+    ${S.installEvt?'<button class="btn primary" id="inst">Instalar la app en este móvil</button>':'<p class="h">Para instalarla: en Chrome, menú ⋮ → "Añadir a pantalla de inicio" o "Instalar aplicación".</p>'}
+    <button class="btn ghost" id="lo">Cerrar sesión</button>
+  </div>`;
+  sh.hidden=false;
+  sh.querySelector("[data-close]").onclick=closeSheet;
+  $("#lo").onclick=async()=>{closeSheet();await logout();};
+  $("#msave").onclick=async()=>{const n=$("#mname").value.trim();if(!n)return;const {data,error}=await S.sb.rpc("entrar",{p_nombre:n});if(error){toast("No se pudo guardar");return;}S.miembro=data;LS.set("miembro",data);toast("Nombre guardado");loadMembers();};
+  const ins=$("#inst");if(ins)ins.onclick=async()=>{S.installEvt.prompt();await S.installEvt.userChoice;S.installEvt=null;ins.remove();};
+  if(admin){
+    $("#inv").onsubmit=async e=>{e.preventDefault();const em=$("#iemail").value.trim().toLowerCase();const er=$("#ierr");er.textContent="";
+      if(!/^\S+@\S+\.\S+$/.test(em)){er.textContent="Escribe un email válido.";return;}
+      const {error}=await S.sb.from("miembros").insert({email:em});
+      if(error){er.textContent=/duplicate|unique/i.test(error.message)?"Ese email ya está en el grupo.":"No se pudo añadir: "+error.message;return;}
+      $("#iemail").value="";toast("Añadido. Ahora envíale el mensaje de abajo.");loadMembers();};
+    $("#icopy").onclick=async()=>{const t=$("#imsg").textContent;try{await navigator.clipboard.writeText(t);toast("Mensaje copiado");}catch(e){const r=document.createRange();r.selectNodeContents($("#imsg"));getSelection().removeAllRanges();getSelection().addRange(r);}};
+  }
+  loadMembers();
+}
+async function loadMembers(){
+  const el=$("#mlist");if(!el)return;
+  const {data,error}=await S.sb.from("miembros").select("*").order("creado");
+  if(error){el.innerHTML='<p class="h">No se pudo cargar la lista (¿sin conexión?).</p>';return;}
+  const admin=S.miembro&&S.miembro.es_admin;
+  el.innerHTML=data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}${m.es_admin?' <span class="tag">Admin</span>':""}<small>${esc(m.email)}${m.user_id?"":" · aún no ha entrado"}</small></div>${admin&&!m.es_admin?`<button class="btn small danger" data-rm="${esc(m.email)}">Quitar</button>`:""}</div>`).join("");
+  el.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{
+    if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";return;}
+    const {error}=await S.sb.from("miembros").delete().eq("email",b.dataset.rm);if(error){toast("No se pudo quitar");return;}toast("Quitado del grupo");loadMembers();});
+}
