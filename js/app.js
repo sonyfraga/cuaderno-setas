@@ -342,10 +342,11 @@ function render(){
       <button class="btn orange" data-new>🍄 Apuntar la primera</button></div>`);
   extrasDiario(v);
   }else if(S.tab==="grupo"){
-    $("#sub").textContent="Grupo · lo que han compartido los demás";
-    const all=S.group;
-    v.innerHTML=statusNotice()+(all.length?`<div class="section-title"><h2>Lo que comparte el grupo</h2><span>${all.length}</span></div>${spFiltroHTML(all)}<div class="list">${filtraSp(all).map(r=>card(r,true)).join("")||'<p class="h">Nadie ha compartido esa seta.</p>'}</div>`:
-      `<div class="empty"><div class="ill">👥</div><h2>Aún nadie ha compartido nada</h2><p>Cuando alguien marque <b>Compartir con el grupo</b> en un registro, aparecerá aquí con su nombre. Cada uno decide si enseña el punto exacto o solo la zona.</p><button class="btn ghost" id="gm">Ver quién está en el grupo</button></div>`);
+    $("#sub").textContent="Grupo · lo que compartís todos";
+    // También salen los tuyos compartidos, para que veas lo mismo que los demás
+    const all=[...S.group,...[...pendingRecs(),...S.mine].filter(r=>r.compartir).map(r=>({...r,_mio:true}))].sort((x,y)=>new Date(y.fecha)-new Date(x.fecha));
+    v.innerHTML=statusNotice()+(all.length?`<div class="section-title"><h2>Lo que comparte el grupo</h2><span>${all.length}</span></div>${spFiltroHTML(all)}<div class="list">${filtraSp(all).map(r=>r._mio?card({...r,autor:"Tú"},true).replace('data-g="1"','data-g="0"'):card(r,true)).join("")||'<p class="h">Nadie ha compartido esa seta.</p>'}</div>`:
+      `<div class="empty"><div class="ill">👥</div><h2>Aún no habéis compartido nada</h2><p>Cuando alguien marque <b>Compartir con el grupo</b> en un registro, aparecerá aquí con su nombre. Cada uno decide si enseña el punto exacto o solo la zona.</p><button class="btn ghost" id="gm">Ver quién está en el grupo</button></div>`);
     const gm=$("#gm");if(gm)gm.onclick=openGroupSheet;
   }else if(S.tab==="furgo"){renderFurgo(v);return;
   }else{v.innerHTML="";}
