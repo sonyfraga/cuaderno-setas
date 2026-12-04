@@ -261,7 +261,8 @@ async function afterLogin(){
     else{$("#view").innerHTML=`<div class="empty"><h2>No se pudo entrar</h2><p>${esc(isNetErr(e)?"Sin conexión. Vuelve a abrir la app cuando tengas cobertura.":(e.message||e))}</p><button class="btn" id="out">Salir</button></div>`;$("#out").onclick=logout;return;}
   }
   $("#tabs").hidden=false;$("#menuBtn").hidden=false;
-  setTab("diario");
+  const wcomp=typeof wikiCompartido==="function"?wikiCompartido():null;
+  if(wcomp){setTab("mapa");setTimeout(()=>panelWiki(wcomp),400);}else setTab("diario");
   await flushOutbox();await loadData();
 }
 function renderNoInvite(){
