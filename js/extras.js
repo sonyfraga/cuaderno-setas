@@ -511,12 +511,13 @@ function extrasOverlays(ov){
   ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
   ov["🔥 Mapa de calor de setas"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
+  ov["🥾 Mis rutas de Wikiloc"]=WIKI_L;
   capasPermisos(ov);osmOverlays(ov);
 }
 function extrasMapInit(){
   MAP.on("overlayadd",e=>{if(e.layer===HEAT_L)showHeatPanel(true);if(e.layer===GENTE_L)cargarPosiciones();if(e.layer===GPX_L)pintarGPX(true);});
   MAP.on("overlayremove",e=>{if(e.layer===HEAT_L)showHeatPanel(false);});
-  if(MAP.hasLayer(HEAT_L))showHeatPanel(true);pintarGPX(false);cargarPosiciones();osmInit();buscarInit();
+  if(MAP.hasLayer(HEAT_L))showHeatPanel(true);pintarGPX(false);cargarPosiciones();osmInit();buscarInit();wikiInit();
   const Seg=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.title="Salida segura";b.setAttribute("aria-label","Salida segura");b.textContent="🛟";
     L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);openSalida();});return b;}});
   MAP.addControl(new Seg());
