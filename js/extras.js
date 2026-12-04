@@ -628,8 +628,12 @@ setTimeout(()=>{comprobarAvisosApp();vigilarSalida();},4000);
 /* ====================== Filtro por tipo de seta (diario, grupo y mapa) ====================== */
 let SPFIL=LS.get("spFil","");
 function filtraSp(l){return SPFIL?l.filter(r=>SPFIL==="Boletus (todos)"?/boletus/i.test(r.especie||""):r.especie===SPFIL):l;}
-function spOpciones(l){const sp=[...new Set(l.map(r=>r.especie).filter(Boolean))].sort();const hayBol=sp.filter(x=>/boletus/i.test(x)).length>1;
-  return [["","🍄 Todas las setas"],...(hayBol?[["Boletus (todos)","Boletus (todos)"]]:[]),...sp.map(x=>[x,x])];}
+/* Todas las setas que conoce la app (no solo las que ya tienes apuntadas), con cuántos registros hay de cada una */
+function spOpciones(l){const n={};l.forEach(r=>{if(r.especie)n[r.especie]=(n[r.especie]||0)+1;});
+  const sp=[...new Set([...Object.keys(PREV.PERFIL).filter(x=>x!=="Otra"&&x!=="Boletus (otro)"),...Object.keys(n)])].sort((a,b)=>(n[b]?1:0)-(n[a]?1:0)||a.localeCompare(b,"es"));
+  const nb=Object.entries(n).filter(([k])=>/boletus/i.test(k)).reduce((s,[,v])=>s+v,0);
+  const et=(x,c)=>x+(c?` (${c})`:" · sin registros");
+  return [["","🍄 Todas las setas"],["Boletus (todos)",et("Boletus (todos)",nb)],...sp.map(x=>[x,et(x,n[x]||0)])];}
 function spFiltroHTML(l){if(!l.length)return "";const o=spOpciones(l);if(SPFIL&&!o.some(x=>x[0]===SPFIL))o.push([SPFIL,SPFIL]);
   return `<div class="spfil"><select data-spfil aria-label="Filtrar por seta">${o.map(([k,t])=>`<option value="${esc(k)}"${k===SPFIL?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`;}
 function setSpFil(v){SPFIL=v;LS.set("spFil",v);render();refreshMapLayers();const m=document.querySelector(".mapspfil select");if(m)m.value=v;}
