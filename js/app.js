@@ -539,13 +539,21 @@ async function openOffline(){
   };
 }
 
+/* «Dónde estoy»: va siguiendo tu posición mientras caminas (el GPS funciona sin cobertura). Otro toque lo para. */
+let SIGUE=null,SIGUE_CENTRO=true;
 function locateMe(){
   if(!navigator.geolocation){toast("Este móvil no da la ubicación");return;}
-  toast("Buscando tu posición…");
-  navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];ME_L.clearLayers();
+  const btn=document.querySelector(".mapbtn[aria-label='Dónde estoy']");
+  if(SIGUE!=null){navigator.geolocation.clearWatch(SIGUE);SIGUE=null;if(btn)btn.classList.remove("on");toast("Ya no te sigo en el mapa");return;}
+  toast("Buscando tu posición…");SIGUE_CENTRO=true;let primera=true;if(btn)btn.classList.add("on");
+  // Si mueves el mapa con el dedo, deja de centrarte (pero sigue moviendo tu punto)
+  MAP.once("dragstart",()=>{SIGUE_CENTRO=false;});
+  SIGUE=navigator.geolocation.watchPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];ME_L.clearLayers();
     L.circle(ll,{radius:p.coords.accuracy,color:"#1a73e8",weight:1,fillOpacity:.1}).addTo(ME_L);
-    L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="pin me"></div>',iconSize:[18,18]})}).addTo(ME_L);MAP.setView(ll,Math.max(MAP.getZoom(),14));toast("Estás aquí");},
-    ()=>toast("No se pudo obtener la ubicación. Revisa que el GPS esté activado."),{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+    L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="pin me"></div>',iconSize:[18,18]})}).addTo(ME_L);
+    if(primera){MAP.setView(ll,Math.max(MAP.getZoom(),14));toast("Estás aquí. Te sigo mientras caminas (toca otra vez para parar)",3500);primera=false;}
+    else if(SIGUE_CENTRO)MAP.panTo(ll,{animate:true});},
+    ()=>{if(primera)toast("No se pudo obtener la ubicación. Revisa que el GPS esté activado.");},{enableHighAccuracy:true,timeout:30000,maximumAge:5000});
 }
 function refreshMapLayers(fit){
   if(!MAP)return;MINE_L.clearLayers();GROUP_L.clearLayers();const pts=[];
