@@ -621,7 +621,9 @@ function camaraApp(onFile,id){
     const cerrar=ok=>{parar();w.remove();resolve(ok);};
     const abrir=async()=>{parar();tx.hidden=false;tx.textContent="Abriendo la cámara…";
       try{st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:cara},width:{ideal:2560},height:{ideal:1920}}});v.srcObject=st;await v.play().catch(()=>{});tx.hidden=true;}
-      catch(e){tx.textContent=e&&e.name==="NotAllowedError"?"El móvil no deja usar la cámara. Toca Cancelar y prueba «De la galería».":"No se ha podido abrir la cámara. Toca Cancelar y prueba «De la galería».";}};
+      catch(e){const nav=(navigator.userAgentData&&navigator.userAgentData.brands||[]).map(b=>b.brand).filter(b=>!/Not|Chromium/i.test(b)).join(", ")||(navigator.userAgent.match(/(MiuiBrowser|XiaoMi|SamsungBrowser|OPR|EdgA|Firefox|Chrome)\/[\d.]+/)||[""])[0];
+        const modo=matchMedia("(display-mode: standalone)").matches?"app instalada":"pestaña";
+        tx.innerHTML=(e&&e.name==="NotAllowedError"?"El móvil no deja usar la cámara al cuaderno.":"No se ha podido abrir la cámara.")+`<br><small style="opacity:.7">(${esc(nav||"navegador desconocido")} · ${modo} · ${esc(e&&e.name||"error")})</small>`;}};
     w.querySelector("[data-x]").onclick=()=>cerrar(false);
     w.querySelector("[data-f]").onclick=()=>{cara=cara==="environment"?"user":"environment";abrir();};
     w.querySelector("[data-s]").onclick=async()=>{if(!st||!v.videoWidth)return;
