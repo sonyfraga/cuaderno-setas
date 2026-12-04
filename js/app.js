@@ -609,6 +609,7 @@ function closeSheet(){const sh=$("#sheet");if(PICK){PICK.remove();PICK=null;}sh.
 
 /* Fotos. «Hacer foto» usa la cámara dentro del propio cuaderno (no depende del selector de Android, que en algunos móviles no se abre).
    Galería y archivos usan el selector del móvil; si no llega a abrirse, se explica en vez de no hacer nada. */
+const OTRO_NAV=/MiuiBrowser|XiaoMi\/|HeyTapBrowser|SamsungBrowser/i.test(navigator.userAgent);
 const EN_OTRA_APP=/; wv\)|FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\//i.test(navigator.userAgent);
 function camaraApp(onFile,id){
   return new Promise(async resolve=>{
@@ -637,6 +638,7 @@ function camaraApp(onFile,id){
   });
 }
 function vigilaFoto(sels,msg,onFile){
+  if(!EN_OTRA_APP&&OTRO_NAV&&msg)msg.innerHTML='<span class="err">El cuaderno se ha abierto con el navegador del Xiaomi y ahí no deja poner fotos. Ábrelo con Chrome (o pon el icono 🍄 desde Chrome).</span>';
   if(EN_OTRA_APP&&msg)msg.innerHTML='<span class="err">Has abierto el cuaderno dentro de otra aplicación (por ejemplo desde un enlace de WhatsApp) y ahí no deja poner fotos. Ábrelo desde su icono 🍄 en la pantalla del móvil, o en Chrome.</span>';
   sels.forEach(sel=>{const inp=document.querySelector(sel);if(!inp)return;
     if(inp.hasAttribute("capture")&&onFile&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
@@ -644,7 +646,7 @@ function vigilaFoto(sels,msg,onFile){
     inp.addEventListener("click",()=>{let fuera=false;const salio=()=>{fuera=true;};
       window.addEventListener("blur",salio,{once:true});document.addEventListener("visibilitychange",salio,{once:true});
       setTimeout(()=>{window.removeEventListener("blur",salio);document.removeEventListener("visibilitychange",salio);
-        if(!fuera&&!inp.files.length&&msg&&document.body.contains(inp))msg.innerHTML='<span class="err">El móvil no ha abierto las fotos. Usa «📷 Hacer foto», que abre la cámara aquí mismo. Si necesitas una foto que ya tienes, avísame.</span>';
+        if(!fuera&&!inp.files.length&&msg&&document.body.contains(inp))msg.innerHTML='<span class="err">El móvil no ha abierto las fotos. Abre el cuaderno desde Chrome (o desde el icono 🍄 puesto con Chrome) y vuelve a probar.</span>';
       },2500);});
   });
 }
@@ -669,7 +671,7 @@ function drawForm(){
     <fieldset><legend data-i="📷">Foto</legend>
       <div class="photo"><div class="prev${ph?" has":""}">${ph?`<img src="${esc(ph)}" alt="Foto">`:"Sin foto todavía"}</div>
       <div class="btns"><label class="btn orange pick"><input id="cam" type="file" accept="image/*" capture="environment">📷 Hacer foto</label>
-      <label class="btn ghost pick"><input id="gal" type="file" accept="image/*">🖼️ De la galería</label><label class="btn ghost pick"><input id="arch" type="file">📁 Desde archivos</label>${ph?'<button type="button" class="btn ghost" id="nofoto">Quitar</button>':""}</div>
+      <label class="btn ghost pick"><input id="gal" type="file" accept="image/*">🖼️ De la galería</label>${ph?'<button type="button" class="btn ghost" id="nofoto">Quitar</button>':""}</div>
       <span id="exifmsg" class="ok" aria-live="polite"></span></div>
     </fieldset>
     <fieldset><legend data-i="🍄">El hallazgo</legend>
@@ -732,7 +734,7 @@ function drawForm(){
       const fd=ex&&exifDate(ex.fecha);if(fd&&fromGallery&&!F._edit){F._fechaLocal=fd;parts.push("fecha");}
       drawForm();$("#exifmsg").textContent=parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:"Foto lista.";if(parts.length){autoWeather(true);autoTerreno();}
     }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
-  $("#cam").onchange=onFile;$("#gal").onchange=onFile;$("#arch").onchange=onFile;vigilaFoto(["#cam","#gal","#arch"],$("#exifmsg"),onFile);
+  $("#cam").onchange=onFile;$("#gal").onchange=onFile;vigilaFoto(["#cam","#gal"],$("#exifmsg"),onFile);
   const nf=$("#nofoto");if(nf)nf.onclick=()=>{collect();F._fotoData="";F._fotoChanged=true;drawForm();};
   $("#spg").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;$("#spg").querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#especie").value=b.dataset.sp;if(navigator.vibrate)navigator.vibrate(10);};
   $("#altitud").oninput=()=>{F._altManual=true;};$("#orientacion").onchange=()=>{F._oriManual=true;};

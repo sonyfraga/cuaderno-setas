@@ -183,7 +183,7 @@ function drawFurgoForm(){
     <fieldset><legend data-i="📷">Fotos</legend>
       ${thumbs?`<div class="thumbs">${thumbs}</div>`:'<div class="photo"><div class="prev">Sin fotos todavía</div></div>'}
       <div class="btns"><label class="btn orange pick"><input id="fcam" type="file" accept="image/*" capture="environment">📷 Hacer foto</label>
-      <label class="btn ghost pick"><input id="fgal" type="file" accept="image/*" multiple>🖼️ De la galería</label><label class="btn ghost pick"><input id="farch" type="file" multiple>📁 Desde archivos</label></div>
+      <label class="btn ghost pick"><input id="fgal" type="file" accept="image/*" multiple>🖼️ De la galería</label></div>
       <p class="h">Puedes poner hasta 6. La primera es la portada.</p>
     </fieldset>
     <fieldset><legend data-i="🚐">El sitio</legend>
@@ -234,7 +234,7 @@ function drawFurgoForm(){
       try{const ex=readExif(await file.arrayBuffer());G._fotos.push({data:await blobToDataURL(await compress(file))});
         if(ex&&ex.lat!=null&&G.lat==null){G.lat=ex.lat;G.lon=ex.lon;}}catch(err){toast("No se pudo leer una foto");}}
     drawFurgoForm();};
-  $("#fcam").onchange=onFile;$("#fgal").onchange=onFile;$("#farch").onchange=onFile;if(typeof vigilaFoto==="function")vigilaFoto(["#fcam","#fgal","#farch"],null,onFile);
+  $("#fcam").onchange=onFile;$("#fgal").onchange=onFile;if(typeof vigilaFoto==="function")vigilaFoto(["#fcam","#fgal"],null,onFile);
   sh.querySelectorAll("[data-rmf]").forEach(b=>b.onclick=()=>{collectFurgo();const f=G._fotos.splice(+b.dataset.rmf,1)[0];if(f&&f.path)G._borrar.push(f.path);drawFurgoForm();});
   $("#fsave").onclick=saveFurgo;
 }
