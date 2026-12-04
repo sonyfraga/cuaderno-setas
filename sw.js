@@ -1,6 +1,6 @@
 // Guarda la app en el móvil para que abra sin cobertura. Los mapas y datos van siempre por internet.
 importScripts("js/prevision.js");
-const V = "setas-v35";
+const V = "setas-v36";
 const SHELL = ["./","index.html","css/app.css","js/app.js","js/furgo.js","js/prevision.js","js/capas.js","js/extras.js","js/buscar.js","vendor/leaflet-heat/leaflet-heat.js","js/config.js","manifest.webmanifest",
   "vendor/leaflet/leaflet.js","vendor/leaflet/leaflet.css","vendor/supabase/supabase.js",
   "icons/icon-192.png","icons/icon-512.png"];
@@ -10,7 +10,7 @@ self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET") return;
   // Trozos de mapa: si se descargaron para usar sin conexión, salen del móvil
-  if (/(^|\.)ign\.es$|iepnb\.gob\.es$|tile\.openstreetmap\.org$|tile\.opentopomap\.org$|elevation-tiles-prod|s3\.amazonaws\.com$/.test(u.hostname)) {
+  if (/(^|\.)ign\.es$|iepnb\.gob\.es$|tile\.openstreetmap\.org$|tile\.opentopomap\.org$|elevation-tiles-prod|s3\.amazonaws\.com$|arcgisonline\.com$/.test(u.hostname)) {
     e.respondWith(caches.open("tiles").then(c => c.match(e.request.url)).then(r => r || fetch(e.request)));
     return;
   }

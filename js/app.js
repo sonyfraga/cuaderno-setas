@@ -395,7 +395,9 @@ function baseLayers(){
   const o={maxZoom:19,maxNativeZoom:18,attribution:IGN_ATT};
   return {
     "Mapa topográfico (IGN)":L.tileLayer(ign("mapa-raster","MTN","image/jpeg"),{...o,maxNativeZoom:17}),
-    "Ortofoto PNOA (IGN)":L.tileLayer(ign("pnoa-ma","OI.OrthoimageCoverage","image/jpeg"),{...o,maxNativeZoom:19}),
+    "🛰️ Satélite (IGN, el más detallado de España)":L.tileLayer(ign("pnoa-ma","OI.OrthoimageCoverage","image/jpeg"),{...o,maxNativeZoom:19}),
+    // Alternativa gratuita a Google (Google no permite usar su satélite gratis en apps como esta)
+    "🛰️ Satélite mundial (Esri, sirve también en Francia)":L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18,attribution:"Imágenes © Esri, Maxar, Earthstar Geographics"}),
     "Mapa base (IGN)":L.tileLayer(ign("ign-base","IGNBaseTodo","image/png"),o),
     "OpenStreetMap":L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© OpenStreetMap'})
   };
@@ -422,6 +424,7 @@ function initMap(){
   const bases=baseLayers();capasExtraBase(bases);MINE_L=L.layerGroup();GROUP_L=L.layerGroup();FURGO_L=L.layerGroup();
   const ovs=overlayLayers();
   const pref=LS.get("mapPrefs",{base:"Mapa topográfico (IGN)",on:["mine","group"]});
+  if(pref.base==="Ortofoto PNOA (IGN)")pref.base="🛰️ Satélite (IGN, el más detallado de España)";
   (bases[pref.base]||bases["Mapa topográfico (IGN)"]).addTo(MAP);
   if(pref.on.includes("mine"))MINE_L.addTo(MAP);if(pref.on.includes("group"))GROUP_L.addTo(MAP);if(pref.on.includes("furgo")||!pref.furgoSeen)FURGO_L.addTo(MAP);
   Object.values(ovs).forEach(l=>{if(l._key&&pref.on.includes(l._key))l.addTo(MAP);});
@@ -798,7 +801,7 @@ function openPicker(cb,obj){cb=cb||setPoint;obj=obj||F;
   sh.appendChild(wrap);
   const start=obj.lat!=null?[obj.lat,obj.lon]:MAP?MAP.getCenter():[41.6,-1.5];
   PICK=L.map("pickMap",{zoomControl:true}).setView(start,obj.lat!=null?15:(MAP?MAP.getZoom():7));
-  const b=baseLayers();const pref=LS.get("mapPrefs",{}).base;(b[pref]||b["Ortofoto PNOA (IGN)"]).addTo(PICK);L.control.layers(b,{},{position:"topright"}).addTo(PICK);
+  const b=baseLayers();const pref=LS.get("mapPrefs",{}).base;(b[pref==="Ortofoto PNOA (IGN)"?"🛰️ Satélite (IGN, el más detallado de España)":pref]||b["🛰️ Satélite (IGN, el más detallado de España)"]).addTo(PICK);L.control.layers(b,{},{position:"topright"}).addTo(PICK);
   const close=()=>{PICK.remove();PICK=null;wrap.remove();};
   cajaLugar($("#pkbus"),x=>PICK&&PICK.setView([x.lat,x.lon],14),"Buscar pueblo o paraje…");
   $("#pkc").onclick=close;$("#pko").onclick=()=>{const c=PICK.getCenter();close();cb(c.lat,c.lng,null);};
