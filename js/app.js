@@ -8,7 +8,7 @@ const spDot=n=>`<i style="background:${SP_COLOR[n]||"#7a8a7e"}22;color:${SP_COLO
 const initials=n=>esc((n||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase());
 const ZONAS = ["Pirineo aragonés","Sierra de Albarracín","Soria (pinares)","Urdiain y alrededores"];
 const TERRENOS=["Pinar","Hayedo","Robledal","Encinar","Abetal","Castañar","Sabinar","Pradera / pasto","Campo de cardos","Mixto"];
-const ARBOLES=["Pino silvestre","Pino negro","Pino laricio","Pino rodeno","Pino carrasco","Haya","Roble","Rebollo","Quejigo","Encina","Abeto","Castaño","Abedul","Sabina","Jara","Cardo corredor"];
+const ARBOLES=["Pino silvestre","Pino negro","Pino laricio","Pino rodeno","Pino carrasco","Pino piñonero","Haya","Roble","Rebollo","Quejigo","Encina","Alcornoque","Abeto","Castaño","Abedul","Avellano","Chopo","Fresno","Acebo","Sabina","Enebro","Boj","Jara","Brezo","Cardo corredor"];
 const SANIDAD=["Sanas","Algo agusanadas","Muy agusanadas","Comidas por animales","Mordidas por babosas","Pisadas o rotas","Heladas"];
 const GENTE=["Zona tranquila","Rastro de gente","Ha pasado mucha gente","Hemos visto a alguien","Setas cortadas o arrancadas","Coches aparcados cerca"];
 const ORIENT=["Norte","Noreste","Este","Sureste","Sur","Suroeste","Oeste","Noroeste","Llano"];
@@ -696,7 +696,8 @@ function drawForm(){
       <label class="f">Unidad<select id="unidad"><option ${F.unidad!=="unidades"?"selected":""}>kg</option><option ${F.unidad==="unidades"?"selected":""}>unidades</option></select></label></div>
       <span class="h" id="mfeTxt"></span>
       <span class="fieldlabel">Terreno</span>${chipGroup("terreno",TERRENOS,F.terreno)}
-      <span class="fieldlabel">Árboles cercanos (puedes marcar varios)</span>${chipGroup("arboles",ARBOLES,F.arboles,true)}
+      <span class="fieldlabel">Árboles y plantas cercanos (marca todos los que haya)</span>${chipGroup("arboles",[...ARBOLES,...(F.arboles||[]).filter(a=>!ARBOLES.includes(a))],F.arboles,true)}
+      <div class="lugarbox" style="margin-top:4px"><input id="arbOtro" type="text" maxlength="30" placeholder="¿Otro? Escríbelo (p. ej. tejo)"><button type="button" class="btn small" id="arbAdd">➕ Añadir</button></div>
       <span class="h" id="terrTxt">${F.lat!=null&&F.orientacion?"":"La altitud y la orientación se calculan solas con el punto."}</span>
       <div class="row2"><label class="f">Altitud (m)<input id="altitud" type="number" inputmode="numeric" step="10" value="${F.altitud??""}"></label>
       <label class="f">Orientación<select id="orientacion"><option value="">—</option>${ORIENT.map(o=>`<option ${F.orientacion===o?"selected":""}>${o}</option>`).join("")}</select></label></div>
@@ -734,6 +735,8 @@ function drawForm(){
     if(g.dataset.multi==="1")b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true");
     else{const on=b.getAttribute("aria-pressed")==="true";g.querySelectorAll("[data-v]").forEach(x=>x.setAttribute("aria-pressed","false"));if(!on)b.setAttribute("aria-pressed","true");}
   }));
+  const arbAdd=()=>{const v=($("#arbOtro").value||"").trim();if(!v)return;collect();const n=v[0].toUpperCase()+v.slice(1);if(!F.arboles.includes(n))F.arboles=[...F.arboles,n];F._man_arboles=true;drawForm();};
+  const ab=$("#arbAdd");if(ab){ab.onclick=arbAdd;$("#arbOtro").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();arbAdd();}};}
   const sw=$("#sw");const toggle=()=>{collect();F.compartir=!F.compartir;drawForm();$("#sw").focus();};
   sw.onclick=toggle;sw.onkeydown=e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();toggle();}};
   $("#fecha").onchange=()=>{collect();const mm=luna(F._fechaLocal);$("#moon").innerHTML=`${moonSVG(mm)}<span><b>${mm.fase}</b> · ${mm.ilum}% iluminada</span>`;autoWeather();};
