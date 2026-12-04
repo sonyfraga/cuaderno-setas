@@ -37,12 +37,13 @@ const ZONAS_BASE=[
 function factorTierra(sp,tierra){const p=PERFIL[sp];if(!p||!p.s||!tierra||!tierra.tipo)return 1;if(tierra.tipo===p.s)return 1;return tierra.tipo==="neutra"?.9:.65;}
 /* Bosque: árboles que prefiere cada seta y setas que no necesitan bosque (lo usan «¿Toca ir?» y «Buscar sitios») */
 const AFIN={"Robellón (níscalo)":/pin/i,"Negrilla (llanega negra)":/pin/i,"Boletus pinophilus (pinícola)":/pin|hay/i,"Boletus aereus (negro)":/encin|robl|castañ|castan|quejig|alcorn/i,
-  "Butyriboletus regius (real)":/robl|castañ|castan|hay|quejig/i,"Marzuelo":/pin|abet|hay/i,"Boletus edulis":/pin|hay|robl|castañ|castan|abet/i,"Rebozuelo":/pin|hay|robl|castañ|castan|abet/i};
+  "Boletus (otro)":/pin|hay|robl|castañ|castan|encin|quejig|abet/i,"Butyriboletus regius (real)":/robl|castañ|castan|hay|quejig/i,"Boletus reticulatus (de verano)":/robl|castañ|castan|hay|quejig|encin/i,"Marzuelo":/pin|abet|hay/i,"Boletus edulis":/pin|hay|robl|castañ|castan|abet/i,"Rebozuelo":/pin|hay|robl|castañ|castan|abet/i,
+  "Trompeta amarilla":/pin|hay|abet|robl|quejig|encin|boj/i,"Trompeta de la muerte":/hay|robl|castañ|castan|quejig|encin|abet/i,"Lengua de vaca":/pin|hay|robl|castañ|castan|abet|quejig/i};
 const SIN_BOSQUE=["Seta de cardo","Parasol","Colmenilla","Seta de chopo","Senderuela"];
-/* Setas de monte: en tierra baja y seca casi no salen. [por debajo de esto, muy poco; hasta esto, algo menos] metros */
-const ALTURA={"Boletus edulis":[450,700],"Boletus pinophilus (pinícola)":[450,700],"Rebozuelo":[350,550],"Marzuelo":[600,900]};
-/* Pinares secos de tierra baja (pino carrasco, piñonero): ahí no salen edulis, pinícolas ni rebozuelos */
-const PINAR_SECO=/carrasco|halepensis|piñonero|pinonero|pinea/i,MONTE=["Boletus edulis","Boletus pinophilus (pinícola)","Rebozuelo"];
+/* Setas de monte: en tierra baja y seca casi no salen (robellón, cardo, parasol, chopo y colmenilla sí pueden). [por debajo de esto, muy poco; hasta esto, algo menos] metros */
+const ALTURA={"Boletus edulis":[450,700],"Boletus pinophilus (pinícola)":[450,700],"Rebozuelo":[350,550],"Marzuelo":[600,900],"Trompeta amarilla":[550,850],"Trompeta de la muerte":[450,750],"Lengua de vaca":[450,750],"Negrilla (llanega negra)":[650,950],"Boletus aereus (negro)":[300,500],"Butyriboletus regius (real)":[300,500],"Boletus reticulatus (de verano)":[300,500],"Boletus (otro)":[350,600]};
+/* Pinares secos de tierra baja (pino carrasco, piñonero): ahí no salen las setas de monte (boletus, trompetas, rebozuelo…) */
+const PINAR_SECO=/carrasco|halepensis|piñonero|pinonero|pinea/i,MONTE=["Boletus edulis","Boletus (otro)","Boletus pinophilus (pinícola)","Rebozuelo","Trompeta amarilla","Trompeta de la muerte","Lengua de vaca","Negrilla (llanega negra)","Marzuelo"];
 /* Cuánto encaja el sitio con la seta (bosque y altura). Si ya la habéis encontrado allí, no se toca. */
 function factorHabitat(sp,senal,elev){
   if(senal&&senal.encontradas&&senal.encontradas.includes(sp))return 1;
