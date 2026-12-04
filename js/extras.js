@@ -276,7 +276,7 @@ async function openSitio(i){
 /* ====================== 2. Avisos al móvil ====================== */
 async function guardarAvisosCfg(){
   try{const c=await caches.open("avisos");const old=await PREV_leer(c);
-    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,sitios:(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>({nombre:nombreDe(s),lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
+    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,alarmas:LS.get("alarmas",[]),sitios:(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>({nombre:nombreDe(s),lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
     await c.put("avisos.json",new Response(JSON.stringify(cfg),{headers:{"content-type":"application/json"}}));return cfg;}catch(e){return null;}
 }
 async function PREV_leer(c){try{const r=await c.match("avisos.json");return r?await r.json():null;}catch(e){return null;}}
@@ -288,6 +288,52 @@ async function comprobarAvisosApp(){
   if(!("caches" in window)||!("Notification" in window)||Notification.permission!=="granted")return;
   try{await PREV.comprobarAvisos(notificar);}catch(e){}
 }
+/* ---- Alarmas: sitio + setas + cuándo avisar. Se guardan en el móvil y las comprueba el mismo sistema de avisos ---- */
+const AL_COND=[["p40","Cuando la probabilidad llegue al 40 %"],["p50","Cuando llegue al 50 %"],["p60","Cuando llegue al 60 % (buen momento)"],["p70","Cuando llegue al 70 %"],
+  ["l15","Cuando caigan 15 litros en 3 días"],["l20","Cuando caigan 20 litros en 3 días"],["l30","Cuando caigan 30 litros en 3 días"],["l40","Cuando caigan 40 litros en 3 días"]];
+const alTexto=a=>(a.tipo==="lluvia"?`🌧️ ${a.umbral} l en 3 días`:`🍄 ${a.umbral} %`)+" · "+(a.especies&&a.especies.length?a.especies.map(buscaNombre).join(", "):"cualquier seta");
+async function activarFondo(){
+  if(!("Notification" in window)||!("serviceWorker" in navigator))return "no";
+  if(await Notification.requestPermission()!=="granted")return "sinpermiso";
+  try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync){const st=await navigator.permissions.query({name:"periodic-background-sync"}).catch(()=>({state:"granted"}));
+    if(st.state==="granted"){await reg.periodicSync.register("setas-avisos",{minInterval:12*3600e3});return "fondo";}}}catch(e){}
+  return "abrir";
+}
+function pintarAlarmas(){
+  const el=$("#alList");if(!el)return;const l=LS.get("alarmas",[]);
+  el.innerHTML=l.length?`<div class="members">${l.map((a,i)=>`<div class="member"><div class="n">⏰ ${esc(a.nombre)}<small>${esc(alTexto(a))}</small></div>
+    <span class="btns" style="gap:4px"><button class="btn small ${a.activa===false?"":"primary"}" data-alt="${i}">${a.activa===false?"Pausada":"Activa"}</button><button class="btn small ghost" data-ald="${i}" aria-label="Borrar">🗑️</button></span></div>`).join("")}</div>`:`<p class="h">Aún no tienes alarmas.</p>`;
+  el.querySelectorAll("[data-alt]").forEach(b=>b.onclick=async()=>{const l=LS.get("alarmas",[]);const a=l[+b.dataset.alt];a.activa=a.activa===false;LS.set("alarmas",l);await guardarAvisosCfg();pintarAlarmas();});
+  el.querySelectorAll("[data-ald]").forEach(b=>b.onclick=async()=>{if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";return;}const l=LS.get("alarmas",[]);l.splice(+b.dataset.ald,1);LS.set("alarmas",l);await guardarAvisosCfg();pintarAlarmas();toast("Alarma borrada");});
+}
+function formAlarma(){
+  const f=$("#alForm");f.hidden=false;let lugar=null,sel=[];
+  const sitios=(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s));
+  f.innerHTML=`<span class="fieldlabel">1. ¿Dónde?</span>
+    ${sitios.length?`<div class="chips fchips" id="alSit">${sitios.map((s,i)=>`<button type="button" class="chip" data-s="${i}">${esc(nombreDe(s))}</button>`).join("")}</div>`:""}
+    <div class="btns" style="gap:6px;margin:6px 0"><button type="button" class="btn small" id="alMapa">📍 Elegir en el mapa</button></div>
+    <div id="alBus"></div><p class="h" id="alDonde">Elige uno de tus sitios, un punto del mapa o busca un pueblo.</p>
+    <label class="f">Nombre de la alarma<input id="alNom" type="text" maxlength="40" placeholder="Ej.: Bronchales trompetas"></label>
+    <span class="fieldlabel">2. ¿Qué setas? (si no marcas ninguna, cualquiera)</span>
+    <div class="chips fchips" id="alSp">${BUSCAR.map(([k,n])=>`<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="false">${esc(n)}</button>`).join("")}</div>
+    <label class="f">3. ¿Cuándo te aviso?<select id="alCond">${AL_COND.map(([k,t])=>`<option value="${k}"${k==="p60"?" selected":""}>${t}</option>`).join("")}</select></label>
+    <div class="btns"><button type="button" class="btn primary" id="alOk">Guardar alarma</button><button type="button" class="btn ghost" id="alNo">Cancelar</button></div><p class="h" id="alErr"></p>`;
+  const pon=(x,nombre)=>{lugar={lat:x.lat,lon:x.lon};$("#alDonde").textContent="📍 "+nombre;if(!$("#alNom").value)$("#alNom").value=nombre;f.querySelectorAll("#alSit .chip").forEach(c=>c.setAttribute("aria-pressed","false"));};
+  f.querySelectorAll("#alSit [data-s]").forEach(b=>b.onclick=()=>{const s=sitios[+b.dataset.s];pon(s,nombreDe(s));b.setAttribute("aria-pressed","true");});
+  cajaLugar($("#alBus"),x=>pon(x,x.nombre.split(",")[0]),"…o escribe un pueblo (p. ej. Bronchales)");
+  $("#alMapa").onclick=()=>openPicker((lat,lon)=>pon({lat,lon},"Punto del mapa"),{});
+  $("#alSp").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;const k=b.dataset.k;sel=sel.includes(k)?sel.filter(x=>x!==k):[...sel,k];b.setAttribute("aria-pressed",sel.includes(k));};
+  $("#alNo").onclick=()=>{f.hidden=true;f.innerHTML="";};
+  $("#alOk").onclick=async()=>{
+    if(!lugar){$("#alErr").textContent="Elige primero dónde.";return;}
+    const c=$("#alCond").value;const a={id:Date.now().toString(36),nombre:$("#alNom").value.trim()||"Mi alarma",lat:lugar.lat,lon:lugar.lon,especies:sel,tipo:c[0]==="l"?"lluvia":"prob",umbral:+c.slice(1),activa:true};
+    // El bosque del sitio, para que la alarma no salte donde esa seta no puede salir
+    try{const b=await fetchForestal(a.lat,a.lon);a.senal={bosque:{formacion:b.formacion||"",arboles:b.arboles||[]}};}catch(e){}
+    const l=LS.get("alarmas",[]);l.push(a);LS.set("alarmas",l);await guardarAvisosCfg();
+    const r=await activarFondo();f.hidden=true;f.innerHTML="";pintarAlarmas();
+    toast(r==="fondo"?"Alarma guardada. Te avisará aunque no abras la app.":r==="sinpermiso"?"Alarma guardada, pero tienes que permitir las notificaciones":"Alarma guardada. Te avisará al abrir la app.",4000);};
+  f.scrollIntoView({block:"start",behavior:"smooth"});
+}
 async function openAvisos(){
   const c=await caches.open("avisos").catch(()=>null);const cfg=(c&&await PREV_leer(c))||{activo:false,umbral:20};
   const soporte="Notification" in window&&"serviceWorker" in navigator;
@@ -298,7 +344,12 @@ async function openAvisos(){
     <button class="switch" id="avsw" role="switch" aria-checked="${cfg.activo?"true":"false"}"><span class="k"></span><span class="tx"><b>Avisarme</b>Se mira una o dos veces al día</span></button>
     <label class="f">Avisar si caen al menos
       <select id="avum">${[10,15,20,30,40].map(v=>`<option value="${v}"${v===(cfg.umbral||20)?" selected":""}>${v} litros (mm) en 3 días</option>`).join("")}</select></label>
-    <h3>Sitios que se vigilan</h3>
+    <h3>⏰ Mis alarmas</h3>
+    <p class="h">Como un despertador: eliges el sitio, las setas y cuándo quieres que te avise. Puedes poner todas las que quieras.</p>
+    <div id="alList"></div>
+    <button class="btn" id="alNew">➕ Nueva alarma</button>
+    <div id="alForm" class="box" hidden></div>
+    <h3>Avisos generales de tus sitios</h3>
     <ul class="plain">${(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>`<li>📍 ${esc(nombreDe(s))}</li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
     <p class="h" id="avinfo">${!soporte?"Este navegador no permite avisos.":"Para que funcione con la app cerrada, la app debe estar instalada (icono en la pantalla de inicio). Android decide la hora exacta: normalmente una o dos veces al día cuando el móvil tiene internet. Si no, te avisará al abrir la app."}</p>
     <button class="btn small" id="avtest">Probar un aviso</button>
@@ -315,6 +366,7 @@ async function openAvisos(){
       $("#avinfo").textContent=periodico?"Listo. El móvil mirará la lluvia de tus sitios una o dos veces al día, aunque no abras la app.":"Listo. Este móvil solo avisa al abrir la app. Para avisos con la app cerrada, instálala en la pantalla de inicio y vuelve a activar esto.";}
     else{try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync)await reg.periodicSync.unregister("setas-avisos");}catch(e){}}
     sw.setAttribute("aria-checked",on?"true":"false");await guardar(on);toast(on?"Avisos activados":"Avisos desactivados");};
+  pintarAlarmas();$("#alNew").onclick=()=>formAlarma();
   $("#avtest").onclick=async()=>{if(!soporte){toast("Este navegador no permite avisos");return;}if(await Notification.requestPermission()!=="granted"){toast("Tienes que permitir las notificaciones");return;}
     notificar("🍄 Así se verán los avisos","Por ejemplo: Ha llovido 28 mm en Urdiain.","prueba");};
 }

@@ -229,11 +229,26 @@ const semaforo=p=>p>=60?{c:"verde",t:"Buen momento"}:p>=35?{c:"ambar",t:"Puede h
 async function leerJSON(c,k,d){try{const r=await c.match(k);return r?await r.json():d;}catch(e){return d;}}
 async function comprobarAvisos(notificar){
   const c=await caches.open("avisos");
-  const cfg=await leerJSON(c,"avisos.json",null);if(!cfg||!cfg.activo||!cfg.sitios||!cfg.sitios.length)return 0;
-  const est=await leerJSON(c,"estado.json",{lluvia:{},bueno:{},ultima:0});
+  const cfg=await leerJSON(c,"avisos.json",null);if(!cfg)return 0;
+  const sitios=cfg.activo&&cfg.sitios?cfg.sitios:[];const alarmas=(cfg.alarmas||[]).filter(a=>a.activa!==false);
+  if(!sitios.length&&!alarmas.length)return 0;
+  const est=await leerJSON(c,"estado.json",{lluvia:{},bueno:{},ultima:0});est.al=est.al||{};
   const ahora=Date.now();if(ahora-(est.ultima||0)<3*3600e3)return 0;
-  const ws=await tiempoSitios(cfg.sitios);let n=0;
-  for(let i=0;i<cfg.sitios.length;i++){
+  const ws=await tiempoSitios([...sitios,...alarmas]);let n=0;
+  // Alarmas que pone cada uno: un sitio, unas setas y cuándo avisar
+  for(let j=0;j<alarmas.length;j++){
+    const a=alarmas[j],w=ws[sitios.length+j];if(!w)continue;if(ahora-(est.al[a.id]||0)<4*864e5)continue;
+    if(a.tipo==="lluvia"){let ll=0;for(let k=w.hoy-3;k<=w.hoy;k++)ll+=w.lluvia[k]||0;ll=Math.round(ll);
+      if(ll>=a.umbral){est.al[a.id]=ahora;n++;await notificar("⏰ Han caído "+ll+" l en "+a.nombre,"Tu alarma de lluvia. Las setas suelen salir de 1 a 3 semanas después.","al-"+a.id);}
+      continue;}
+    const esp=(a.especies&&a.especies.length?a.especies:Object.keys(PERFIL).filter(e=>e!=="Otra")).flatMap(e=>e==="Boletus (todos)"?Object.keys(PERFIL).filter(k=>/boletus/i.test(k)):[e]);
+    const p=prevision(w,esp,a.senal||null,true);let best=null;
+    p.especies.forEach(e=>{if(!best||e.hoy.prob>best.prob)best={prob:e.hoy.prob,off:0,especie:e.especie};if(e.mejor.off>0&&e.mejor.off<=3&&(!best||e.mejor.prob>best.prob))best={prob:e.mejor.prob,off:e.mejor.off,dia:e.mejor.dia,especie:e.especie};});
+    if(best&&best.prob>=a.umbral){est.al[a.id]=ahora;n++;
+      const cuando=best.off===0?"hoy":best.off===1?"mañana":["el domingo","el lunes","el martes","el miércoles","el jueves","el viernes","el sábado"][new Date(best.dia+"T12:00").getDay()];
+      await notificar("⏰ Toca ir a "+a.nombre,best.especie.replace(/ \(.*\)/,"")+": "+best.prob+" % "+cuando+". Han caído "+p.lluvia15+" l en 15 días.","al-"+a.id);}
+  }
+  for(let i=0;i<sitios.length;i++){
     const s=cfg.sitios[i],w=ws[i];if(!w)continue;
     let ll=0;for(let k=w.hoy-3;k<=w.hoy;k++)ll+=w.lluvia[k]||0;ll=Math.round(ll);
     if(ll>=(cfg.umbral||20)&&ahora-(est.lluvia[s.nombre]||0)>4*864e5){
@@ -248,7 +263,7 @@ async function comprobarAvisos(notificar){
   }
   // Parte del fin de semana: jueves o viernes, una vez por semana
   const hoyD=new Date(),dw=hoyD.getDay(),semana=hoyD.getFullYear()+"-"+Math.floor((hoyD-new Date(hoyD.getFullYear(),0,1))/6048e5);
-  if((dw===4||dw===5)&&est.finde!==semana){
+  if(sitios.length&&(dw===4||dw===5)&&est.finde!==semana){
     const top=cfg.sitios.map((s,i)=>{const w=ws[i];if(!w)return null;const f=finde(w,s.especies,s.senal);return f&&{n:s.nombre,...f};}).filter(Boolean).sort((a,b)=>b.prob-a.prob).slice(0,3);
     if(top.length){est.finde=semana;n++;await notificar("🍄 Dónde ir este fin de semana",top.map(t=>t.n+": "+t.prob+" % "+t.especie.replace(/ \(.*\)/,"")+(t.senal&&t.senal.tipo==="cogido"?" (ya se coge)":"")).join(" · "),"finde");}
   }
