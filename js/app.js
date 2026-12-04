@@ -280,7 +280,7 @@ async function loadData(){
       S.sb.from("registros_grupo").select("*").neq("user_id",S.me).order("fecha",{ascending:false}).limit(1000)
     ]),20000);
     if(a.error)throw a.error;if(b.error)throw b.error;
-    S.mine=a.data;S.group=b.data;S.err=null;
+    S.mine=a.data;S.group=b.data;S.err=null;try{novedadesGrupo();}catch(e){}
     LS.set("cache_mine",S.mine);LS.set("cache_group",S.group);
     await loadFurgo();
     await signPhotos([...[...S.mine,...S.group].flatMap(fotosReg),...[...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean)]);
@@ -329,6 +329,7 @@ document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("clic
 }));
 $("#menuBtn").onclick=openGroupSheet;
 function setTab(t){
+  if(t==="grupo"&&S.tab!=="grupo"&&typeof grupoAbierto==="function")grupoAbierto();
   S.tab=t;document.querySelectorAll("nav.tabs button").forEach(x=>x.dataset.tab===t?x.setAttribute("aria-current","page"):x.removeAttribute("aria-current"));
   const isMap=t==="mapa";$("#mapWrap").hidden=!isMap;$("#view").hidden=isMap;
   if(t==="furgo")$("#sub").textContent="Furgo · sitios para dormir";
@@ -346,7 +347,7 @@ function card(r,showAutor){
       <div class="sp"><span class="spt"><b>${esc(r.especie||"Sin especie")}</b>${r.titulo?`<em>${esc(r.titulo)}</em>`:""}</span>${big?`<span class="qty">${esc(big)}</span>`:""}</div></div>
     <div class="bd">
       <div class="meta"><span>📅 ${esc(fecha)}</span>${r.zona?`<span>📍 ${esc(r.zona)}</span>`:""}${r.terreno?`<span>🌲 ${esc(r.terreno)}</span>`:""}${r.altitud!=null?`<span>⛰️ ${esc(r.altitud)} m</span>`:""}</div>
-      <div class="btns" style="gap:6px">${showAutor?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':""}${!showAutor&&r.compartir?'<span class="tag on">👥 Compartida</span>':""}${!showAutor&&!r.compartir&&!r._pend?'<span class="tag">🔒 Privada</span>':""}</div>
+      <div class="btns" style="gap:6px">${showAutor?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':""}${showAutor&&typeof esNuevoGrupo==="function"&&esNuevoGrupo(r)?'<span class="tag on">🆕 Nuevo</span>':""}${!showAutor&&r.compartir?'<span class="tag on">👥 Compartida</span>':""}${!showAutor&&!r.compartir&&!r._pend?'<span class="tag">🔒 Privada</span>':""}</div>
     </div></button>`;
 }
 function temporada(){
@@ -372,12 +373,13 @@ function render(){
     v.innerHTML=statusNotice()+(all.length?`<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p>
       <button class="btn orange" id="irMios" style="margin:8px 0 4px">🧺 Ver mis hallazgos (${all.length})</button>
       <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div></section>${extrasAccesos()}
-      <div class="section-title" id="misHall"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div><p class="h" style="margin:0 0 8px">Toca uno para verlo entero, <b>editarlo</b> o <b>borrarlo</b>.</p>${spFiltroHTML(all)}
+      <div class="section-title" id="misHall"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div><p class="h" style="margin:0 0 8px">Toca uno para verlo entero, <b>editarlo</b> o <b>borrarlo</b>. <button class="btn small ghost" id="expXls">💾 Guardar copia en Excel</button></p>${spFiltroHTML(all)}
       <div class="list">${filtraSp(all).map(r=>card(r,false)).join("")||'<p class="h">No tienes registros de esa seta.</p>'}</div>`:
       `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p></section>${extrasAccesos()}<div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
       <div class="guide"><h3>Qué conviene apuntar</h3><ul><li>Especie y cantidad, con una foto</li><li>Terreno y árboles cercanos</li><li>Orientación de la ladera y cómo estaba el suelo</li><li>Si estaban jóvenes o pasadas</li><li>La lluvia de los días antes, la temperatura y la luna se apuntan solas</li></ul></div>
       <button class="btn orange" data-new>🍄 Apuntar la primera</button></div>`);
   extrasDiario(v);
+  const xb=$("#expXls");if(xb)xb.onclick=exportarExcel;
   const im=$("#irMios");if(im)im.onclick=()=>$("#misHall")?.scrollIntoView({behavior:"smooth"});
   }else if(S.tab==="grupo"){
     $("#sub").textContent="Grupo · lo que compartís todos";
@@ -501,7 +503,7 @@ function drawRuta(center){
   bar.innerHTML=`<div class="rinfo">${RUTA.activa?"Grabando":"Ruta terminada"} · ${fmtDist(rutaLen())} · ${mins<60?mins+" min":Math.floor(mins/60)+" h "+(mins%60)+" min"}<br>${toCar}</div>
     <div class="btns"><button class="btn small" id="rCar">Ver el coche</button>${RUTA.activa?'<button class="btn small" id="rStop">Terminar</button>':'<button class="btn small" id="rDel">Borrar ruta</button>'}</div>`;
   $("#rCar").onclick=()=>{const h=LASTPOS?LASTPOS.ll:null;MAP.fitBounds(L.latLngBounds(h?[h,RUTA.car]:[RUTA.car]).pad(0.3),{maxZoom:17});};
-  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;saveRuta();stopWatch();drawRuta(false);toast("Ruta terminada");};
+  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;saveRuta();try{guardarSalidaRuta(RUTA);}catch(e){}stopWatch();drawRuta(false);toast("Ruta terminada");};
   const dl=$("#rDel");if(dl)dl.onclick=()=>{if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="¿Borrar?";return;}RUTA=null;saveRuta();drawRuta(false);};
 }
 const RUTA_DIR=here=>RUMBOS[Math.round(rumbo(here,RUTA.car)/45)%8];

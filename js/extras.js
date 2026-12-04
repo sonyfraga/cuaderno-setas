@@ -52,7 +52,7 @@ async function cargarPrevision(forzar){
   if(!forzar&&PREVD&&PREVD.clave===clave&&Date.now()-PREVD.at<3*3600e3)return PREVD;
   const ws=await withTimeout(PREV.tiempoSitios(sitios),30000);
   PREVD={at:Date.now(),clave,sitios:sitios.map((s,i)=>({nombre:s.nombre,auto:!!s.auto,lat:s.lat,lon:s.lon,n:s.n,base:!!s.base,especies:s.especiesLista.slice(0,6),w:ws[i]}))};
-  LS.set("prev_cache",PREVD);guardarAvisosCfg();
+  LS.set("prev_cache",PREVD);guardarAvisosCfg();try{pintarPintan();}catch(e){}
   return PREVD;
 }
 /* ---- Nombres de los sitios: los que pones tú, o el pueblo más cercano (se busca una vez y se guarda) ---- */
@@ -260,6 +260,7 @@ async function openSitio(i){
       ${porQue({...e,senal:null},s.w,senalSitio(s)).filter(x=>!/^(📋|❄️)/.test(x)).map(x=>`<small>${esc(x)}</small>`).join("")}</div>`;}).join("")}</div>
     ${(()=>{const pa=parteDe(s);return pa?`<h3>📋 Qué dice el parte oficial</h3><div class="parte"><b>${esc(pa.fuente||"Parte micológico")} · ${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</b><p>${esc(pa.texto||"")}</p>${pa.url?`<a href="${esc(pa.url)}" target="_blank" rel="noopener">Leer el parte completo</a>`:""}</div>`:"";})()}
     <p class="h">El tiempo es la media de ${s.w.modelos||1} modelos meteorológicos (incluidos los de alta resolución AROME y HARMONIE).${s.w.pluvio&&s.w.pluvio.dias?` La lluvia ya caída sale de pluviómetros cercanos, que es más fiable que los modelos.`:""}</p>
+    <h3>📚 Historial de este sitio</h3>${historialSitioHTML(recs)}
     <h3>Otros años por estas fechas</h3>
     ${oa.length?`<div class="list">${oa.slice(0,6).map(r=>card(r,r.user_id!==S.me)).join("")}</div>`:`<p class="h">No hay registros de otros años por estas fechas en este sitio.</p>`}
     <h3>🚐 Para dormir cerca</h3>${furgoCercaHTML(s.lat,s.lon)}
@@ -622,10 +623,10 @@ function openGuia(){
 function extrasAccesos(){
   return `<div class="quick">
     <button data-q="cal">📅<span>Calendario</span></button><button data-q="res">⚖️<span>Kilos</span></button>
-    <button data-q="guia">📖<span>Guía</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
+    <button data-q="sal">🥾<span>Salidas</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
 }
 function extrasDiario(v){
-  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),guia:openGuia,seg:openSalida})[b.dataset.q]());
+  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,guia:openGuia,seg:openSalida})[b.dataset.q]());
   fillPrev();
 }
 function extrasOverlays(ov){
@@ -634,13 +635,15 @@ function extrasOverlays(ov){
   ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
   ov["🔥 Dónde habéis cogido más (mapa de calor)"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
+  PINTAN_L=L.layerGroup();ov["🎯 Mis sitios: cómo pintan esta semana"]=PINTAN_L;PINTAN_L._key="pintan";
   RECO_L=L.layerGroup();ov["⭐ Zonas recomendadas (nordeste)"]=RECO_L;RECO_L._key="reco";
   capasPermisos(ov);osmOverlays(ov);
 }
 function extrasMapInit(){
   MAP.on("overlayadd",e=>{if(e.layer===HEAT_L)showHeatPanel(true);if(e.layer===GENTE_L)cargarPosiciones();if(e.layer===GPX_L)pintarGPX(true);});
   MAP.on("overlayremove",e=>{if(e.layer===HEAT_L)showHeatPanel(false);});
-  MAP.on("overlayadd",e=>{if(e.layer===RECO_L)pintarReco();});
+  MAP.on("overlayadd",e=>{if(e.layer===RECO_L)pintarReco();if(e.layer===PINTAN_L)pintarPintan();});
+  if(!LS.get("pintanVisto",false)){PINTAN_L.addTo(MAP);LS.set("pintanVisto",true);pintarPintan();}
   // Las zonas recomendadas salen de entrada (luego se pueden quitar en el botón de capas)
   if(!LS.get("recoVisto",false)){RECO_L.addTo(MAP);LS.set("recoVisto",true);}
   pintarReco();
