@@ -56,7 +56,17 @@ function factorHabitat(sp,senal,elev){
   const a=ALTURA[sp];if(a&&elev!=null&&!bueno){if(elev<a[0])f*=.35;else if(elev<a[1])f*=.75;}
   return f;
 }
-const factorSitio=(sp,senal,elev)=>factorTierra(sp,senal&&senal.tierra)*factorHabitat(sp,senal,elev);
+/* Setas «de rodal»: el tiempo puede ser perfecto y aun así no salir, porque solo salen donde ya las hay.
+   Si nadie del grupo la ha cogido cerca, baja; si te han dicho que ahí NO sale, baja mucho. */
+const RODAL=["Trompeta amarilla","Trompeta de la muerte","Rebozuelo","Marzuelo","Negrilla (llanega negra)"];
+function factorRodal(sp,senal){
+  if(!senal)return 1;if(senal.encontradas&&senal.encontradas.includes(sp))return 1;
+  const s=senalDe(senal,sp);if(s&&s.tipo==="cogido")return 1;
+  if(senal.nosale&&senal.nosale.some(x=>x===sp||(x==="Boletus"&&/boletus/i.test(sp))))return .25;
+  if(RODAL.includes(sp)&&Array.isArray(senal.cerca)&&!senal.cerca.includes(sp)&&!(s&&s.tipo==="dicen"))return .55;
+  return 1;
+}
+const factorSitio=(sp,senal,elev)=>factorTierra(sp,senal&&senal.tierra)*factorHabitat(sp,senal,elev)*factorRodal(sp,senal);
 /* Setas que aguantan bien el frío */
 const FRIO=["Boletus pinophilus (pinícola)","Trompeta amarilla","Trompeta de la muerte","Negrilla (llanega negra)","Marzuelo","Lengua de vaca","Robellón (níscalo)"];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -208,7 +218,7 @@ function prevision(w,especies,senal,soloEstas){
   let sp=(especies&&especies.length?[...especies]:Object.keys(PERFIL).filter(k=>k!=="Otra"&&k!=="Boletus (otro)"));
   if(!soloEstas&&senal&&senal.especies)Object.keys(senal.especies).forEach(e=>{if(PERFIL[e]&&!sp.includes(e)&&senal.especies[e].tipo!=="poco")sp.push(e);});
   const gen=senal&&senal.general;const ti=senal&&senal.tierra;
-  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.tierraF=factorTierra(e,ti);hoy.habF=factorHabitat(e,senal,w.elev);hoy.tierraF*=hoy.habF;hoy.prob=Math.round(ajustar(hoy.prob,s,gen)*hoy.tierraF);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
+  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.tierraF=factorTierra(e,ti);hoy.habF=factorHabitat(e,senal,w.elev);hoy.rodF=factorRodal(e,senal);hoy.tierraF*=hoy.habF*hoy.rodF;hoy.prob=Math.round(ajustar(hoy.prob,s,gen)*hoy.tierraF);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
     for(let k=1;k<=15&&w.hoy+k<w.dias.length;k++){const x=Math.round(ajustar(probDia(w,w.hoy+k,e).prob,s&&s.tipo==="cogido"&&k>4?null:s,gen)*hoy.tierraF);if(x>mejor.prob+4)mejor={prob:x,dia:w.dias[w.hoy+k],off:k};}
     return {especie:e,hoy,mejor,senal:s};}).sort((a,b)=>Math.max(b.hoy.prob,b.mejor.prob*.9)-Math.max(a.hoy.prob,a.mejor.prob*.9));
   let l7=0,l15=0;for(let k=w.hoy-1;k>=w.hoy-15;k--){if(k<0)break;const mm=w.lluvia[k]||0;l15+=mm;if(k>=w.hoy-7)l7+=mm;}
@@ -271,5 +281,5 @@ async function comprobarAvisos(notificar){
   return n;
 }
 
-G.PREV={factorTierra,factorHabitat,AFIN,SIN_BOSQUE,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
+G.PREV={factorTierra,factorHabitat,factorRodal,RODAL,AFIN,SIN_BOSQUE,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
 })(typeof self!=="undefined"?self:window);

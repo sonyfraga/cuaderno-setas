@@ -85,7 +85,7 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos){
   const evalua=(pts,ws)=>pts.map((pt,k)=>{const w=ws[k];if(!w||w.elev===0)return null;const s=senalSitio(pt);let best=null;
     especies.forEach(e=>{const i=Math.min(w.hoy+off,w.dias.length-1);const d=PREV.probDia(w,i,e);const sg=s.especies[e]||(/boletus/i.test(e)?s.especies.Boletus:null);
       let pr=d.prob;if(sg&&sg.tipo==="cogido")pr=Math.min(92,Math.max(pr+20,65));else if(sg&&sg.tipo==="sale")pr=Math.min(90,pr+10);else if(sg&&sg.tipo==="dicen")pr=Math.min(85,pr+10);else if(sg&&sg.tipo==="poco")pr=Math.round(pr*.4);else if(s.general==="baja")pr=Math.round(pr*.55);
-      pr=Math.round(pr*PREV.factorHabitat(e,null,w.elev));
+      pr=Math.round(pr*PREV.factorHabitat(e,null,w.elev)*PREV.factorRodal(e,s));
       if(!best||pr>best.prob)best={prob:pr,especie:e,d};});
     return best&&{...pt,w,elev:w.elev,...best,km:Math.round(PREV.kmEntre(pt,c))};}).filter(Boolean);
   let cand;

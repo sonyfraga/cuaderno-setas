@@ -37,7 +37,8 @@ function porQue(e,w,senal){
   let fmin=null;for(let k=w.hoy;k<w.hoy+7&&k<w.dias.length;k++)if(w.tmin[k]!=null&&(fmin==null||w.tmin[k]<fmin))fmin=w.tmin[k];
   if(fmin!=null&&fmin<-1)r.push(`❄️ Heladas previstas esta semana (hasta ${String(Math.round(fmin)).replace("-","−")} °C)`);
   if(h.habF!=null&&h.habF<.7){const sb=senal&&senal.bosque;r.push(sb&&sb.formacion===""&&!PREV.SIN_BOSQUE.includes(e.especie)?"🌲 Aquí no hay bosque":sb&&sb.formacion&&PREV.AFIN[e.especie]&&!PREV.AFIN[e.especie].test(sb.formacion+" "+(sb.arboles||[]).join(" "))?"🌲 El bosque de aquí no es el suyo":w.elev!=null&&w.elev<700?`⛰️ Demasiado bajo para ella (${Math.round(w.elev)} m)`:"🌲 El bosque de aquí no es el suyo");}
-  else if(h.tierraF!=null&&h.tierraF<.7){const pr=(PREV.PERFIL[e.especie]||{}).s;r.push(`🪨 La tierra de aquí no es la suya (le gusta ${pr==="acida"?"ácida":"caliza"})`);}
+  if(h.rodF!=null&&h.rodF<1)r.push(h.rodF<=.25?"👂 Te han dicho que aquí no sale":"📍 Nadie del grupo la ha cogido cerca de aquí. Es seta de rodales: aunque el tiempo acompañe, solo sale donde ya la hay");
+  if(!(h.habF!=null&&h.habF<.7)&&h.tierraF!=null&&h.tierraF/(h.habF||1)/(h.rodF||1)<.7){const pr=(PREV.PERFIL[e.especie]||{}).s;r.push(`🪨 La tierra de aquí no es la suya (le gusta ${pr==="acida"?"ácida":"caliza"})`);}
   if(h.sMes<.2)r.push("📅 No es su época");else if(h.sMes<1)r.push("📅 Principio o final de su época");
   if(h.sLluvia<.5)r.push("🌧️ Falta lluvia");else if(h.sLluvia>=.9)r.push("🌧️ Ha llovido bastante");
   if(h.sTemp>=.9&&!(h.hel>=1||h.bajo0>=3))r.push("🌡️ Temperatura buena");else if(h.sTemp<.5&&!(h.hel>=1||h.bajo0>=3))r.push("🌡️ Temperatura poco favorable");
@@ -157,7 +158,10 @@ function senalSitio(s){
     const d=Math.round((Date.now()-new Date(r.fecha))/864e5);
     out.especies[r.especie]={tipo:"cogido",txt:`${r.user_id&&r.user_id!==S.me?(r.autor||"Alguien del grupo"):"Tú"} la cogi${r.user_id&&r.user_id!==S.me?"ó":"ste"} ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
   // "Me han dicho que sale": cuenta menos que un hallazgo y se va apagando en 7 días
-  RUMORES.filter(r=>Date.now()-new Date(r.fecha)<7*864e5&&PREV.kmEntre(r,s)<radioRumor(r)).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha)).forEach(r=>{
+  // Lo que el grupo ha cogido alguna vez cerca (15 km) y lo que «dicen que NO sale» aquí
+  out.cerca=[...new Set([...pendingRecs(),...S.mine,...S.group].filter(r=>r.lat!=null&&r.especie&&PREV.kmEntre(r,s)<15).flatMap(r=>/^boletus$/i.test(r.especie)?Object.keys(PREV.PERFIL).filter(k=>/boletus/i.test(k)):[r.especie]))];
+  out.nosale=[...new Set(RUMORES.filter(r=>r.no_sale&&PREV.kmEntre(r,s)<radioRumor(r)).map(r=>r.especie))];
+  RUMORES.filter(r=>!r.no_sale&&Date.now()-new Date(r.fecha)<7*864e5&&PREV.kmEntre(r,s)<radioRumor(r)).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha)).forEach(r=>{
     const prev=out.especies[r.especie];if(prev&&prev.tipo!=="poco")return;
     const d=Math.floor((Date.now()-new Date(r.fecha))/864e5);const quien=r.user_id&&r.user_id!==S.me?(r.autor||"Alguien del grupo"):"Te";
     out.especies[r.especie]={tipo:"dicen",dias:d,txt:`${quien==="Te"?"Te han dicho":quien+" dice"} que sale${r.nota?" ("+r.nota+")":""} · ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
@@ -667,7 +671,9 @@ function extrasAjustes(sh){
 /* ====================== "Me han dicho que sale" ====================== */
 let RUMORES=LS.get("rumores",[]);
 async function cargarRumores(){if(!S.sb||!S.miembro)return;try{
-  const [a,b]=await Promise.all([S.sb.from("rumores").select("*").gte("fecha",new Date(Date.now()-15*864e5).toISOString()),S.sb.from("rumores_grupo").select("*").neq("user_id",S.me)]);
+  const lim=new Date(Date.now()-15*864e5).toISOString();
+  let [a,b]=await Promise.all([S.sb.from("rumores").select("*").or(`fecha.gte.${lim},no_sale.eq.true`),S.sb.from("rumores_grupo").select("*").neq("user_id",S.me)]);
+  if(a.error)a=await S.sb.from("rumores").select("*").gte("fecha",lim); // por si aún no está la columna no_sale
   if(a.error&&b.error)return;RUMORES=[...(a.data||[]),...(b.data||[])];LS.set("rumores",RUMORES);if(S.tab==="diario"&&PREVD)fillPrev();}catch(e){}}
 /* Zonas amplias para «Me han dicho» (casi nunca te dicen el sitio exacto). El radio va guardado en el nombre: «Navarra · 70 km» */
 const ZONAS_AMPLIAS=[["Pirineo aragonés",42.62,-.2,45],["Pirineo navarro",42.95,-1.2,35],["Navarra",42.7,-1.65,70],["Soria",41.75,-2.6,55],["Albarracín y Montes Universales",40.42,-1.6,30],["Teruel",40.65,-1,70],["Maestrazgo",40.5,-.4,35],["Castellón (interior)",40.25,-.35,40],["La Rioja",42.3,-2.5,55],["Huesca",42.2,-.2,70],["Cataluña (Pirineo)",42.3,1.5,60],["País Vasco",43,-2.5,50]];
@@ -675,10 +681,11 @@ const radioRumor=r=>{const m=/ · (\d+) km$/.exec(r.zona||"");return m?Math.max(
 function openDicen(){
   const sitios=(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s));let sel=null,punto=null;
   const sh=$("#sheet");
-  const mios=RUMORES.filter(r=>r.user_id===S.me&&Date.now()-new Date(r.fecha)<7*864e5);
+  const mios=RUMORES.filter(r=>r.user_id===S.me&&(r.no_sale||Date.now()-new Date(r.fecha)<7*864e5));let noSale=false;
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>👂 Me han dicho</h2></div></header>
   <div class="wrap det">
-    <p>Si alguien de confianza (un amigo, una cuenta setera…) dice que ya está saliendo una seta en una zona, apúntalo aquí. <b>No es un hallazgo tuyo</b>: solo sube un poco la probabilidad de esa seta en esa zona durante unos días.</p>
+    <p>Si alguien de confianza (un amigo, una cuenta setera…) dice que ya está saliendo una seta en una zona, apúntalo aquí. <b>No es un hallazgo tuyo</b>: solo sube un poco la probabilidad de esa seta en esa zona durante unos días.<br>Si alguien que conoce la zona te dice que ahí <b>no sale nunca</b> esa seta, apúntalo también: la app la bajará mucho en esa zona.</p>
+    <span class="fieldlabel">¿Qué te han dicho?</span><div class="chips" id="dtipo"><button type="button" class="chip" data-t="si" aria-pressed="true">✅ Que está saliendo</button><button type="button" class="chip" data-t="no" aria-pressed="false">❌ Que ahí no sale</button></div>
     <span class="fieldlabel">¿Qué seta?</span><div class="chips" id="dsp">${BUSCAR.map(([k,n])=>`<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="false">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
     <span class="fieldlabel">¿Dónde? <small class="h">(vale una zona amplia)</small></span>
     <div class="chips" id="dza">${ZONAS_AMPLIAS.map(([n],i)=>`<button type="button" class="chip" data-z="${i}" aria-pressed="false">🗺️ ${esc(n)}</button>`).join("")}</div>
@@ -688,10 +695,11 @@ function openDicen(){
     <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero"></label>
     <div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="true"><span class="k"></span><span class="tx"><b>Avisar también al grupo</b><span>Les subirá la probabilidad a ellos también</span></span></div>
     <p class="err" id="derr"></p><button class="btn primary" id="dok">Guardar</button>
-    ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc((r.zona||"").replace(/ · (\d+) km$/," (zona amplia)"))}${r.nota?" · "+esc(r.nota):""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
+    ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${r.no_sale?"❌ No sale: ":""}${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc((r.zona||"").replace(/ · (\d+) km$/," (zona amplia)"))}${r.nota?" · "+esc(r.nota):""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
   </div>`;
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
   const uno=(box,b)=>{box.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b));};
+  $("#dtipo").onclick=e=>{const b=e.target.closest("[data-t]");if(!b)return;uno($("#dtipo"),b);noSale=b.dataset.t==="no";$("#dsw").querySelector(".tx span").textContent=noSale?"Les bajará la probabilidad a ellos también":"Les subirá la probabilidad a ellos también";};
   $("#dsp").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;uno($("#dsp"),b);sel=b.dataset.k;};
   $("#dzo").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;uno($("#dza"),null);uno($("#dzo"),b);
     if(b.dataset.gps){punto=null;$("#dgps").textContent="Buscando tu posición…";navigator.geolocation.getCurrentPosition(p=>{punto={lat:p.coords.latitude,lon:p.coords.longitude,zona:"Mi posición"};$("#dgps").textContent="📍 Posición apuntada.";},()=>{$("#dgps").textContent="No se pudo saber dónde estás. Elige una de tus zonas.";},{enableHighAccuracy:true,timeout:15000});}
@@ -704,10 +712,10 @@ function openDicen(){
   sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const {error}=await S.sb.from("rumores").delete().eq("id",b.dataset.del);if(error){toast("No se pudo quitar");return;}RUMORES=RUMORES.filter(r=>r.id!==b.dataset.del);LS.set("rumores",RUMORES);toast("Quitado");openDicen();fillPrev();});
   $("#dok").onclick=async()=>{const err=$("#derr");err.textContent="";
     if(!sel){err.textContent="Elige qué seta.";return;}if(!punto){err.textContent="Elige dónde.";return;}
-    const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:$("#dnota").value.trim()||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};
+    const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:$("#dnota").value.trim()||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
     $("#dok").disabled=true;const {data,error}=await S.sb.from("rumores").insert(rec).select().single();$("#dok").disabled=false;
-    if(error){err.textContent=/rumores/.test(error.message||"")?"Falta un paso en la base de datos (ejecutar solicitudes.sql).":isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+error.message;return;}
-    RUMORES.push(data);LS.set("rumores",RUMORES);closeSheet();toast("Apuntado. Ya cuenta en «¿Toca ir?»");fillPrev();guardarAvisosCfg();};
+    if(error){err.textContent=/rumores|no_sale/.test(error.message||"")?"Falta un paso en la base de datos (ejecutar solicitudes.sql).":isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+error.message;return;}
+    RUMORES.push(data);LS.set("rumores",RUMORES);closeSheet();toast(noSale?"Apuntado. Esa seta bajará en esa zona":"Apuntado. Ya cuenta en «¿Toca ir?»");fillPrev();guardarAvisosCfg();};
 }
 function extrasDatos(){cargarRumores();refreshHeat();if(MAPSP_PINT)MAPSP_PINT();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
 setTimeout(()=>{comprobarAvisosApp();vigilarSalida();},4000);

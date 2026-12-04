@@ -1,4 +1,4 @@
--- Cuaderno de Setas · "Quieren entrar" (aceptar a quien se registra), "Me han dicho que sale" y varias fotos por hallazgo.
+-- Cuaderno de Setas · "Quieren entrar" (aceptar a quien se registra), "Me han dicho que sale / que no sale" y varias fotos por hallazgo.
 -- Pegar entero en Supabase > SQL Editor > Run. Se puede ejecutar más de una vez.
 
 create table if not exists public.solicitudes (
@@ -71,11 +71,13 @@ alter table public.rumores enable row level security;
 drop policy if exists "rumores: los míos" on public.rumores;
 create policy "rumores: los míos" on public.rumores for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid() and public.es_miembro());
+-- «Me han dicho que ahí NO sale»: no caduca y baja la probabilidad de esa seta en esa zona
+alter table public.rumores add column if not exists no_sale boolean not null default false;
 drop view if exists public.rumores_grupo;
 create view public.rumores_grupo as
-select r.id, r.user_id, coalesce(m.nombre, split_part(m.email,'@',1)) as autor, r.especie, r.lat, r.lon, r.zona, r.nota, r.fecha
+select r.id, r.user_id, coalesce(m.nombre, split_part(m.email,'@',1)) as autor, r.especie, r.lat, r.lon, r.zona, r.nota, r.fecha, r.no_sale
 from public.rumores r left join public.miembros m on m.user_id = r.user_id
-where r.compartir and r.fecha > now() - interval '15 days' and public.es_miembro();
+where r.compartir and (r.fecha > now() - interval '15 days' or r.no_sale) and public.es_miembro();
 grant select on public.rumores_grupo to authenticated;
 
 -- Varias fotos por hallazgo: el grupo también puede ver las fotos extra de lo compartido

@@ -516,9 +516,10 @@ function tilesForView(){
     for(let z=z0;z<=zmax;z++){
       if(l.options.minZoom&&z<l.options.minZoom)continue;
       const a=MAP.project(b.getNorthWest(),z).divideBy(256).floor(),c=MAP.project(b.getSouthEast(),z).divideBy(256).floor();
+      if(out.length+(c.x-a.x+1)*(c.y-a.y+1)>6000){out.length=6001;return;} // zona demasiado grande: no seguir contando
       for(let x=a.x;x<=c.x;x++)for(let y=a.y;y<=c.y;y++){
         let url;if(isWms){const co=L.point(x,y);co.z=z;url=l.getTileUrl(co);}else url=L.Util.template(l._url,L.extend({x,y,z,s:"a",r:""},l.options));
-        if(!seen.has(url)){seen.add(url);out.push(url);}
+        if(!seen.has(url)){seen.add(url);out.push(url);if(out.length>6000)return;}
       }}
   });
   return out;
@@ -530,7 +531,7 @@ async function openOffline(){
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Mapas sin conexión</h2></div></header>
   <div class="wrap det">
     <p style="margin:0">Antes de salir (con wifi o con datos), coloca el mapa en la zona a la que vais, con las capas que quieras ver (por ejemplo el topográfico o la ortofoto y los pinares). Pulsa descargar y luego podrás verla en el monte sin cobertura.</p>
-    ${urls.length>6000?`<p class="notice">La zona que se ve es demasiado grande (${urls.length} trozos de mapa). Acerca el mapa un poco y vuelve a pulsar el botón.</p>`:
+    ${urls.length>6000?`<p class="notice">La zona que se ve es demasiado grande (más de 6.000 trozos de mapa). Acerca el mapa un poco y vuelve a pulsar el botón.</p>`:
       `<p class="notice">📶 Esta descarga gasta unos <b>${mb} MB</b>. Con datos ilimitados o con wifi, sin problema; si tu tarifa tiene pocos datos, mejor hazlo con wifi.</p><button class="btn primary" id="dl">Descargar lo que se ve ahora (unos ${mb} MB)</button>`}
     <p class="h" id="dlp" aria-live="polite"></p>
     <h3>Zonas descargadas</h3>
