@@ -414,3 +414,8 @@ details.guia[open]{padding-bottom:12px}
 .camapp .cambar .btn{min-width:96px}
 .camapp .shot{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:var(--seta);box-shadow:0 0 0 4px rgba(255,255,255,.25);cursor:pointer}
 .camapp .shot:active{transform:scale(.92)}
+
+/* Ojo de la contraseña */
+.pw{position:relative;display:block}
+.pw input{padding-right:56px!important;width:100%}
+.pw .ojo{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:48px;height:44px;border:0;background:transparent;font-size:1.3rem;cursor:pointer;border-radius:12px}

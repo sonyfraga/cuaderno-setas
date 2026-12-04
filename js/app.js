@@ -894,3 +894,13 @@ async function loadMembers(){
     if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";return;}
     const {error}=await S.sb.from("miembros").delete().eq("email",b.dataset.rm);if(error){toast("No se pudo quitar");return;}toast("Quitado del grupo");loadMembers();});
 }
+
+/* Ojo para ver u ocultar la contraseña (en todos los campos de contraseña) */
+function ponOjos(root){(root||document).querySelectorAll('input[type="password"]:not([data-ojo])').forEach(inp=>{
+  inp.dataset.ojo="1";const w=document.createElement("span");w.className="pw";inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+  const b=document.createElement("button");b.type="button";b.className="ojo";b.setAttribute("aria-label","Ver la contraseña");b.textContent="👁️";
+  b.addEventListener("pointerdown",e=>e.preventDefault());
+  b.onclick=e=>{e.preventDefault();const ver=inp.type==="password";inp.type=ver?"text":"password";b.textContent=ver?"🙈":"👁️";b.setAttribute("aria-label",ver?"Ocultar la contraseña":"Ver la contraseña");};
+  w.appendChild(b);});}
+new MutationObserver(()=>ponOjos()).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener("DOMContentLoaded",()=>ponOjos());
