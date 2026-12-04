@@ -74,16 +74,19 @@ async function buscarPueblos(sitios,luego){
 /* ---- Lo mejor de todo el nordeste: no solo tus sitios. Rejilla de Soria a Girona y de Navarra a Vinaròs, cada 12 h ---- */
 const NE={lat:41.75,lon:.3,radio:300,nombre:"el nordeste"};
 /* Zonas donde soléis ir: se miran siempre, además de la rejilla */
-const NE_FIJOS=[{lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
+const NE_FIJOS=[
+  // Cataluña: Val d'Aran, Pallars, Alt Urgell, Cerdanya, Solsonès, Berguedà, Ripollès, Garrotxa, Montseny, Prades, Ports
+  {lat:42.72,lon:.80},{lat:42.42,lon:1.13},{lat:42.30,lon:1.45},{lat:42.38,lon:1.90},{lat:42.03,lon:1.52},{lat:42.15,lon:1.85},{lat:42.25,lon:2.20},{lat:42.15,lon:2.50},{lat:41.77,lon:2.40},{lat:41.35,lon:1.02},{lat:40.80,lon:.30},
+  {lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
 const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
-const neClave=sel=>(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
+const neClave=sel=>"r2|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
 function htmlNordeste(){
   const c=neCache();const ok=!!c;
   const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Soria, Navarra, Pirineo, Cataluña, Albarracín, Maestrazgo y Castellón</small>`;
   if(!ok)return tit+`<p class="h">${navigator.onLine?"Buscando los mejores sitios de toda la zona… (tarda un minuto)":"Se buscará cuando haya conexión."}</p>`;
   if(!c.lista.length)return tit+`<p class="h">Ahora mismo no hay buenas condiciones en ningún sitio de la zona para lo que buscas.</p>`;
   const col=p=>PREV.semaforo(p).c;
-  return tit+`<div class="nelist">${c.lista.map((x,k)=>`<button type="button" class="nerow" data-ne="${k}"><b class="semtx ${col(x.prob)}">${x.prob}%</b><span>${esc(x.especie.replace(/ \(.*\)/,""))}${(n=>n?" · "+esc(n):"")(LS.get("geonom",{})[geoClave(x)])}<small>${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</small></span></button>`).join("")}</div>
+  return tit+`<p class="h">En el <b>mapa</b> salen las ${c.lista.length} zonas con estrella ⭐ (toca una para ver sus datos). Aquí, las 8 mejores:</p><div class="nelist">${c.lista.slice(0,8).map((x,k)=>`<button type="button" class="nerow" data-ne="${k}"><b class="semtx ${col(x.prob)}">${x.prob}%</b><span>${esc(x.especie.replace(/ \(.*\)/,""))}${(n=>n?" · "+esc(n):"")(LS.get("geonom",{})[geoClave(x)])}<small>${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</small></span></button>`).join("")}</div>
   <p class="h">Toca uno para verlo en el mapa. Cada punto resume una zona de unos 20 km: dentro, busca el bosque y la orientación buenos.</p>`;
 }
 function neCache(sel){const t=LS.get("nordeste2",{})[neClave(sel)];return t&&Date.now()-t.at<12*3600e3?t:null;}
@@ -96,7 +99,7 @@ async function cargarNordeste(luego,sel){
   clearTimeout(cargarNordeste._t);const clave=neClave(sel);
   cargarNordeste._t=setTimeout(async()=>{
     if(cargarNordeste._busy||!navigator.onLine||clave!==neClave(sel))return;cargarNordeste._busy=1;luego&&luego();
-    try{const l=await calcularZona(NE,sel||neSel(),NE.radio,0,()=>{},12,NE_FIJOS.concat(PREV.ZONAS_BASE.map(z=>({lat:z.lat,lon:z.lon}))))||[];
+    try{const l=await calcularZona(NE,sel||neSel(),NE.radio,0,()=>{},12,NE_FIJOS.concat(PREV.ZONAS_BASE.map(z=>({lat:z.lat,lon:z.lon}))),true)||[];
       const lista=l.map(x=>({lat:x.lat,lon:x.lon,prob:x.prob,especie:x.especie,elev:x.elev,terreno:x.terreno||"",bosque:x.bosque,tierra:x.tierra,nota:x.nota,km:Math.round(PREV.kmEntre(x,fr))}));
       const t=LS.get("nordeste2",{});t[clave]={at:Date.now(),lista};
       Object.keys(t).sort((a,b)=>t[b].at-t[a].at).slice(6).forEach(k=>delete t[k]);LS.set("nordeste2",t);nombres(lista);}catch(e){}
@@ -117,8 +120,8 @@ function pintarReco(){
     const html=`<b>⭐ Zona recomendada · ${x.prob}% ${esc(x.especie.replace(/ \(.*\)/,""))}</b><br><span class="h">${pue?"Cerca de "+esc(pue)+" · ":""}${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.bosque?" · "+esc(String(x.bosque).toLowerCase()):""}</span>${x.nota?`<br><small>⚠️ ${esc(x.nota)}</small>`:""}
       <p class="h" style="margin:4px 0 0">Zona de unos 20 km: busca dentro el bosque y la orientación buenos.</p>
       <div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(x.lat.toFixed(5),x.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-zoom>🔎 Ver de cerca</button></div>`;
-    const m=L.marker([x.lat,x.lon],{icon:ic,zIndexOffset:-500}).bindPopup(html);
-    m.on("popupopen",e=>{const z=e.popup.getElement().querySelector("[data-zoom]");if(z)z.onclick=()=>MAP.setView([x.lat,x.lon],12);});RECO_L.addLayer(m);});
+    const m=L.marker([x.lat,x.lon],{icon:ic,zIndexOffset:-500});
+    m.on("click",()=>infoMapa(html,d=>{const z=d.querySelector("[data-zoom]");if(z)z.onclick=()=>MAP.setView([x.lat,x.lon],12);}));RECO_L.addLayer(m);});
 }
 /* Bosque de cada sitio (Mapa Forestal), una vez y se guarda: si no hay bosque o no es el suyo, baja el % */
 async function cargarBosques(sitios,luego){
@@ -644,6 +647,8 @@ function extrasMapInit(){
   MAP.on("overlayremove",e=>{if(e.layer===HEAT_L)showHeatPanel(false);});
   MAP.on("overlayadd",e=>{if(e.layer===RECO_L)pintarReco();if(e.layer===PINTAN_L)pintarPintan();});
   if(!LS.get("pintanVisto",false)){PINTAN_L.addTo(MAP);LS.set("pintanVisto",true);pintarPintan();}
+  // Las zonas del nordeste se vuelven a enseñar una vez (ahora salen por todo el nordeste, también Cataluña)
+  if(!LS.get("recoVisto2",false)){if(!MAP.hasLayer(RECO_L))RECO_L.addTo(MAP);LS.set("recoVisto2",true);pintarReco();}
   // Las zonas recomendadas salen de entrada (luego se pueden quitar en el botón de capas)
   if(!LS.get("recoVisto",false)){RECO_L.addTo(MAP);LS.set("recoVisto",true);}
   pintarReco();

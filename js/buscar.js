@@ -74,7 +74,7 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
   progreso("");pintarZona(c,radio,r,resEl);
 }
 /* Calcula los mejores puntos de una zona (sin dibujar nada): lo usan «Buscar sitios» y «Lo mejor del nordeste» */
-async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos){
+async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos,regional){
   const especies=[...new Set(sel.flatMap(k=>k==="Boletus (todos)"?BOLETUS:[k]))];
   progreso("Mirando la lluvia y la temperatura de la zona…");
   // Rejilla de puntos dentro del círculo. Para distancias grandes se hace en dos pasadas:
@@ -97,7 +97,9 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos){
     // Que no salgan todos los puntos pegados: como mucho uno por cada ~15 km
     cand.sort((a,b)=>b.prob-a.prob);const sep=[];cand.forEach(x=>{if(!sep.some(y=>PREV.kmEntre(x,y)<Math.max(8,celda/3)))sep.push(x);});cand=sep;}
   cand.sort((a,b)=>b.prob-a.prob);
-  const top=cand.slice(0,14).filter(x=>x.prob>=12);
+  // Modo «todo el nordeste»: el mejor punto de cada comarca (~45 km), para que salgan Cataluña, Soria, Teruel… y no solo lo mejor de una zona
+  let top;if(regional){const vistas={};top=cand.filter(x=>{const k=Math.floor(x.lat/.4)+","+Math.floor(x.lon/.55);if(vistas[k]||x.prob<12)return false;vistas[k]=1;return true;}).slice(0,32);}
+  else top=cand.slice(0,14).filter(x=>x.prob>=12);
   if(!top.length)return null;
   progreso("Mirando el bosque y la tierra de los mejores puntos…");
   let n=0;
@@ -112,7 +114,7 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos){
     x.prob=Math.round(x.prob*f);}
   top.sort((a,b)=>b.prob-a.prob);
   // Variedad: como mucho 3 puntos de la misma seta
-  const cuenta={};return top.filter(x=>x.prob>=10&&(cuenta[x.especie]=(cuenta[x.especie]||0)+1)<=3).slice(0,8).map(x=>{const {w,d,...resto}=x;return resto;});
+  const cuenta={};return top.filter(x=>x.prob>=10&&(cuenta[x.especie]=(cuenta[x.especie]||0)+1)<=(regional?12:3)).slice(0,regional?32:8).map(x=>{const {w,d,...resto}=x;return resto;});
 }
 /* Dibuja en el mapa los puntos de calcularZona y su lista */
 function pintarZona(c,radio,buenos,resEl){

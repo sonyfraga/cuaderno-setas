@@ -94,8 +94,8 @@ function pintarPintan(){
     const top=p.especies[0];const sp=top?top.especie.replace(/ \(.*\)/,"").replace(/^Boletus .*/,"boletus").toLowerCase():"";
     const ic=L.divIcon({className:"recopin pintan",html:`<span style="background:${col(p.max)}">${p.max}% ${esc(sp)}</span>`,iconSize:[140,26],iconAnchor:[70,13]});
     const m=L.marker([s.lat,s.lon],{icon:ic,zIndexOffset:500});
-    m.bindPopup(`<b>${esc(nombreDe(s))} · ${p.max}%</b><br><span class="h">${esc(PREV.semaforo(p.max).t)}${top?" · la que más: "+esc(top.especie.replace(/ \(.*\)/,"")):""}</span><div class="btns" style="margin-top:6px"><button class="btn small primary" data-ficha>Ver el sitio</button></div>`);
-    m.on("popupopen",e=>{const b=e.popup.getElement().querySelector("[data-ficha]");if(b)b.onclick=()=>openSitio(i);});PINTAN_L.addLayer(m);});
+    const html=`<b>🎯 ${esc(nombreDe(s))} · ${p.max}%</b><br><span class="h">${esc(PREV.semaforo(p.max).t)}${top?" · la que más: "+esc(top.especie.replace(/ \(.*\)/,"")):""}${top&&top.hoy.viento!=null?" · 💨 viento "+top.hoy.viento+" km/h":""}</span><div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(s.lat.toFixed(5),s.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-ficha>Ver todo del sitio</button></div>`;
+    m.on("click",()=>infoMapa(html,d=>{d.querySelector("[data-ficha]").onclick=()=>openSitio(i);}));PINTAN_L.addLayer(m);});
 }
 
 /* ---------- 5. Historial del sitio, año a año ---------- */
@@ -108,4 +108,13 @@ function historialSitioHTML(recs){
     const esp={};l.forEach(r=>{const k=r.especie.replace(/ \(.*\)/,"");esp[k]=(esp[k]||0)+1;});
     const meses=[...new Set(l.map(r=>new Date(r.fecha).toLocaleDateString("es-ES",{month:"long"})))];
     return `<div class="member"><div class="n">Temporada ${t}-${String(+t+1).slice(2)}<small>${dias} día${dias>1?"s":""}${kg?" · 🧺 "+fk(kg)+" kg":""} · ${esc(meses.join(", "))}</small><small>🍄 ${Object.entries(esp).sort((a,b)=>b[1]-a[1]).map(([e,n])=>esc(e)+(n>1?` (${n})`:"")).join(", ")}</small></div></div>`;}).join("")}</div>`;
+}
+
+/* ---------- Ficha pequeña abajo del mapa (en vez de la ventana flotante) ---------- */
+function infoMapa(html,bind){
+  let d=document.getElementById("infomapa");
+  if(!d){d=document.createElement("div");d.id="infomapa";d.className="infomapa";document.getElementById("mapWrap").appendChild(d);
+    L.DomEvent.disableClickPropagation(d);MAP.on("click",()=>{d.hidden=true;});}
+  d.innerHTML=`<button type="button" class="x" aria-label="Cerrar">✕</button>${html}`;d.hidden=false;
+  d.querySelector(".x").onclick=()=>{d.hidden=true;};if(bind)bind(d);
 }

@@ -422,3 +422,6 @@ details.guia[open]{padding-bottom:12px}
 .pw .ojo{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:48px;height:44px;border:0;background:transparent;font-size:1.3rem;cursor:pointer;border-radius:12px}
 .recopin{display:flex;justify-content:center}.recopin span{display:inline-block;color:#fff;font-weight:800;font-size:.78rem;border-radius:999px;padding:4px 8px;border:2px dashed rgba(255,255,255,.85);box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap}
 .mapbtn.on{background:#1a73e8;color:#fff}
+
+.infomapa{position:absolute;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:1000;background:#fff;color:#1f2b22;border-radius:18px;padding:12px 44px 12px 14px;box-shadow:var(--shadow-lg);font-size:.92rem;max-width:520px;margin:0 auto}
+.infomapa .x{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:0;background:var(--surface2);font-weight:800;cursor:pointer}
