@@ -66,8 +66,15 @@ function panelBuscar(){
     p.querySelector("#bgo").disabled=false;};
 }
 async function buscarSitios(c,sel,radio,off,progreso,resEl){
+  resEl.innerHTML="";BUS_L.clearLayers();
+  const r=await calcularZona(c,sel,radio,off,progreso);
+  if(!r){progreso("");resEl.innerHTML=`<p class="h">Ahora mismo no hay buenas condiciones para ${sel.map(buscaNombre).join(", ").toLowerCase()} por aquí (falta lluvia, hace frío o no es su época). Prueba otro día u otra zona.</p>`;return;}
+  progreso("");pintarZona(c,radio,r,resEl);
+}
+/* Calcula los mejores puntos de una zona (sin dibujar nada): lo usan «Buscar sitios» y «Lo mejor del nordeste» */
+async function calcularZona(c,sel,radio,off,progreso,Ngrueso){
   const especies=[...new Set(sel.flatMap(k=>k==="Boletus (todos)"?BOLETUS:[k]))];
-  progreso("Mirando la lluvia y la temperatura de la zona…");resEl.innerHTML="";BUS_L.clearLayers();
+  progreso("Mirando la lluvia y la temperatura de la zona…");
   // Rejilla de puntos dentro del círculo. Para distancias grandes se hace en dos pasadas:
   // una rejilla gruesa de toda la zona y luego otra fina alrededor de las 5 mejores (rápido y sin gastar de más).
   const rejilla=(cen,r,N,circ)=>{const dLat=r/111,dLon=r/(111*Math.cos(cen.lat*Math.PI/180)),o=[];
@@ -81,7 +88,7 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
     return best&&{...pt,w,elev:w.elev,...best,km:Math.round(PREV.kmEntre(pt,c))};}).filter(Boolean);
   let cand;
   if(radio<=40){const pts=rejilla(c,radio,8,true);cand=evalua(pts,await tiempo(pts));}
-  else{const N=10,pts=rejilla(c,radio,N,true);const gruesa=evalua(pts,await tiempo(pts)).sort((a,b)=>b.prob-a.prob);
+  else{const N=Ngrueso||10,pts=rejilla(c,radio,N,true);const gruesa=evalua(pts,await tiempo(pts)).sort((a,b)=>b.prob-a.prob);
     progreso("Afinando en las mejores zonas…");
     const celda=radio/N;const finos=gruesa.slice(0,5).flatMap(g=>rejilla(g,celda,3,false).filter(p=>PREV.kmEntre(p,g)>1));
     cand=gruesa.concat(evalua(finos,await tiempo(finos)));
@@ -89,7 +96,7 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
     cand.sort((a,b)=>b.prob-a.prob);const sep=[];cand.forEach(x=>{if(!sep.some(y=>PREV.kmEntre(x,y)<Math.max(8,celda/3)))sep.push(x);});cand=sep;}
   cand.sort((a,b)=>b.prob-a.prob);
   const top=cand.slice(0,14).filter(x=>x.prob>=12);
-  if(!top.length){progreso("");resEl.innerHTML=`<p class="h">Ahora mismo no hay buenas condiciones para ${sel.map(buscaNombre).join(", ").toLowerCase()} por aquí (falta lluvia, hace frío o no es su época). Prueba otro día u otra zona.</p>`;return;}
+  if(!top.length)return null;
   progreso("Mirando el bosque y la tierra de los mejores puntos…");
   let n=0;
   for(const x of top){n++;progreso(`Mirando el bosque y la tierra… (${n} de ${top.length})`);
@@ -102,7 +109,11 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
     if(x.tierra){const ft=PREV.factorTierra(x.especie,x.tierra);f*=ft;if(ft<.7)x.nota=(x.nota?x.nota+" · ":"")+"Tierra que no es la suya";}
     x.prob=Math.round(x.prob*f);}
   top.sort((a,b)=>b.prob-a.prob);
-  const buenos=top.filter(x=>x.prob>=10).slice(0,8);progreso("");
+  // Variedad: como mucho 3 puntos de la misma seta
+  const cuenta={};return top.filter(x=>x.prob>=10&&(cuenta[x.especie]=(cuenta[x.especie]||0)+1)<=3).slice(0,8).map(x=>{const {w,d,...resto}=x;return resto;});
+}
+/* Dibuja en el mapa los puntos de calcularZona y su lista */
+function pintarZona(c,radio,buenos,resEl){
   const col=p=>p>=60?"#3f9a4e":p>=35?"#e3a21a":"#c9573f";
   BUS_L.addLayer(L.circle([c.lat,c.lon],{radius:radio*1000,color:"#a8571f",weight:1,dashArray:"4 6",fill:false,interactive:false}));
   buenos.forEach((x,k)=>{

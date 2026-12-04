@@ -70,6 +70,36 @@ async function buscarPueblos(sitios,luego){
     await new Promise(r=>setTimeout(r,1100));}
   LS.set("geonom",cache);buscarPueblos._busy=0;if(hay&&luego)luego();
 }
+/* ---- Lo mejor de todo el nordeste: no solo tus sitios. Rejilla de Soria a Girona y de Navarra a Vinaròs, cada 12 h ---- */
+const NE={lat:41.75,lon:.3,radio:300,nombre:"el nordeste"};
+const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
+const neClave=()=>neSel().join(",")+"|"+new Date().toISOString().slice(0,10);
+function htmlNordeste(){
+  const c=neCache();const ok=!!c;
+  const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Soria, Navarra, Pirineo, Cataluña, Teruel y Castellón</small>`;
+  if(!ok)return tit+`<p class="h">${navigator.onLine?"Buscando los mejores sitios de toda la zona… (tarda un minuto)":"Se buscará cuando haya conexión."}</p>`;
+  if(!c.lista.length)return tit+`<p class="h">Ahora mismo no hay buenas condiciones en ningún sitio de la zona para lo que buscas.</p>`;
+  const col=p=>PREV.semaforo(p).c;
+  return tit+`<div class="nelist">${c.lista.map((x,k)=>`<button type="button" class="nerow" data-ne="${k}"><b class="semtx ${col(x.prob)}">${x.prob}%</b><span>${esc(x.especie.replace(/ \(.*\)/,""))}${(n=>n?" · "+esc(n):"")(LS.get("geonom",{})[geoClave(x)])}<small>${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</small></span></button>`).join("")}</div>
+  <p class="h">Toca uno para verlo en el mapa. Cada punto resume una zona de unos 20 km: dentro, busca el bosque y la orientación buenos.</p>`;
+}
+function neCache(){const t=LS.get("nordeste2",{})[neClave()];return t&&Date.now()-t.at<12*3600e3?t:null;}
+function bindNordeste(el){el.querySelectorAll("[data-ne]").forEach(b=>b.onclick=()=>{const c=neCache();if(!c)return;const x=c.lista[+b.dataset.ne];
+  setTab("mapa");setTimeout(()=>{if(!BUS_L)return;BUS_L.clearLayers();pintarZona(NE,NE.radio,c.lista,document.createElement("div"));const m=c.lista[+b.dataset.ne]._m;MAP.setView([x.lat,x.lon],11);if(m)m.openPopup();},300);});}
+async function cargarNordeste(luego){
+  const fr={lat:41.52,lon:.35};const nombres=l=>buscarPueblos(l.map(x=>({auto:true,lat:x.lat,lon:x.lon,nombre:"Sitio sin nombre"})),luego);
+  const c=neCache();if(c){nombres(c.lista);return;}
+  // Espera a que dejes de tocar las setas elegidas antes de buscar (cada búsqueda mira ~150 puntos)
+  clearTimeout(cargarNordeste._t);const clave=neClave();
+  cargarNordeste._t=setTimeout(async()=>{
+    if(cargarNordeste._busy||!navigator.onLine||clave!==neClave())return;cargarNordeste._busy=1;luego&&luego();
+    try{const l=await calcularZona(NE,neSel(),NE.radio,0,()=>{},12)||[];
+      const lista=l.map(x=>({lat:x.lat,lon:x.lon,prob:x.prob,especie:x.especie,elev:x.elev,terreno:x.terreno||"",bosque:x.bosque,tierra:x.tierra,nota:x.nota,km:Math.round(PREV.kmEntre(x,fr))}));
+      const t=LS.get("nordeste2",{});t[clave]={at:Date.now(),lista};
+      Object.keys(t).sort((a,b)=>t[b].at-t[a].at).slice(6).forEach(k=>delete t[k]);LS.set("nordeste2",t);nombres(lista);}catch(e){}
+    cargarNordeste._busy=0;luego&&luego();
+  },3000);
+}
 /* Bosque de cada sitio (Mapa Forestal), una vez y se guarda: si no hay bosque o no es el suyo, baja el % */
 async function cargarBosques(sitios,luego){
   const c=LS.get("bosque",{});const faltan=sitios.filter(s=>!c[s.lat.toFixed(2)+","+s.lon.toFixed(2)]);
@@ -128,6 +158,7 @@ async function fillPrev(){
     el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><span class="btns" style="gap:6px"><button class="btn small ghost" id="dicenBtn">👂 Me han dicho</button><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></span></div>
       ${viejo?`<p class="h">Sin conexión: previsión de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
       ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
+      <div id="nordeste" class="nordeste">${htmlNordeste()}</div>
       <div class="buscar"><b>¿Qué setas buscas?</b><div class="chips fchips"><button class="chip" data-bus="" aria-pressed="${!bus.length}">Todas</button>${BUSCAR.map(([k,n])=>`<button class="chip" data-bus="${esc(k)}" aria-pressed="${bus.includes(k)}">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
         ${bus.length?`<p class="h">Puedes marcar varias. El % de cada sitio es solo para: <b>${bus.map(buscaNombre).map(esc).join(", ")}</b>.</p>`:`<p class="h">Marca las setas que vas a buscar y verás dónde tienen más posibilidades.</p>`}</div>
       <div class="seg prevord"><button data-po="prob" aria-pressed="${orden!=="lluvia"}">🍄 Más probables</button><button data-po="lluvia" aria-pressed="${orden==="lluvia"}">🌧️ Más lluvia</button></div>
@@ -149,6 +180,7 @@ async function fillPrev(){
     buscarPueblos(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
     cargarTierras(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
     cargarBosques(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
+    bindNordeste(el);cargarNordeste(()=>{const n=el.querySelector("#nordeste");if(n){n.innerHTML=htmlNordeste();bindNordeste(el);}});
     el.querySelectorAll("[data-po]").forEach(b=>b.onclick=()=>{LS.set("prev_orden",b.dataset.po);pintar(d,viejo);});
     el.querySelectorAll("[data-bus]").forEach(b=>b.onclick=()=>{const k=b.dataset.bus;let v=buscaSel();v=!k?[]:v.includes(k)?v.filter(x=>x!==k):[...v,k];LS.set("prev_buscar",v);pintar(d,viejo);guardarAvisosCfg();});
   };
