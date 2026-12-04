@@ -41,7 +41,7 @@ function panelBuscar(){
     <span class="fieldlabel">¿Dónde?</span>
     <div class="btns" style="gap:6px"><button type="button" class="btn small" id="baq">🎯 Cerca de mí</button><button type="button" class="btn small" id="bvi">🗺️ Donde miro en el mapa</button></div>
     <div id="blug"></div><p class="h" id="bdonde"></p>
-    <div class="frow2"><label>Distancia<select id="brad">${[10,15,25,40].map(v=>`<option value="${v}"${v===BUS_F.r?" selected":""}>hasta ${v} km</option>`).join("")}</select></label>
+    <div class="frow2"><label>Distancia<select id="brad">${[10,15,25,40,80,150,250,400].map(v=>`<option value="${v}"${v===BUS_F.r?" selected":""}>hasta ${v} km</option>`).join("")}</select></label>
     <label>Día<select id="boff">${diasBuscar().map(([k,t])=>`<option value="${k}"${k===BUS_F.off?" selected":""}>${t}</option>`).join("")}</select></label></div>
     <button type="button" class="btn primary" id="bgo">Buscar</button>
     <p class="h" id="bmsg"></p><div id="bres"></div></div>`;
@@ -68,15 +68,25 @@ function panelBuscar(){
 async function buscarSitios(c,sel,radio,off,progreso,resEl){
   const especies=[...new Set(sel.flatMap(k=>k==="Boletus (todos)"?BOLETUS:[k]))];
   progreso("Mirando la lluvia y la temperatura de la zona…");resEl.innerHTML="";BUS_L.clearLayers();
-  const N=8,dLat=radio/111,dLon=radio/(111*Math.cos(c.lat*Math.PI/180));const pts=[];
-  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const p={lat:c.lat-dLat+2*dLat*(j+.5)/N,lon:c.lon-dLon+2*dLon*(i+.5)/N};if(PREV.kmEntre(p,c)<=radio*1.05)pts.push(p);}
-  const ws=await withTimeout(PREV.tiempoSitios(pts),25000);
-  const senal=pt=>senalSitio(pt);
-  let cand=pts.map((pt,k)=>{const w=ws[k];if(!w)return null;const s=senal(pt);let best=null;
+  // Rejilla de puntos dentro del círculo. Para distancias grandes se hace en dos pasadas:
+  // una rejilla gruesa de toda la zona y luego otra fina alrededor de las 5 mejores (rápido y sin gastar de más).
+  const rejilla=(cen,r,N,circ)=>{const dLat=r/111,dLon=r/(111*Math.cos(cen.lat*Math.PI/180)),o=[];
+    for(let j=0;j<N;j++)for(let i=0;i<N;i++){const p={lat:cen.lat-dLat+2*dLat*(j+.5)/N,lon:cen.lon-dLon+2*dLon*(i+.5)/N};if(!circ||PREV.kmEntre(p,c)<=radio*1.05)o.push(p);}return o;};
+  const tiempo=async pts=>{const tr=[];for(let i=0;i<pts.length;i+=60)tr.push(pts.slice(i,i+60));return (await Promise.all(tr.map(t=>withTimeout(PREV.tiempoSitios(t),30000)))).flat();};
+  const evalua=(pts,ws)=>pts.map((pt,k)=>{const w=ws[k];if(!w||w.elev===0)return null;const s=senalSitio(pt);let best=null;
     especies.forEach(e=>{const i=Math.min(w.hoy+off,w.dias.length-1);const d=PREV.probDia(w,i,e);const sg=s.especies[e]||(/boletus/i.test(e)?s.especies.Boletus:null);
       let pr=d.prob;if(sg&&sg.tipo==="cogido")pr=Math.min(92,Math.max(pr+20,65));else if(sg&&sg.tipo==="sale")pr=Math.min(90,pr+10);else if(sg&&sg.tipo==="dicen")pr=Math.min(85,pr+10);else if(sg&&sg.tipo==="poco")pr=Math.round(pr*.4);else if(s.general==="baja")pr=Math.round(pr*.55);
+      pr=Math.round(pr*PREV.factorHabitat(e,null,w.elev));
       if(!best||pr>best.prob)best={prob:pr,especie:e,d};});
     return best&&{...pt,w,elev:w.elev,...best,km:Math.round(PREV.kmEntre(pt,c))};}).filter(Boolean);
+  let cand;
+  if(radio<=40){const pts=rejilla(c,radio,8,true);cand=evalua(pts,await tiempo(pts));}
+  else{const N=10,pts=rejilla(c,radio,N,true);const gruesa=evalua(pts,await tiempo(pts)).sort((a,b)=>b.prob-a.prob);
+    progreso("Afinando en las mejores zonas…");
+    const celda=radio/N;const finos=gruesa.slice(0,5).flatMap(g=>rejilla(g,celda,3,false).filter(p=>PREV.kmEntre(p,g)>1));
+    cand=gruesa.concat(evalua(finos,await tiempo(finos)));
+    // Que no salgan todos los puntos pegados: como mucho uno por cada ~15 km
+    cand.sort((a,b)=>b.prob-a.prob);const sep=[];cand.forEach(x=>{if(!sep.some(y=>PREV.kmEntre(x,y)<Math.max(8,celda/3)))sep.push(x);});cand=sep;}
   cand.sort((a,b)=>b.prob-a.prob);
   const top=cand.slice(0,14).filter(x=>x.prob>=12);
   if(!top.length){progreso("");resEl.innerHTML=`<p class="h">Ahora mismo no hay buenas condiciones para ${sel.map(buscaNombre).join(", ").toLowerCase()} por aquí (falta lluvia, hace frío o no es su época). Prueba otro día u otra zona.</p>`;return;}
@@ -88,7 +98,7 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
     let f=1;const sinB=SIN_BOSQUE.includes(x.especie);
     if(x.bosque===""&&!sinB){f*=.25;x.nota="Sin bosque";}
     else if(x.bosque&&AFIN[x.especie]&&!AFIN[x.especie].test(x.bosque+" "+x.arb.join(" "))){f*=.6;x.nota="Bosque que no es el suyo";}
-    {const fa=PREV.factorHabitat(x.especie,null,x.elev);if(fa<.7){f*=fa;x.nota=(x.nota?x.nota+" · ":"")+"Demasiado bajo para ella";}}
+    {const fa=PREV.factorHabitat(x.especie,null,x.elev);if(fa<.7)x.nota=(x.nota?x.nota+" · ":"")+"Demasiado bajo para ella";}
     if(x.tierra){const ft=PREV.factorTierra(x.especie,x.tierra);f*=ft;if(ft<.7)x.nota=(x.nota?x.nota+" · ":"")+"Tierra que no es la suya";}
     x.prob=Math.round(x.prob*f);}
   top.sort((a,b)=>b.prob-a.prob);
@@ -103,7 +113,7 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
     const m=L.marker([x.lat,x.lon],{icon:ic}).bindPopup(html);m.on("popupopen",e=>{const z=e.popup.getElement().querySelector("[data-zoom]");if(z)z.onclick=()=>MAP.setView([x.lat,x.lon],14);});BUS_L.addLayer(m);x._m=m;});
   MAP.fitBounds(L.latLng(c.lat,c.lon).toBounds(radio*2000),{padding:[20,20]});
   resEl.innerHTML=buenos.length?`<span class="fieldlabel">Mejores puntos (toca para verlo)</span><div class="busres">${buenos.map((x,k)=>`<button type="button" data-k="${k}"><b style="color:${col(x.prob)}">${x.prob}%</b> ${esc(x.especie.replace(/ \(.*\)/,""))} · ${x.km} km${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</button>`).join("")}</div>
-    <p class="h">Cada punto resume una zona de 2-4 km: busca dentro el bosque y la orientación buenos. Mira también si hace falta permiso.</p>`:`<p class="h">Hay algo de lluvia, pero por aquí no hay bosque adecuado. Prueba otra zona.</p>`;
+    <p class="h">Cada punto resume una zona de ${radio<=40?"2-4":"unos "+Math.round(radio/15)} km: busca dentro el bosque y la orientación buenos. Mira también si hace falta permiso.</p>`:`<p class="h">Hay algo de lluvia, pero por aquí no hay bosque adecuado. Prueba otra zona.</p>`;
   resEl.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const x=buenos[+b.dataset.k];const p=document.getElementById("buspanel");if(p&&p._mini)p._mini(true);MAP.setView([x.lat,x.lon],13);x._m.openPopup();});
   resEl.scrollIntoView({block:"start",behavior:"smooth"});
 }
