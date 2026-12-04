@@ -405,3 +405,12 @@ details.guia[open]{padding-bottom:12px}
 .nelist{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .nerow{display:flex;gap:10px;align-items:center;text-align:left;background:var(--surface2);border:0;border-radius:var(--r-sm);padding:8px 10px;color:var(--fg);font:inherit;cursor:pointer}
 .nerow b{min-width:42px;font-size:1.05rem}.nerow span{display:flex;flex-direction:column}.nerow small{color:var(--muted);font-size:.78rem}
+
+/* Cámara dentro del cuaderno */
+.camapp{position:fixed;inset:0;z-index:3000;background:#000;display:flex;flex-direction:column}
+.camapp video{flex:1;min-height:0;width:100%;object-fit:cover;background:#000}
+.camapp .camtx{position:absolute;left:16px;right:16px;top:40%;color:#fff;text-align:center;font-weight:700;font-size:1.05rem}
+.camapp .cambar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px calc(20px + env(safe-area-inset-bottom,0px));background:#000}
+.camapp .cambar .btn{min-width:96px}
+.camapp .shot{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:var(--seta);box-shadow:0 0 0 4px rgba(255,255,255,.25);cursor:pointer}
+.camapp .shot:active{transform:scale(.92)}

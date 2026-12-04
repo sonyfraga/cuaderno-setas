@@ -607,15 +607,42 @@ function openDetail(id,g){
 }
 function closeSheet(){const sh=$("#sheet");if(PICK){PICK.remove();PICK=null;}sh.hidden=true;sh.innerHTML="";}
 
-/* Fotos: si el móvil no llega a abrir la cámara o la galería, explicarlo en vez de no hacer nada */
+/* Fotos. «Hacer foto» usa la cámara dentro del propio cuaderno (no depende del selector de Android, que en algunos móviles no se abre).
+   Galería y archivos usan el selector del móvil; si no llega a abrirse, se explica en vez de no hacer nada. */
 const EN_OTRA_APP=/; wv\)|FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\//i.test(navigator.userAgent);
-function vigilaFoto(sels,msg){
+function camaraApp(onFile,id){
+  return new Promise(async resolve=>{
+    let st=null;let cara="environment";
+    const w=document.createElement("div");w.className="camapp";
+    w.innerHTML=`<video playsinline autoplay muted></video><p class="camtx">Abriendo la cámara…</p>
+      <div class="cambar"><button type="button" class="btn ghost" data-x>Cancelar</button><button type="button" class="shot" aria-label="Hacer la foto" data-s></button><button type="button" class="btn ghost" data-f aria-label="Cambiar de cámara">🔄</button></div>`;
+    document.body.appendChild(w);const v=w.querySelector("video"),tx=w.querySelector(".camtx");
+    const parar=()=>{if(st)st.getTracks().forEach(t=>t.stop());st=null;};
+    const cerrar=ok=>{parar();w.remove();resolve(ok);};
+    const abrir=async()=>{parar();tx.hidden=false;tx.textContent="Abriendo la cámara…";
+      try{st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:cara},width:{ideal:2560},height:{ideal:1920}}});v.srcObject=st;await v.play().catch(()=>{});tx.hidden=true;}
+      catch(e){tx.textContent=e&&e.name==="NotAllowedError"?"El móvil no deja usar la cámara. Toca Cancelar y prueba «De la galería».":"No se ha podido abrir la cámara. Toca Cancelar y prueba «De la galería».";}};
+    w.querySelector("[data-x]").onclick=()=>cerrar(false);
+    w.querySelector("[data-f]").onclick=()=>{cara=cara==="environment"?"user":"environment";abrir();};
+    w.querySelector("[data-s]").onclick=async()=>{if(!st||!v.videoWidth)return;
+      let blob=null;const tr=st.getVideoTracks()[0];
+      try{if(window.ImageCapture&&cara==="environment")blob=await new ImageCapture(tr).takePhoto();}catch(e){blob=null;}
+      if(!blob){const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);blob=await new Promise(r=>c.toBlob(r,"image/jpeg",0.92));}
+      if(!blob)return;if(navigator.vibrate)navigator.vibrate(15);
+      const file=new File([blob],"foto-"+Date.now()+".jpg",{type:blob.type||"image/jpeg"});
+      cerrar(true);onFile({target:{files:[file],id}});};
+    abrir();
+  });
+}
+function vigilaFoto(sels,msg,onFile){
   if(EN_OTRA_APP&&msg)msg.innerHTML='<span class="err">Has abierto el cuaderno dentro de otra aplicación (por ejemplo desde un enlace de WhatsApp) y ahí no deja poner fotos. Ábrelo desde su icono 🍄 en la pantalla del móvil, o en Chrome.</span>';
   sels.forEach(sel=>{const inp=document.querySelector(sel);if(!inp)return;
+    if(inp.hasAttribute("capture")&&onFile&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+      inp.addEventListener("click",e=>{e.preventDefault();camaraApp(onFile,inp.id);});return;}
     inp.addEventListener("click",()=>{let fuera=false;const salio=()=>{fuera=true;};
       window.addEventListener("blur",salio,{once:true});document.addEventListener("visibilitychange",salio,{once:true});
       setTimeout(()=>{window.removeEventListener("blur",salio);document.removeEventListener("visibilitychange",salio);
-        if(!fuera&&!inp.files.length&&msg&&document.body.contains(inp))msg.innerHTML='<span class="err">Parece que no se ha abierto. Cierra el cuaderno del todo (desliza la app hacia arriba en las apps recientes) y vuelve a abrirlo. Prueba también con «📁 Desde archivos». En Xiaomi: Ajustes → Aplicaciones → Administrar aplicaciones → Chrome → Otros permisos → activa «Mostrar ventanas emergentes mientras se ejecuta en segundo plano».</span>';
+        if(!fuera&&!inp.files.length&&msg&&document.body.contains(inp))msg.innerHTML='<span class="err">El móvil no ha abierto las fotos. Usa «📷 Hacer foto», que abre la cámara aquí mismo. Si necesitas una foto que ya tienes, avísame.</span>';
       },2500);});
   });
 }
@@ -703,7 +730,7 @@ function drawForm(){
       const fd=ex&&exifDate(ex.fecha);if(fd&&fromGallery&&!F._edit){F._fechaLocal=fd;parts.push("fecha");}
       drawForm();$("#exifmsg").textContent=parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:"Foto lista.";if(parts.length){autoWeather(true);autoTerreno();}
     }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
-  $("#cam").onchange=onFile;$("#gal").onchange=onFile;$("#arch").onchange=onFile;vigilaFoto(["#cam","#gal","#arch"],$("#exifmsg"));
+  $("#cam").onchange=onFile;$("#gal").onchange=onFile;$("#arch").onchange=onFile;vigilaFoto(["#cam","#gal","#arch"],$("#exifmsg"),onFile);
   const nf=$("#nofoto");if(nf)nf.onclick=()=>{collect();F._fotoData="";F._fotoChanged=true;drawForm();};
   $("#spg").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;$("#spg").querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#especie").value=b.dataset.sp;if(navigator.vibrate)navigator.vibrate(10);};
   $("#altitud").oninput=()=>{F._altManual=true;};$("#orientacion").onchange=()=>{F._oriManual=true;};
