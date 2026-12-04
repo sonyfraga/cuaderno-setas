@@ -48,6 +48,7 @@ function openSalidas(){
     const top=Object.entries(sp).sort((a,b)=>b[1]-a[1]).slice(0,3);const mejor=l.slice().sort((a,b)=>kg(b.recs)-kg(a.recs))[0];
     sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>🥾 Mis salidas</h2></div></header>
     <div class="wrap det">
+      <div class="seg" id="salv"><button aria-pressed="true">🥾 Salidas</button><button data-v="cal">📅 Calendario</button><button data-v="res">⚖️ Kilos y resumen</button></div>
       ${temps.length>1?`<div class="chips">${temps.map(t=>`<button class="chip" data-t="${t}" aria-pressed="${t===sel}">Temporada ${t}-${String(t+1).slice(2)}</button>`).join("")}</div>`:""}
       <section class="hero"><h2>Temporada ${sel}-${String(sel+1).slice(2)}</h2>
         <div class="stats"><span class="stat"><b>${l.length}</b>${l.length===1?"día":"días"}</span><span class="stat"><b>${fk(tk)}</b>kg</span>${km?`<span class="stat"><b>${fk(km)}</b>km andados</span>`:""}${mn?`<span class="stat"><b>${String(Math.round(mn/6)/10).replace(".",",")}</b>horas en el monte</span>`:""}</div>
@@ -60,6 +61,7 @@ function openSalidas(){
     </div>`;
     sh.hidden=false;sh.querySelector("[data-close]").onclick=closeSheet;
     sh.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{sel=+b.dataset.t;pinta();});
+    sh.querySelectorAll("#salv [data-v]").forEach(b=>b.onclick=()=>openCalendario(b.dataset.v));
   };
   pinta();sh.scrollTop=0;
 }

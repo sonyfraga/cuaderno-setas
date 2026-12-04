@@ -72,17 +72,19 @@ async function buscarPueblos(sitios,luego){
   LS.set("geonom",cache);buscarPueblos._busy=0;if(hay&&luego)luego();
 }
 /* ---- Lo mejor de todo el nordeste: no solo tus sitios. Rejilla de Soria a Girona y de Navarra a Vinaròs, cada 12 h ---- */
-const NE={lat:41.75,lon:.3,radio:300,nombre:"el nordeste"};
+const NE={lat:41.75,lon:.1,radio:330,nombre:"el nordeste"};
 /* Zonas donde soléis ir: se miran siempre, además de la rejilla */
 const NE_FIJOS=[
   // Cataluña: Val d'Aran, Pallars, Alt Urgell, Cerdanya, Solsonès, Berguedà, Ripollès, Garrotxa, Montseny, Prades, Ports
   {lat:42.72,lon:.80},{lat:42.42,lon:1.13},{lat:42.30,lon:1.45},{lat:42.38,lon:1.90},{lat:42.03,lon:1.52},{lat:42.15,lon:1.85},{lat:42.25,lon:2.20},{lat:42.15,lon:2.50},{lat:41.77,lon:2.40},{lat:41.35,lon:1.02},{lat:40.80,lon:.30},
+  // Aragón: Moncayo, Guara, Ordesa, Benasque, Javalambre · Navarra: Irati, Baztan, Aralar · País Vasco: Gorbea, Urkiola · La Rioja: Cebollera, Ezcaray · C. Valenciana: Penyagolosa, Ademuz
+  {lat:41.78,lon:-1.83},{lat:42.28,lon:-.20},{lat:42.65,lon:.00},{lat:42.60,lon:.52},{lat:40.10,lon:-1.00},{lat:42.98,lon:-1.15},{lat:43.15,lon:-1.50},{lat:42.98,lon:-2.00},{lat:43.03,lon:-2.78},{lat:43.10,lon:-2.65},{lat:42.05,lon:-2.65},{lat:42.30,lon:-3.00},{lat:40.22,lon:-.35},{lat:40.06,lon:-1.25},
   {lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
 const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
-const neClave=sel=>"r2|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
+const neClave=sel=>"r3|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
 function htmlNordeste(){
   const c=neCache();const ok=!!c;
-  const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Soria, Navarra, Pirineo, Cataluña, Albarracín, Maestrazgo y Castellón</small>`;
+  const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Aragón, Cataluña, Navarra, País Vasco, La Rioja, Soria, Teruel y Castellón-Valencia</small>`;
   if(!ok)return tit+`<p class="h">${navigator.onLine?"Buscando los mejores sitios de toda la zona… (tarda un minuto)":"Se buscará cuando haya conexión."}</p>`;
   if(!c.lista.length)return tit+`<p class="h">Ahora mismo no hay buenas condiciones en ningún sitio de la zona para lo que buscas.</p>`;
   const col=p=>PREV.semaforo(p).c;
@@ -389,14 +391,14 @@ function openCalendario(vista){
   if(vista)CAL_F.vista=vista;
   const sh=$("#sheet");
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Temporadas</h2></div></header>
-  <div class="wrap det"><div class="seg" id="calv"><button data-v="cal">📅 Calendario</button><button data-v="res">⚖️ Kilos y resumen</button></div>
+  <div class="wrap det"><div class="seg" id="calv"><button data-v="sal">🥾 Salidas</button><button data-v="cal">📅 Calendario</button><button data-v="res">⚖️ Kilos y resumen</button></div>
   <div class="seg" id="calo"><button data-o="mias">Mías</button><button data-o="grupo">Grupo</button><button data-o="todo">Todo</button></div>
   <div id="calbody"></div></div>`;
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
   const pint=()=>{sh.querySelectorAll("#calv button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===CAL_F.vista));sh.querySelectorAll("#calo button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.o===CAL_F.origen));
     $("#calbody").innerHTML=CAL_F.vista==="cal"?calendarioHTML(recsOrigen(CAL_F.origen)):resumenHTML(recsOrigen(CAL_F.origen));
     $("#calbody").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openDetail(b.dataset.open,b.dataset.g==="1"));};
-  sh.querySelectorAll("#calv button").forEach(b=>b.onclick=()=>{CAL_F.vista=b.dataset.v;pint();});
+  sh.querySelectorAll("#calv button").forEach(b=>b.onclick=()=>{if(b.dataset.v==="sal"){openSalidas();return;}CAL_F.vista=b.dataset.v;pint();});
   sh.querySelectorAll("#calo button").forEach(b=>b.onclick=()=>{CAL_F.origen=b.dataset.o;pint();});
   pint();
 }
@@ -625,8 +627,8 @@ function openGuia(){
 /* ====================== Enganches con la app ====================== */
 function extrasAccesos(){
   return `<div class="quick">
-    <button data-q="cal">📅<span>Calendario</span></button><button data-q="res">⚖️<span>Kilos</span></button>
-    <button data-q="sal">🥾<span>Salidas</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
+
+    <button data-q="sal">🥾<span>Salidas y kilos</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
 }
 function extrasDiario(v){
   v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,guia:openGuia,seg:openSalida})[b.dataset.q]());

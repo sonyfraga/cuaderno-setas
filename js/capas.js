@@ -131,7 +131,6 @@ function capasExtraOverlays(ov){
   add("🌳 Relieve LiDAR (se ven los árboles)",L.tileLayer(IDEE_WMTS("https://wmts-mapa-lidar.idee.es/lidar","EL.GridCoverageDSM"),{maxZoom:19,maxNativeZoom:18,minZoom:11,opacity:.8,attribution:IGN_ATT}),"lidar");
   add("🪨 Mapa geológico (tipo de roca)",L.tileLayer.wms(WMS_GEO,{layers:"1,2,3",format:"image/png",transparent:true,version:"1.1.1",opacity:.5,minZoom:9,maxZoom:19,attribution:"IGME"}),"geo");
   add("🥾 Senderos marcados",L.tileLayer("https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png",{maxZoom:19,maxNativeZoom:17,attribution:"waymarkedtrails.org"}),"senderos");
-  add('<span class="lc-title">Previsión</span><br>🍄 Mapa de probabilidad por especie',new ProbCapa(),"prob");
   const t2='<span class="lc-title">Lluvia</span><br>';
   add(t2+"🌧️ Lluvia de los últimos 7 días",new LluviaCapa(),"lluvia7","lluvia");
   add("📡 Radar: lluvia ahora mismo",radarCapa(),"radar");

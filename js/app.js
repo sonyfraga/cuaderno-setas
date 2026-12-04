@@ -439,7 +439,16 @@ function initMap(){
   (bases[pref.base]||bases["Mapa topográfico (IGN)"]).addTo(MAP);
   if(pref.on.includes("mine"))MINE_L.addTo(MAP);if(pref.on.includes("group"))GROUP_L.addTo(MAP);if(pref.on.includes("furgo")||!pref.furgoSeen)FURGO_L.addTo(MAP);
   Object.values(ovs).forEach(l=>{if(l._key&&pref.on.includes(l._key))l.addTo(MAP);});
-  L.control.layers(bases,ovs,{collapsed:true,position:"topright"}).addTo(MAP);
+  // Las capas que casi no se usan quedan escondidas tras «Más capas» (si estaban encendidas, se quedan)
+  const POCO=["radar","senderos","lidar","geo","pend","gpx","osm_lavan","osm_banos","curvas"];let CTL=null;
+  const montarCapas=abrir=>{if(CTL)MAP.removeControl(CTL);const mas=LS.get("masCapas",false);const o={},b={};let n=0;
+    Object.entries(ovs).forEach(([k,l])=>{if(mas||!POCO.includes(l._key)||MAP.hasLayer(l))o[k]=l;else n++;});
+    Object.entries(bases).forEach(([k,l])=>{if(mas||!/OpenTopoMap/.test(k)||MAP.hasLayer(l))b[k]=l;else n++;});
+    CTL=L.control.layers(b,o,{collapsed:true,position:"topright"}).addTo(MAP);
+    const list=CTL.getContainer().querySelector(".leaflet-control-layers-list");const bt=L.DomUtil.create("button","btn small ghost mascapas",list);bt.type="button";
+    bt.textContent=mas?"➖ Esconder las capas poco usadas":`➕ Más capas (${n})`;L.DomEvent.on(bt,"click",e=>{L.DomEvent.stop(e);LS.set("masCapas",!mas);montarCapas(true);});
+    if(abrir)CTL.expand();};
+  montarCapas();
   const save=()=>{const on=[];if(MAP.hasLayer(MINE_L))on.push("mine");if(MAP.hasLayer(GROUP_L))on.push("group");if(MAP.hasLayer(FURGO_L))on.push("furgo");Object.values(ovs).forEach(l=>{if(l._key&&MAP.hasLayer(l))on.push(l._key);});
     const base=Object.keys(bases).find(k=>MAP.hasLayer(bases[k]));LS.set("mapPrefs",{base,on,furgoSeen:true,satDef:true});};
   MAP.on("baselayerchange overlayadd overlayremove",save);

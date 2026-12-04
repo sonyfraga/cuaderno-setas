@@ -74,6 +74,15 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
   progreso("");pintarZona(c,radio,r,resEl);
 }
 /* Calcula los mejores puntos de una zona (sin dibujar nada): lo usan «Buscar sitios» y «Lo mejor del nordeste» */
+/* Zona aproximada del nordeste, solo para repartir los puntos por todas partes */
+function regionNE(la,lo){
+  if(la>=42.8&&lo<=-2.2)return "País Vasco";if(la>=41.9&&la<42.65&&lo<-1.9)return "La Rioja";if(la>=42.3&&lo<-.75)return "Navarra";
+  if(la<42&&lo<-1.8&&la>=41.05)return "Soria";if(la<39.7)return "Valencia";if(la<40.85&&lo>-.55)return "Castellón";
+  if(lo>=.45)return la>=41.9?"Pirineo catalán":"Cataluña";if(la>=41.9)return "Pirineo aragonés";if(la>=41.6&&lo>-.75)return "Huesca";
+  if(la>=41)return "Zaragoza";return "Teruel";}
+// Frontera con Francia (aprox.): los puntos al norte no cuentan en «todo el nordeste»
+const FRONTERA=[[-1.8,43.38],[-1.3,43.12],[-.7,42.88],[0,42.74],[.7,42.86],[1.4,42.62],[2,42.47],[3.2,42.45]];
+function enEspana(la,lo){if(lo<FRONTERA[0][0])return la<43.45;for(let i=1;i<FRONTERA.length;i++){const [x0,y0]=FRONTERA[i-1],[x1,y1]=FRONTERA[i];if(lo<=x1){return la<=y0+(y1-y0)*(lo-x0)/(x1-x0)+.03;}}return la<42.45&&lo<3.35;}
 async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos,regional){
   const especies=[...new Set(sel.flatMap(k=>k==="Boletus (todos)"?BOLETUS:[k]))];
   progreso("Mirando la lluvia y la temperatura de la zona…");
@@ -98,7 +107,10 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos,regional){
     cand.sort((a,b)=>b.prob-a.prob);const sep=[];cand.forEach(x=>{if(!sep.some(y=>PREV.kmEntre(x,y)<Math.max(8,celda/3)))sep.push(x);});cand=sep;}
   cand.sort((a,b)=>b.prob-a.prob);
   // Modo «todo el nordeste»: el mejor punto de cada comarca (~45 km), para que salgan Cataluña, Soria, Teruel… y no solo lo mejor de una zona
-  let top;if(regional){const vistas={};top=cand.filter(x=>{const k=Math.floor(x.lat/.4)+","+Math.floor(x.lon/.55);if(vistas[k]||x.prob<12)return false;vistas[k]=1;return true;}).slice(0,32);}
+  let top;if(regional){const vistas={};const celdas=cand.filter(x=>{if(!enEspana(x.lat,x.lon))return false;const k=Math.floor(x.lat/.4)+","+Math.floor(x.lon/.55);if(vistas[k]||x.prob<12)return false;vistas[k]=1;return true;});
+    // Primero lo mejor de cada provincia (que salgan todas las comunidades), luego el resto por porcentaje
+    const prov={};const prim=celdas.filter(x=>{const p=regionNE(x.lat,x.lon);prov[p]=(prov[p]||0)+1;return prov[p]<=2;});
+    top=[...prim,...celdas.filter(x=>!prim.includes(x))].slice(0,40);}
   else top=cand.slice(0,14).filter(x=>x.prob>=12);
   if(!top.length)return null;
   progreso("Mirando el bosque y la tierra de los mejores puntos…");
@@ -114,7 +126,7 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos,regional){
     x.prob=Math.round(x.prob*f);}
   top.sort((a,b)=>b.prob-a.prob);
   // Variedad: como mucho 3 puntos de la misma seta
-  const cuenta={};return top.filter(x=>x.prob>=10&&(cuenta[x.especie]=(cuenta[x.especie]||0)+1)<=(regional?12:3)).slice(0,regional?32:8).map(x=>{const {w,d,...resto}=x;return resto;});
+  const cuenta={};return top.filter(x=>x.prob>=10&&(cuenta[x.especie]=(cuenta[x.especie]||0)+1)<=(regional?40:3)).slice(0,regional?40:8).map(x=>{const {w,d,...resto}=x;return resto;});
 }
 /* Dibuja en el mapa los puntos de calcularZona y su lista */
 function pintarZona(c,radio,buenos,resEl){
