@@ -418,7 +418,7 @@ function overlayLayers(){
   BOSQUES.forEach(([n,layer,c],i)=>{
     const lab=`${i===0?'<span class="lc-title">Mapa Forestal (bosques)</span><br>':""}<i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${c};margin-right:4px"></i>${n}`;
     ov[lab]=L.tileLayer.wms("https://iepnb.gob.es/geoserver/foto_fija_mfe/wms",{layers:layer,format:"image/png",transparent:true,version:"1.3.0",opacity:.65,minZoom:8,maxZoom:19,attribution:'Mapa Forestal de España (MITECO)'});
-    ov[lab]._key=layer;
+    ov[lab]._key=layer;ov[lab]._ley="bosque:"+layer;
   });
   capasExtraOverlays(ov);extrasOverlays(ov);
   return ov;

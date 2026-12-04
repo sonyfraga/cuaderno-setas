@@ -113,7 +113,7 @@ function pintarLeyenda(){
     pend:`<b>Pendiente</b><div class="lg"><span><i style="background:#f4e04d"></i>10-20°</span><span><i style="background:#f39c33"></i>20-30°</span><span><i style="background:#e0452f"></i>30-40°</span><span><i style="background:#8b1a5a"></i>+40°</span></div>`,
     lluvia:`<b>Lluvia 7 días</b><div class="lg"><span><i style="background:rgb(173,216,255)"></i>3+</span><span><i style="background:rgb(56,140,214)"></i>10+</span><span><i style="background:rgb(40,110,200)"></i>25+</span><span><i style="background:rgb(90,60,190)"></i>50+</span><span><i style="background:rgb(150,40,150)"></i>100+ mm</span></div><small id="lluviaMax"></small>`
   };
-  const C=L.Control.extend({options:{position:"bottomleft"},onAdd(){const d=L.DomUtil.create("div","leyenda");d.innerHTML=[...LEY_ON].map(k=>D[k]).join("");L.DomEvent.disableClickPropagation(d);return d;}});
+  const C=L.Control.extend({options:{position:"bottomleft"},onAdd(){const d=L.DomUtil.create("div","leyenda");const bos=BOSQUES.filter(b=>LEY_ON.has("bosque:"+b[1]));d.innerHTML=[...LEY_ON].filter(k=>D[k]).map(k=>D[k]).join("")+(bos.length?`<b>Bosques</b><div class="lg" style="display:grid;gap:3px">${bos.map(([n,,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`+(MAP.getZoom()<8?"<small>Acerca el mapa para verlos</small>":""):"");L.DomEvent.disableClickPropagation(d);return d;}});
   LEY=new C();MAP.addControl(LEY);
 }
 
@@ -140,6 +140,7 @@ function capasExtraInit(){
   MAP.on("overlayadd",e=>{if(e.layer._ley){LEY_ON.add(e.layer._ley);pintarLeyenda();}});
   MAP.on("overlayremove",e=>{if(e.layer._ley){LEY_ON.delete(e.layer._ley);pintarLeyenda();}});
   MAP.eachLayer(l=>{if(l._ley)LEY_ON.add(l._ley);});pintarLeyenda();
+  let zAnt=MAP.getZoom();MAP.on("zoomend",()=>{const z=MAP.getZoom();if((z<8)!==(zAnt<8)&&[...LEY_ON].some(k=>k.startsWith("bosque:")))pintarLeyenda();zAnt=z;});
 }
 
 /* ---- ¿Qué roca hay debajo? (mapa geológico del IGME) ---- */
