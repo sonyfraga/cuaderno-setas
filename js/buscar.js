@@ -72,7 +72,7 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
   progreso("");pintarZona(c,radio,r,resEl);
 }
 /* Calcula los mejores puntos de una zona (sin dibujar nada): lo usan «Buscar sitios» y «Lo mejor del nordeste» */
-async function calcularZona(c,sel,radio,off,progreso,Ngrueso){
+async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos){
   const especies=[...new Set(sel.flatMap(k=>k==="Boletus (todos)"?BOLETUS:[k]))];
   progreso("Mirando la lluvia y la temperatura de la zona…");
   // Rejilla de puntos dentro del círculo. Para distancias grandes se hace en dos pasadas:
@@ -88,7 +88,7 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso){
     return best&&{...pt,w,elev:w.elev,...best,km:Math.round(PREV.kmEntre(pt,c))};}).filter(Boolean);
   let cand;
   if(radio<=40){const pts=rejilla(c,radio,8,true);cand=evalua(pts,await tiempo(pts));}
-  else{const N=Ngrueso||10,pts=rejilla(c,radio,N,true);const gruesa=evalua(pts,await tiempo(pts)).sort((a,b)=>b.prob-a.prob);
+  else{const N=Ngrueso||10,pts=rejilla(c,radio,N,true).concat(fijos||[]);const gruesa=evalua(pts,await tiempo(pts)).sort((a,b)=>b.prob-a.prob);
     progreso("Afinando en las mejores zonas…");
     const celda=radio/N;const finos=gruesa.slice(0,5).flatMap(g=>rejilla(g,celda,3,false).filter(p=>PREV.kmEntre(p,g)>1));
     cand=gruesa.concat(evalua(finos,await tiempo(finos)));

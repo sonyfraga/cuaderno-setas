@@ -72,11 +72,13 @@ async function buscarPueblos(sitios,luego){
 }
 /* ---- Lo mejor de todo el nordeste: no solo tus sitios. Rejilla de Soria a Girona y de Navarra a Vinaròs, cada 12 h ---- */
 const NE={lat:41.75,lon:.3,radio:300,nombre:"el nordeste"};
+/* Zonas donde soléis ir: se miran siempre, además de la rejilla */
+const NE_FIJOS=[{lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
 const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
 const neClave=()=>neSel().join(",")+"|"+new Date().toISOString().slice(0,10);
 function htmlNordeste(){
   const c=neCache();const ok=!!c;
-  const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Soria, Navarra, Pirineo, Cataluña, Teruel y Castellón</small>`;
+  const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Soria, Navarra, Pirineo, Cataluña, Albarracín, Maestrazgo y Castellón</small>`;
   if(!ok)return tit+`<p class="h">${navigator.onLine?"Buscando los mejores sitios de toda la zona… (tarda un minuto)":"Se buscará cuando haya conexión."}</p>`;
   if(!c.lista.length)return tit+`<p class="h">Ahora mismo no hay buenas condiciones en ningún sitio de la zona para lo que buscas.</p>`;
   const col=p=>PREV.semaforo(p).c;
@@ -93,7 +95,7 @@ async function cargarNordeste(luego){
   clearTimeout(cargarNordeste._t);const clave=neClave();
   cargarNordeste._t=setTimeout(async()=>{
     if(cargarNordeste._busy||!navigator.onLine||clave!==neClave())return;cargarNordeste._busy=1;luego&&luego();
-    try{const l=await calcularZona(NE,neSel(),NE.radio,0,()=>{},12)||[];
+    try{const l=await calcularZona(NE,neSel(),NE.radio,0,()=>{},12,NE_FIJOS.concat(PREV.ZONAS_BASE.map(z=>({lat:z.lat,lon:z.lon}))))||[];
       const lista=l.map(x=>({lat:x.lat,lon:x.lon,prob:x.prob,especie:x.especie,elev:x.elev,terreno:x.terreno||"",bosque:x.bosque,tierra:x.tierra,nota:x.nota,km:Math.round(PREV.kmEntre(x,fr))}));
       const t=LS.get("nordeste2",{});t[clave]={at:Date.now(),lista};
       Object.keys(t).sort((a,b)=>t[b].at-t[a].at).slice(6).forEach(k=>delete t[k]);LS.set("nordeste2",t);nombres(lista);}catch(e){}
