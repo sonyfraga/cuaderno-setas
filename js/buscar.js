@@ -5,7 +5,9 @@
 async function buscarLugar(q){
   const r=await withTimeout(fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=es,fr,ad&accept-language=es&q=${encodeURIComponent(q)}`),10000);
   if(!r.ok)throw new Error("buscar "+r.status);
-  return (await r.json()).map(x=>({nombre:x.display_name.split(",").slice(0,3).join(","),lat:+x.lat,lon:+x.lon}));
+  // radio: lo grande que es el sitio (una provincia o comarca es mucho más que un pueblo), sacado de su recuadro
+  return (await r.json()).map(x=>{let radio=0;const bb=(x.boundingbox||[]).map(Number);if(bb.length===4){const km=PREV.kmEntre({lat:bb[0],lon:bb[2]},{lat:bb[1],lon:bb[3]})/2;radio=Math.round(km);}
+    return {nombre:x.display_name.split(",").slice(0,3).join(","),lat:+x.lat,lon:+x.lon,radio};});
 }
 /* Cuadro de búsqueda reutilizable: escribe → lista de resultados → cb(lugar) */
 function cajaLugar(cont,cb,ph){
