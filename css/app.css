@@ -44,6 +44,9 @@ header.top h1 span{display:block;min-width:0}
 /* Botones */
 .btn{border:0;border-radius:999px;padding:13px 20px;min-height:48px;font-weight:700;cursor:pointer;background:var(--surface2);display:inline-flex;align-items:center;gap:8px;justify-content:center;text-decoration:none;color:var(--fg);transition:transform .12s,box-shadow .2s,background .2s}
 .btn:active{transform:scale(.97)}
+/* Botones de foto: el selector de archivos real tapa el botón (transparente), así el móvil siempre lo abre */
+label.pick{position:relative;overflow:hidden}
+label.pick input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0;z-index:1}
 .btn.primary{background:linear-gradient(135deg,var(--moss-2),var(--moss));color:var(--accent-fg);box-shadow:0 4px 14px color-mix(in srgb,var(--moss) 35%,transparent)}
 .btn.orange{background:linear-gradient(135deg,var(--seta),var(--seta-2));color:#fff;box-shadow:0 4px 14px color-mix(in srgb,var(--seta) 35%,transparent)}
 .btn.ghost{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line)}
@@ -396,14 +399,6 @@ details.guia[open]{padding-bottom:12px}
 .busres button{text-align:left;border:0;background:var(--surface2);color:var(--fg);border-radius:10px;padding:9px 12px;font-size:.9rem;cursor:pointer}
 .buspin span{display:inline-block;color:#fff;font-weight:800;font-size:.8rem;border-radius:999px;padding:4px 8px;box-shadow:0 2px 6px rgba(0,0,0,.35);border:2px solid #fff;white-space:nowrap}
 .buspanel.min .busbody{display:none}.buspanel.min .bushead{padding-bottom:10px}
-/* Rutas de Wikiloc */
-.wikirow{display:flex;align-items:center;gap:6px}
-.wikiname{flex:1;text-align:left;background:none;border:0;padding:8px 2px;font:inherit;font-weight:700;color:var(--fg);cursor:pointer}
-.wikinom{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#ccd);font:inherit;background:var(--surface);color:var(--fg)}
-.wikiframe{width:100%;height:520px;border:0;border-radius:14px;background:#eee}
-#wpal a.chip{text-decoration:none;color:inherit}
-#wpal{flex-wrap:wrap;overflow:visible}
-
 /* Lo mejor del nordeste */
 .nordeste{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;margin:10px 0}
 .nordeste small.h{display:block;margin-top:2px}

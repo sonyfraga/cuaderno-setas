@@ -261,8 +261,7 @@ async function afterLogin(){
     else{$("#view").innerHTML=`<div class="empty"><h2>No se pudo entrar</h2><p>${esc(isNetErr(e)?"Sin conexión. Vuelve a abrir la app cuando tengas cobertura.":(e.message||e))}</p><button class="btn" id="out">Salir</button></div>`;$("#out").onclick=logout;return;}
   }
   $("#tabs").hidden=false;$("#menuBtn").hidden=false;
-  const wcomp=typeof wikiCompartido==="function"?wikiCompartido():null;
-  if(wcomp){setTab("mapa");setTimeout(()=>panelWiki(wcomp),400);}else setTab("diario");
+  setTab("diario");
   await flushOutbox();await loadData();
 }
 function renderNoInvite(){
@@ -608,6 +607,18 @@ function openDetail(id,g){
 }
 function closeSheet(){const sh=$("#sheet");if(PICK){PICK.remove();PICK=null;}sh.hidden=true;sh.innerHTML="";}
 
+/* Fotos: si el móvil no llega a abrir la cámara o la galería, explicarlo en vez de no hacer nada */
+const EN_OTRA_APP=/; wv\)|FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\//i.test(navigator.userAgent);
+function vigilaFoto(sels,msg){
+  if(EN_OTRA_APP&&msg)msg.innerHTML='<span class="err">Has abierto el cuaderno dentro de otra aplicación (por ejemplo desde un enlace de WhatsApp) y ahí no deja poner fotos. Ábrelo desde su icono 🍄 en la pantalla del móvil, o en Chrome.</span>';
+  sels.forEach(sel=>{const inp=document.querySelector(sel);if(!inp)return;
+    inp.addEventListener("click",()=>{let fuera=false;const salio=()=>{fuera=true;};
+      window.addEventListener("blur",salio,{once:true});document.addEventListener("visibilitychange",salio,{once:true});
+      setTimeout(()=>{window.removeEventListener("blur",salio);document.removeEventListener("visibilitychange",salio);
+        if(!fuera&&!inp.files.length&&msg&&document.body.contains(inp))msg.innerHTML='<span class="err">Parece que no se ha abierto. Cierra el cuaderno del todo (desliza la app hacia arriba en las apps recientes) y vuelve a abrirlo. Prueba también con «📁 Desde archivos». En Xiaomi: Ajustes → Aplicaciones → Administrar aplicaciones → Chrome → Otros permisos → activa «Mostrar ventanas emergentes mientras se ejecuta en segundo plano».</span>';
+      },2500);});
+  });
+}
 /* ---------- Formulario ---------- */
 let F=null,PICK=null;
 function chipGroup(name,opts,sel,multi){
@@ -628,8 +639,8 @@ function drawForm(){
   <form class="wrap" id="frm" novalidate>
     <fieldset><legend data-i="📷">Foto</legend>
       <div class="photo"><div class="prev${ph?" has":""}">${ph?`<img src="${esc(ph)}" alt="Foto">`:"Sin foto todavía"}</div>
-      <div class="btns"><label class="btn orange"><input id="cam" type="file" accept="image/*" capture="environment" hidden>📷 Hacer foto</label>
-      <label class="btn ghost"><input id="gal" type="file" accept="image/*" hidden>🖼️ De la galería</label>${ph?'<button type="button" class="btn ghost" id="nofoto">Quitar</button>':""}</div>
+      <div class="btns"><label class="btn orange pick"><input id="cam" type="file" accept="image/*" capture="environment">📷 Hacer foto</label>
+      <label class="btn ghost pick"><input id="gal" type="file" accept="image/*">🖼️ De la galería</label><label class="btn ghost pick"><input id="arch" type="file">📁 Desde archivos</label>${ph?'<button type="button" class="btn ghost" id="nofoto">Quitar</button>':""}</div>
       <span id="exifmsg" class="ok" aria-live="polite"></span></div>
     </fieldset>
     <fieldset><legend data-i="🍄">El hallazgo</legend>
@@ -687,12 +698,12 @@ function drawForm(){
   $("#pick").onclick=()=>{collect();openPicker(setPoint,F);};
   const onFile=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;collect();$("#exifmsg").textContent="Preparando la foto…";
     try{const ex=readExif(await file.arrayBuffer());const blob=await compress(file);F._fotoData=await blobToDataURL(blob);F._fotoChanged=true;
-      const parts=[];const fromGallery=e.target.id==="gal";
+      const parts=[];const fromGallery=e.target.id!=="cam";
       if(ex&&ex.lat!=null&&(fromGallery||F.lat==null)){F.lat=ex.lat;F.lon=ex.lon;F.precision_m=null;parts.push("ubicación");if(ex.alt!=null&&F.altitud==null){F.altitud=ex.alt;parts.push("altitud");}}
       const fd=ex&&exifDate(ex.fecha);if(fd&&fromGallery&&!F._edit){F._fechaLocal=fd;parts.push("fecha");}
       drawForm();$("#exifmsg").textContent=parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:"Foto lista.";if(parts.length){autoWeather(true);autoTerreno();}
     }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
-  $("#cam").onchange=onFile;$("#gal").onchange=onFile;
+  $("#cam").onchange=onFile;$("#gal").onchange=onFile;$("#arch").onchange=onFile;vigilaFoto(["#cam","#gal","#arch"],$("#exifmsg"));
   const nf=$("#nofoto");if(nf)nf.onclick=()=>{collect();F._fotoData="";F._fotoChanged=true;drawForm();};
   $("#spg").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;$("#spg").querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#especie").value=b.dataset.sp;if(navigator.vibrate)navigator.vibrate(10);};
   $("#altitud").oninput=()=>{F._altManual=true;};$("#orientacion").onchange=()=>{F._oriManual=true;};
