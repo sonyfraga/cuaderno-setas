@@ -58,7 +58,7 @@ grant select on public.pernoctas_grupo to authenticated;
 create or replace function public.foto_compartida(p_name text) returns boolean
 language sql stable security definer set search_path = public as $$
   select public.es_miembro() and (
-    exists (select 1 from public.registros where foto = p_name and compartir)
+    exists (select 1 from public.registros where (foto = p_name or coalesce(extra->'fotos','[]'::jsonb) ? p_name) and compartir)
     or exists (select 1 from public.pernoctas where (foto = p_name or p_name = any(fotos)) and compartir))
 $$;
 

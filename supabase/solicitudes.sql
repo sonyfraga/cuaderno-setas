@@ -1,4 +1,4 @@
--- Cuaderno de Setas · "Quieren entrar" (aceptar a quien se registra) y "Me han dicho que sale".
+-- Cuaderno de Setas · "Quieren entrar" (aceptar a quien se registra), "Me han dicho que sale" y varias fotos por hallazgo.
 -- Pegar entero en Supabase > SQL Editor > Run. Se puede ejecutar más de una vez.
 
 create table if not exists public.solicitudes (
@@ -77,3 +77,11 @@ select r.id, r.user_id, coalesce(m.nombre, split_part(m.email,'@',1)) as autor, 
 from public.rumores r left join public.miembros m on m.user_id = r.user_id
 where r.compartir and r.fecha > now() - interval '15 days' and public.es_miembro();
 grant select on public.rumores_grupo to authenticated;
+
+-- Varias fotos por hallazgo: el grupo también puede ver las fotos extra de lo compartido
+create or replace function public.foto_compartida(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.es_miembro() and (
+    exists (select 1 from public.registros where (foto = p_name or coalesce(extra->'fotos','[]'::jsonb) ? p_name) and compartir)
+    or exists (select 1 from public.pernoctas where (foto = p_name or p_name = any(fotos)) and compartir))
+$$;

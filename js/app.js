@@ -283,7 +283,7 @@ async function loadData(){
     S.mine=a.data;S.group=b.data;S.err=null;
     LS.set("cache_mine",S.mine);LS.set("cache_group",S.group);
     await loadFurgo();
-    await signPhotos([...S.mine,...S.group,...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean));
+    await signPhotos([...[...S.mine,...S.group].flatMap(fotosReg),...[...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean)]);
   }catch(e){S.err=isNetErr(e)?"offline":"error";}
   S.loading=false;render();refreshMapLayers();extrasDatos();avisoSolicitudes();
 }
@@ -295,6 +295,9 @@ async function signPhotos(paths){
   }
 }
 const photoOf=r=>r._local||(r.foto&&S.urls[r.foto])||"";
+// Varias fotos por hallazgo: van en extra.fotos (la primera también en «foto», que es la portada)
+const fotosReg=r=>(r&&r.extra&&Array.isArray(r.extra.fotos)&&r.extra.fotos.length?r.extra.fotos:(r&&r.foto?[r.foto]:[]));
+const MAXF=8;
 
 /* Cola de registros sin cobertura */
 async function flushOutbox(){
@@ -306,9 +309,9 @@ async function flushOutbox(){
       if(table==="registros"&&rec.tiempo&&rec.tiempo.pendiente&&rec.lat!=null){try{rec.tiempo=await fetchTiempo(rec.lat,rec.lon,it.fechaLocal);}catch(e){}}
       if(table==="registros"&&rec.lat!=null&&(rec.altitud==null||!rec.orientacion)){try{const t=await fetchTerreno(rec.lat,rec.lon);if(rec.altitud==null)rec.altitud=t.altitud;if(!rec.orientacion)rec.orientacion=t.orientacion;}catch(e){}}
       if(table==="registros"&&rec.lat!=null&&!rec.terreno){try{const b=await fetchForestal(rec.lat,rec.lon);if(b.terreno){rec.terreno=b.terreno;if(!rec.arboles||!rec.arboles.length)rec.arboles=b.arboles;}}catch(e){}}
-      if(it.fotos&&it.fotos.length){const ps=[...(rec.fotos||[])];for(let k=0;k<it.fotos.length;k++){const path=`${S.me}/furgo-${rec.id}-${Date.now().toString(36)}${k}.jpg`;
+      if(it.fotos&&it.fotos.length){const reg=table==="registros";const ps=[...(reg?fotosReg(rec):(rec.fotos||[]))];for(let k=0;k<it.fotos.length;k++){const path=`${S.me}/${reg?"":"furgo-"}${rec.id}-${Date.now().toString(36)}${k}.jpg`;
         const up=await S.sb.storage.from("fotos").upload(path,await dataURLToBlob(it.fotos[k]),{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;ps.push(path);}
-        rec.fotos=ps;rec.foto=ps[0];it.fotos=[];}
+        if(reg)rec.extra={...(rec.extra||{}),fotos:ps};else rec.fotos=ps;rec.foto=ps[0];it.fotos=[];}
       if(it.foto){const blob=await dataURLToBlob(it.foto);const path=`${S.me}/${table==="pernoctas"?"furgo-":""}${rec.id}.jpg`;
         const up=await S.sb.storage.from("fotos").upload(path,blob,{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;rec.foto=path;}
       let {error}=await S.sb.from(table).upsert(rec);
@@ -339,7 +342,7 @@ function card(r,showAutor){
   const ph=photoOf(r);const d=new Date(r.fecha);
   const fecha=isNaN(d)?"":d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"});
   return `<button class="card" data-open="${esc(r.id)}" data-g="${showAutor?1:0}">
-    <div class="ph${ph?"":" noimg"}" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}
+    <div class="ph${ph?"":" noimg"}" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}${fotosReg(r).length+((r._locals||[]).length)>1?`<span class="nfotos">📷 ${fotosReg(r).length+(r._locals||[]).length}</span>`:""}
       <div class="sp"><span class="spt"><b>${esc(r.especie||"Sin especie")}</b>${r.titulo?`<em>${esc(r.titulo)}</em>`:""}</span>${big?`<span class="qty">${esc(big)}</span>`:""}</div></div>
     <div class="bd">
       <div class="meta"><span>📅 ${esc(fecha)}</span>${r.zona?`<span>📍 ${esc(r.zona)}</span>`:""}${r.terreno?`<span>🌲 ${esc(r.terreno)}</span>`:""}${r.altitud!=null?`<span>⛰️ ${esc(r.altitud)} m</span>`:""}</div>
@@ -358,7 +361,7 @@ function statusNotice(){
   if(S.err==="error")return `<p class="notice">No se pudieron cargar los datos. Cierra y vuelve a abrir la app.</p>`;
   return "";
 }
-function pendingRecs(){return S.outbox.filter(it=>(it.table||"registros")==="registros").map(it=>({...it.rec,_pend:true,_local:it.foto||""}));}
+function pendingRecs(){return S.outbox.filter(it=>(it.table||"registros")==="registros").map(it=>{const ls=it.fotos&&it.fotos.length?it.fotos:(it.foto?[it.foto]:[]);return {...it.rec,_pend:true,_local:ls[0]||"",_locals:ls};});}
 function render(){
   const v=$("#view");if(!S.miembro||!v)return;
   if(S.tab==="diario"){
@@ -589,7 +592,7 @@ function openDetail(id,g){
   const sh=$("#sheet");
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.especie||"Registro")}</h2></div></header>${r.titulo?`<div class="wrap"><p class="dettit">“${esc(r.titulo)}”</p></div>`:""}
   <div class="wrap det">
-    ${ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:""}
+    ${(()=>{const us=[...fotosReg(r).map(p=>S.urls[p]).filter(Boolean),...(r._locals||[])];return us.length>1?`<div class="gallery">${us.map((u,i)=>`<img src="${esc(u)}" alt="Foto ${i+1} de ${esc(r.especie)}" loading="lazy">`).join("")}</div><p class="h" style="margin:-6px 0 10px">📷 ${us.length} fotos · desliza para verlas</p>`:ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:"";})()}
     ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
     <div class="panel">${kv([["Fecha",fmtFecha(r.fecha)],["Zona",r.zona],["Punto",r.lat!=null?coordTxt(r.lat,r.lon)+(g&&r.sitio==="zona"?" (zona aproximada)":r.precision_m?` (±${r.precision_m} m)`:""):""]])}
     ${r.lat!=null?`<div class="btns"><button class="btn ghost" data-onmap>🗺️ Ver en el mapa</button><a class="btn ghost" href="${gmaps(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Cómo llegar</a></div>`:""}</div>
@@ -618,7 +621,7 @@ function openDetail(id,g){
       del.disabled=true;
       try{
         if(r._pend){S.outbox=S.outbox.filter(o=>o.rec.id!==r.id);LS.set("outbox",S.outbox);}
-        else{const {error}=await S.sb.from("registros").delete().eq("id",r.id);if(error)throw error;if(r.foto)await S.sb.storage.from("fotos").remove([r.foto]);}
+        else{const {error}=await S.sb.from("registros").delete().eq("id",r.id);if(error)throw error;const fs=fotosReg(r);if(fs.length)await S.sb.storage.from("fotos").remove(fs);}
         S.mine=S.mine.filter(x=>x.id!==r.id);LS.set("cache_mine",S.mine);closeSheet();render();refreshMapLayers();toast("Registro borrado");
       }catch(e){del.disabled=false;del.textContent="Borrar";toast(isNetErr(e)?"Sin conexión: bórralo cuando tengas cobertura.":"No se pudo borrar.");}
     };}
@@ -679,19 +682,20 @@ function openForm(rec){
   if(!S.miembro){toast("Entra primero en tu cuenta");return;}
   const editing=!!rec;
   F=rec?JSON.parse(JSON.stringify(rec)):{id:uuid(),fecha:localISO(new Date()),especie:"",cantidad:null,unidad:"kg",terreno:"",arboles:[],altitud:null,orientacion:"",suelo:"",estado:"",notas:"",zona:"",lat:null,lon:null,precision_m:null,tiempo:null,compartir:false,sitio:"exacto",foto:null};
-  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._altManual=!!(rec&&rec.altitud!=null);if(rec){F._man_terreno=!!rec.terreno;F._man_arboles=!!(rec.arboles&&rec.arboles.length);F._man_suelo=!!rec.suelo;}F._oriManual=!!(rec&&rec.orientacion);F._edit=editing;F._fotoData=rec&&rec._pend?rec._local:"";F._fotoChanged=false;F._wxKey="";
+  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._altManual=!!(rec&&rec.altitud!=null);if(rec){F._man_terreno=!!rec.terreno;F._man_arboles=!!(rec.arboles&&rec.arboles.length);F._man_suelo=!!rec.suelo;}F._oriManual=!!(rec&&rec.orientacion);F._edit=editing;F._fotos=[...fotosReg(rec).map(p=>({path:p})),...(rec&&rec._pend?(rec._locals||[]):[]).map(d=>({data:d}))];F._borrar=[];F._wxKey="";
   drawForm();
   if(!editing)useGPS(true);
 }
 function zonasSugeridas(){return [...new Set([...ZONAS,...S.mine.map(r=>r.zona).filter(Boolean)])];}
 function drawForm(){
-  const sh=$("#sheet");const m=luna(F._fechaLocal);const ph=F._fotoData||(!F._fotoChanged&&photoOf(F))||"";
+  const sh=$("#sheet");const m=luna(F._fechaLocal);
+  const thumbs=F._fotos.map((f,i)=>{const u=f.data||S.urls[f.path]||"";return `<div class="thumb">${u?`<img src="${esc(u)}" alt="Foto ${i+1}">`:"📷"}<button type="button" data-rmf="${i}" aria-label="Quitar foto">✕</button>${i===0&&F._fotos.length>1?'<span>Portada</span>':""}</div>`;}).join("");
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><h2>${F._edit?"Editar registro":"Apuntar setas"}</h2></div></header>
   <form class="wrap" id="frm" novalidate>
-    <fieldset><legend data-i="📷">Foto</legend>
-      <div class="photo"><div class="prev${ph?" has":""}">${ph?`<img src="${esc(ph)}" alt="Foto">`:"Sin foto todavía"}</div>
-      <div class="btns"><label class="btn orange pick"><input id="cam" type="file" accept="image/*" capture="environment">📷 Hacer foto</label>
-      <label class="btn ghost pick"><input id="gal" type="file" accept="image/*">🖼️ De la galería</label>${ph?'<button type="button" class="btn ghost" id="nofoto">Quitar</button>':""}</div>
+    <fieldset><legend data-i="📷">Fotos <span class="h">(hasta ${MAXF}; la primera es la portada)</span></legend>
+      <div class="photo">${thumbs?`<div class="thumbs">${thumbs}</div>`:'<div class="prev">Sin fotos todavía</div>'}
+      <div class="btns"><label class="btn orange pick"><input id="cam" type="file" accept="image/*" capture="environment">📷 ${F._fotos.length?"Otra foto":"Hacer foto"}</label>
+      <label class="btn ghost pick"><input id="gal" type="file" accept="image/*" multiple>🖼️ De la galería</label></div>
       <span id="exifmsg" class="ok" aria-live="polite"></span></div>
     </fieldset>
     <fieldset><legend data-i="🍄">El hallazgo</legend>
@@ -750,15 +754,18 @@ function drawForm(){
   $("#coords").onchange=()=>{const c=parseCoords($("#coords").value);if(!c){toast("No reconozco esas coordenadas. Ejemplo: 42.6201, -0.3303");return;}collect();setPoint(c.lat,c.lon,null);};
   $("#gps").onclick=()=>useGPS(false);
   $("#pick").onclick=()=>{collect();openPicker(setPoint,F);};
-  const onFile=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;collect();$("#exifmsg").textContent="Preparando la foto…";
-    try{const ex=readExif(await file.arrayBuffer());const blob=await compress(file);F._fotoData=await blobToDataURL(blob);F._fotoChanged=true;
+  const onFile=async e=>{const files=[...(e.target.files||[])];if(!files.length)return;collect();$("#exifmsg").textContent=files.length>1?"Preparando las fotos…":"Preparando la foto…";
+    try{const eraPrimera=!F._fotos.length;let ex=null,lleno=false;
+      for(const file of files){if(F._fotos.length>=MAXF){lleno=true;break;}
+        const e1=readExif(await file.arrayBuffer());if(!ex)ex=e1;F._fotos.push({data:await blobToDataURL(await compress(file))});}
+      if(!eraPrimera)ex=null; // solo la primera foto rellena ubicación y fecha
       const parts=[];const fromGallery=e.target.id!=="cam";
       if(ex&&ex.lat!=null&&(fromGallery||F.lat==null)){F.lat=ex.lat;F.lon=ex.lon;F.precision_m=null;parts.push("ubicación");if(ex.alt!=null&&F.altitud==null){F.altitud=ex.alt;parts.push("altitud");}}
       const fd=ex&&exifDate(ex.fecha);if(fd&&fromGallery&&!F._edit){F._fechaLocal=fd;parts.push("fecha");}
-      drawForm();$("#exifmsg").textContent=parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:"Foto lista.";if(parts.length){autoWeather(true);autoTerreno();}
+      drawForm();$("#exifmsg").textContent=(lleno?`Máximo ${MAXF} fotos. `:"")+(parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:(F._fotos.length>1?`${F._fotos.length} fotos listas.`:"Foto lista."));if(parts.length){autoWeather(true);autoTerreno();}
     }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
   $("#cam").onchange=onFile;$("#gal").onchange=onFile;vigilaFoto(["#cam","#gal"],$("#exifmsg"),onFile);
-  const nf=$("#nofoto");if(nf)nf.onclick=()=>{collect();F._fotoData="";F._fotoChanged=true;drawForm();};
+  sh.querySelectorAll("[data-rmf]").forEach(b=>b.onclick=()=>{collect();const f=F._fotos.splice(+b.dataset.rmf,1)[0];if(f&&f.path)F._borrar.push(f.path);drawForm();});
   $("#spg").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;$("#spg").querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#especie").value=b.dataset.sp;if(navigator.vibrate)navigator.vibrate(10);};
   $("#altitud").oninput=()=>{F._altManual=true;};$("#orientacion").onchange=()=>{F._oriManual=true;};
   $("#save").onclick=save;
@@ -830,7 +837,7 @@ function buildRec(){
   return {id:F.id,user_id:S.me,fecha:new Date(F._fechaLocal).toISOString(),especie:F.especie,cantidad:F.cantidad,unidad:F.unidad,terreno:F.terreno||null,
     arboles:F.arboles&&F.arboles.length?F.arboles:null,altitud:F.altitud!=null?Math.round(F.altitud):null,orientacion:F.orientacion||null,suelo:F.suelo||null,estado:F.estado||null,sanidad:F.sanidad&&F.sanidad.length?F.sanidad:null,gente:F.gente&&F.gente.length?F.gente:null,
     titulo:F.titulo||null,notas:F.notas||null,zona:F.zona||null,lat:F.lat,lon:F.lon,precision_m:F.precision_m,tiempo:F.tiempo||(F.lat!=null?{pendiente:true}:null),luna:luna(F._fechaLocal),
-    foto:F._fotoChanged?(F._fotoData?`${S.me}/${F.id}.jpg`:null):(F.foto||null),compartir:!!F.compartir,sitio:F.sitio||"exacto",editado:new Date().toISOString()};
+    foto:(F._fotos.find(f=>f.path)||{}).path||null,extra:{...(F.extra||{}),fotos:F._fotos.filter(f=>f.path).map(f=>f.path)},compartir:!!F.compartir,sitio:F.sitio||"exacto",editado:new Date().toISOString()};
 }
 let saving=false;
 async function save(){
@@ -840,23 +847,27 @@ async function save(){
   saving=true;const btn=$("#save");btn.disabled=true;btn.textContent="Guardando…";
   if(F.lat!=null&&(!F.tiempo||F.tiempo.pendiente)&&navigator.onLine){try{F.tiempo=await fetchTiempo(F.lat,F.lon,F._fechaLocal);}catch(e){}}
   if(F.lat!=null&&(F.altitud==null||!F.orientacion)&&navigator.onLine){try{const t=await fetchTerreno(F.lat,F.lon);if(F.altitud==null)F.altitud=t.altitud;if(!F.orientacion)F.orientacion=t.orientacion;}catch(e){}}
-  const rec=buildRec();const oldFoto=F.foto;
+  const rec=buildRec();
   try{
     if(!navigator.onLine)throw new Error("network offline");
-    if(F._fotoChanged&&F._fotoData){const up=await withTimeout(S.sb.storage.from("fotos").upload(rec.foto,await dataURLToBlob(F._fotoData),{upsert:true,contentType:"image/jpeg"}),40000);if(up.error)throw up.error;delete S.urls[rec.foto];}
+    const paths=[];for(let k=0;k<F._fotos.length;k++){const f=F._fotos[k];if(f.path){paths.push(f.path);continue;}
+      const path=`${S.me}/${F.id}-${Date.now().toString(36)}${k}.jpg`;
+      const up=await withTimeout(S.sb.storage.from("fotos").upload(path,await dataURLToBlob(f.data),{upsert:true,contentType:"image/jpeg"}),40000);if(up.error)throw up.error;
+      f.path=path;delete f.data;paths.push(path);}
+    rec.foto=paths[0]||null;rec.extra={...(rec.extra||{}),fotos:paths};
     let {error}=await withTimeout(S.sb.from("registros").upsert(rec),20000);
     if(error&&/titulo/.test(error.message||"")){const r2={...rec};if(r2.titulo)r2.notas=r2.notas?r2.titulo+"\n\n"+r2.notas:r2.titulo;delete r2.titulo;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado. El título se ha puesto en las notas hasta que actualices la base de datos",4500);}
     if(error&&/sanidad|gente|extra/.test(error.message||"")){const r2={...rec};delete r2.sanidad;delete r2.gente;delete r2.titulo;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado, pero falta actualizar la base de datos para guardar el estado y la gente",4500);}
     if(error)throw error;
-    if(F._fotoChanged&&!F._fotoData&&oldFoto)S.sb.storage.from("fotos").remove([oldFoto]);
+    if(F._borrar.length)S.sb.storage.from("fotos").remove(F._borrar);
     S.outbox=S.outbox.filter(o=>o.rec.id!==rec.id);LS.set("outbox",S.outbox);
     closeSheet();toast(rec.compartir?"Guardado y compartido con el grupo":"Guardado en tu diario");
     setTab("diario");loadData();
   }catch(e){
     if(isNetErr(e)){
-      const it={rec:{...rec,foto:F._fotoChanged?null:rec.foto},foto:F._fotoChanged?F._fotoData:"",fechaLocal:F._fechaLocal};
+      const it={rec,fotos:F._fotos.filter(f=>f.data).map(f=>f.data),fechaLocal:F._fechaLocal};
       S.outbox=S.outbox.filter(o=>o.rec.id!==rec.id).concat(it);
-      if(!LS.set("outbox",S.outbox)){it.foto="";LS.set("outbox",S.outbox);toast("Guardado sin la foto: el móvil no tiene sitio para guardarla sin conexión.",4500);}
+      if(!LS.set("outbox",S.outbox)){it.fotos=it.fotos.slice(0,1);if(!LS.set("outbox",S.outbox)){it.fotos=[];LS.set("outbox",S.outbox);toast("Guardado sin las fotos: el móvil no tiene sitio para guardarlas sin conexión.",4500);}else toast("Guardado solo con la primera foto: el móvil no tiene sitio para más sin conexión.",4500);}
       else toast("Sin cobertura: guardado en el móvil, se subirá solo",3500);
       closeSheet();setTab("diario");
     }else{err.textContent="No se pudo guardar: "+(e.message||e);}
