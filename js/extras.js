@@ -439,8 +439,9 @@ function refreshHeat(){if(!HEAT_L)return;const p=heatPts();HEAT_L.setLatLngs(p);
 function heatPanel(){
   const recs=recsOrigen("todo");const sp=[...new Set(recs.map(r=>r.especie).filter(Boolean))].sort();const an=[...new Set(recs.map(r=>new Date(r.fecha).getFullYear()).filter(x=>!isNaN(x)))].sort().reverse();
   const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,t])=>`<option value="${esc(k)}"${String(k)===String(v)?" selected":""}>${esc(t)}</option>`).join("")}</select>`;
-  return `<summary><b>🔥 Mapa de calor</b> <span class="h" id="heatn"></span></summary>
-    ${sel("hf-sp",[["","Todas las especies"],...sp.map(x=>[x,x])],HEAT_F.especie)}
+  return `<summary><b>🔥 Dónde habéis cogido más</b> <span class="h" id="heatn"></span></summary>
+    <p class="h" style="margin:4px 0">Enseña <b>dónde habéis apuntado más setas</b> (tú y el grupo): 🟥 rojo = muchas, 🟨 amarillo = algunas, 🟩 verde = pocas. Sirve para ver vuestras zonas buenas de otros años. Solo cuenta lo apuntado, no es una previsión.</p>
+    ${sel("hf-sp",[["","Todas las setas"],...[...new Set([...Object.keys(PREV.PERFIL).filter(x=>x!=="Otra"&&x!=="Boletus (otro)"),...sp])].sort((a,b)=>(sp.includes(b)?1:0)-(sp.includes(a)?1:0)||a.localeCompare(b,"es")).map(x=>[x,x+(sp.includes(x)?"":" · sin registros")])],HEAT_F.especie)}
     ${sel("hf-an",[["","Todos los años"],...an.map(x=>[x,String(x)])],HEAT_F.ano)}
     ${sel("hf-or",[["todo","Mías y del grupo"],["mias","Solo mías"],["grupo","Solo del grupo"]],HEAT_F.origen)}
     ${sel("hf-al",Object.entries(ALTS),HEAT_F.alt)}
@@ -627,7 +628,7 @@ function extrasOverlays(ov){
   GENTE_L=L.layerGroup();HEAT_L=L.heatLayer([],{radius:24,blur:18,maxZoom:14,minOpacity:.35,gradient:{.3:"#6bb36b",.6:"#e3a21a",1:"#c2412f"}});GPX_L=L.layerGroup();
   const t='<span class="lc-title">Más</span><br>';
   ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
-  ov["🔥 Mapa de calor de setas"]=HEAT_L;HEAT_L._key="heat";
+  ov["🔥 Dónde habéis cogido más (mapa de calor)"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
   RECO_L=L.layerGroup();ov["⭐ Zonas recomendadas (nordeste)"]=RECO_L;RECO_L._key="reco";
   capasPermisos(ov);osmOverlays(ov);

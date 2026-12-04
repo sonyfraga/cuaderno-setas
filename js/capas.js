@@ -54,14 +54,14 @@ const LluviaCapa=L.Layer.extend({
 
 
 /* ---- Mapa de probabilidad por especie en la zona que se ve (malla de 10 x 10 puntos con Open-Meteo) ---- */
-const PROB_F=LS.get("probF",{sp:"Boletus edulis",off:0});
+const PROB_F=LS.get("probF",{sp:"Boletus edulis",off:0});if(PROB_F.off>7)PROB_F.off=0;
 const ProbCapa=L.Layer.extend({
   onAdd(map){this._map=map;this._ov=L.layerGroup().addTo(map);map.on("moveend",this._pedir,this);this._panel();this._pedir();},
   onRemove(map){map.off("moveend",this._pedir,this);map.removeLayer(this._ov);if(this._ctrl)map.removeControl(this._ctrl);clearTimeout(this._t);},
   _pedir(){clearTimeout(this._t);this._t=setTimeout(()=>this._cargar(),600);},
   _panel(){
     const self=this,hoy=new Date();const dias=[[0,"Hoy"],[1,"Mañana"],[2,"Pasado mañana"]];
-    for(let k=3;k<=15;k++){const d=new Date(hoy.getTime()+k*864e5);dias.push([k,d.toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"short"})]);}
+    for(let k=3;k<=7;k++){const d=new Date(hoy.getTime()+k*864e5);dias.push([k,d.toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"short"})]);}
     const sps=Object.keys(PREV.PERFIL).filter(e=>e!=="Otra");
     const C=L.Control.extend({options:{position:"bottomright"},onAdd(){const d=L.DomUtil.create("details","heatpanel probpanel");d.open=true;L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
       d.innerHTML=`<summary><b>🍄 Probabilidad</b> <span class="h" id="probmax"></span></summary>
@@ -78,9 +78,14 @@ const ProbCapa=L.Layer.extend({
     if(m.getZoom()<7){const el=document.getElementById("probmax");if(el)el.textContent="(acércate)";this._ov.clearLayers();return;}
     const b=m.getBounds(),N=10;const s=b.getSouth(),n=b.getNorth(),w=b.getWest(),e=b.getEast();const pts=[];
     for(let j=0;j<N;j++)for(let i=0;i<N;i++)pts.push({lat:n-(n-s)*(j+.5)/N,lon:w+(e-w)*(i+.5)/N});
+    // Si el mapa apenas se ha movido, no se vuelve a preguntar (el servicio del tiempo tiene un límite por minuto)
+    if(this._b&&this._ws&&this._b.contains(b)&&Date.now()-this._at<30*60e3&&m.getZoom()>=this._z){this._pintar();return;}
     try{const el=document.getElementById("probmax");if(el)el.textContent="calculando…";
-      this._ws=await withTimeout(PREV.tiempoSitios(pts),20000);this._b=b;this._N=N;this._pintar();}
-    catch(er){toast("No se pudo calcular la probabilidad (¿sin conexión?)");}
+      const pad=b.pad(.25),s2=pad.getSouth(),n2=pad.getNorth(),w2=pad.getWest(),e2=pad.getEast();pts.length=0;
+      for(let j=0;j<N;j++)for(let i=0;i<N;i++)pts.push({lat:n2-(n2-s2)*(j+.5)/N,lon:w2+(e2-w2)*(i+.5)/N});
+      this._ws=await withTimeout(PREV.tiempoSitios(pts,true),40000);this._b=pad;this._N=N;this._at=Date.now();this._z=m.getZoom();this._pintar();}
+    catch(er){const el=document.getElementById("probmax");if(el)el.textContent="";
+      toast(!navigator.onLine?"Sin conexión: la probabilidad se verá cuando haya cobertura.":"El servicio del tiempo está ocupado. Mueve un poco el mapa en un minuto y saldrá.",4000);}
   },
   _pintar(){
     if(!this._ws)return;const N=this._N;const cv=document.createElement("canvas");cv.width=cv.height=N;const cx=cv.getContext("2d");const im=cx.createImageData(N,N);let mx=0;
@@ -115,10 +120,6 @@ function pintarLeyenda(){
 /* ---- Registro de capas ---- */
 function capasExtraBase(bases){
   bases["OpenTopoMap (pistas y senderos)"]=L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:19,maxNativeZoom:17,subdomains:"abc",attribution:"© OpenTopoMap, © OpenStreetMap"});
-  const hist=(layer,att)=>L.tileLayer.wms("https://www.ign.es/wms/pnoa-historico",{layers:layer,format:"image/jpeg",version:"1.1.1",maxZoom:19,attribution:att||IGN_ATT});
-  bases["Ortofoto antigua 1956 (vuelo americano)"]=hist("AMS_1956-1957");
-  bases["Ortofoto antigua 1981-86"]=hist("Nacional_1981-1986");
-  bases["Ortofoto 2010 (PNOA)"]=hist("PNOA2010");
 }
 function capasExtraOverlays(ov){
   const t='<span class="lc-title">Relieve y suelo</span><br>';

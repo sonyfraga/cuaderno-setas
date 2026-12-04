@@ -418,6 +418,8 @@ function overlayLayers(){
   capasExtraOverlays(ov);extrasOverlays(ov);
   return ov;
 }
+/* Leaflet bloquea las casillas de las capas que solo se ven de cerca: así se pueden marcar siempre y salen al acercar */
+L.Control.Layers.prototype._checkDisabledLayers=function(){};
 function initMap(){
   if(MAP)return;
   MAP=L.map("map",{zoomControl:true,attributionControl:true}).setView([41.6,-1.5],7);
@@ -448,6 +450,7 @@ function initMap(){
   MAP.addControl(new Ruta());drawRuta(true);
   refreshMapLayers(true);
   capasExtraInit();extrasMapInit();
+  MAP.on("overlayadd",e=>{const mz=e.layer.options&&e.layer.options.minZoom;if(mz&&MAP.getZoom()<mz)toast("Capa encendida: se verá cuando te acerques un poco más en el mapa",3500);});
 }
 /* ---------- Ruta andando y vuelta al coche ---------- */
 let RUTA=LS.get("ruta",null),RUTA_L=null,WATCH=null,WAKE=null,LASTPOS=null;
