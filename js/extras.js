@@ -75,7 +75,7 @@ const NE={lat:41.75,lon:.3,radio:300,nombre:"el nordeste"};
 /* Zonas donde soléis ir: se miran siempre, además de la rejilla */
 const NE_FIJOS=[{lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
 const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
-const neClave=()=>neSel().join(",")+"|"+new Date().toISOString().slice(0,10);
+const neClave=sel=>(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
 function htmlNordeste(){
   const c=neCache();const ok=!!c;
   const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Soria, Navarra, Pirineo, Cataluña, Albarracín, Maestrazgo y Castellón</small>`;
@@ -85,22 +85,39 @@ function htmlNordeste(){
   return tit+`<div class="nelist">${c.lista.map((x,k)=>`<button type="button" class="nerow" data-ne="${k}"><b class="semtx ${col(x.prob)}">${x.prob}%</b><span>${esc(x.especie.replace(/ \(.*\)/,""))}${(n=>n?" · "+esc(n):"")(LS.get("geonom",{})[geoClave(x)])}<small>${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</small></span></button>`).join("")}</div>
   <p class="h">Toca uno para verlo en el mapa. Cada punto resume una zona de unos 20 km: dentro, busca el bosque y la orientación buenos.</p>`;
 }
-function neCache(){const t=LS.get("nordeste2",{})[neClave()];return t&&Date.now()-t.at<12*3600e3?t:null;}
+function neCache(sel){const t=LS.get("nordeste2",{})[neClave(sel)];return t&&Date.now()-t.at<12*3600e3?t:null;}
 function bindNordeste(el){el.querySelectorAll("[data-ne]").forEach(b=>b.onclick=()=>{const c=neCache();if(!c)return;const x=c.lista[+b.dataset.ne];
   setTab("mapa");setTimeout(()=>{if(!BUS_L)return;BUS_L.clearLayers();pintarZona(NE,NE.radio,c.lista,document.createElement("div"));const m=c.lista[+b.dataset.ne]._m;MAP.setView([x.lat,x.lon],11);if(m)m.openPopup();},300);});}
-async function cargarNordeste(luego){
+async function cargarNordeste(luego,sel){
   const fr={lat:41.52,lon:.35};const nombres=l=>buscarPueblos(l.map(x=>({auto:true,lat:x.lat,lon:x.lon,nombre:"Sitio sin nombre"})),luego);
-  const c=neCache();if(c){nombres(c.lista);return;}
+  const c=neCache(sel);if(c){nombres(c.lista);return;}
   // Espera a que dejes de tocar las setas elegidas antes de buscar (cada búsqueda mira ~150 puntos)
-  clearTimeout(cargarNordeste._t);const clave=neClave();
+  clearTimeout(cargarNordeste._t);const clave=neClave(sel);
   cargarNordeste._t=setTimeout(async()=>{
-    if(cargarNordeste._busy||!navigator.onLine||clave!==neClave())return;cargarNordeste._busy=1;luego&&luego();
-    try{const l=await calcularZona(NE,neSel(),NE.radio,0,()=>{},12,NE_FIJOS.concat(PREV.ZONAS_BASE.map(z=>({lat:z.lat,lon:z.lon}))))||[];
+    if(cargarNordeste._busy||!navigator.onLine||clave!==neClave(sel))return;cargarNordeste._busy=1;luego&&luego();
+    try{const l=await calcularZona(NE,sel||neSel(),NE.radio,0,()=>{},12,NE_FIJOS.concat(PREV.ZONAS_BASE.map(z=>({lat:z.lat,lon:z.lon}))))||[];
       const lista=l.map(x=>({lat:x.lat,lon:x.lon,prob:x.prob,especie:x.especie,elev:x.elev,terreno:x.terreno||"",bosque:x.bosque,tierra:x.tierra,nota:x.nota,km:Math.round(PREV.kmEntre(x,fr))}));
       const t=LS.get("nordeste2",{});t[clave]={at:Date.now(),lista};
       Object.keys(t).sort((a,b)=>t[b].at-t[a].at).slice(6).forEach(k=>delete t[k]);LS.set("nordeste2",t);nombres(lista);}catch(e){}
     cargarNordeste._busy=0;luego&&luego();
   },3000);
+}
+/* ---- En el mapa: las mejores zonas del nordeste, con su %, siguiendo el filtro de setas del mapa ---- */
+let RECO_L=null;
+const recoSel=()=>!SPFIL?neSel():BUSCAR.some(b=>b[0]===SPFIL)?[SPFIL]:PREV.PERFIL[SPFIL]?[SPFIL]:neSel();
+function pintarReco(){
+  if(!MAP||!RECO_L||!MAP.hasLayer(RECO_L))return;
+  const sel=recoSel();const c=neCache(sel);RECO_L.clearLayers();
+  if(!c){cargarNordeste(()=>{if(neCache(sel))pintarReco();},sel);return;}
+  const col=p=>p>=60?"#3f9a4e":p>=35?"#e3a21a":"#c9573f";
+  c.lista.forEach(x=>{
+    const ic=L.divIcon({className:"recopin",html:`<span style="background:${col(x.prob)}">⭐ ${x.prob}% ${esc(x.especie.split(" ")[0].toLowerCase())}</span>`,iconSize:[110,26],iconAnchor:[55,13]});
+    const pue=LS.get("geonom",{})[geoClave(x)];
+    const html=`<b>⭐ Zona recomendada · ${x.prob}% ${esc(x.especie.replace(/ \(.*\)/,""))}</b><br><span class="h">${pue?"Cerca de "+esc(pue)+" · ":""}${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.bosque?" · "+esc(String(x.bosque).toLowerCase()):""}</span>${x.nota?`<br><small>⚠️ ${esc(x.nota)}</small>`:""}
+      <p class="h" style="margin:4px 0 0">Zona de unos 20 km: busca dentro el bosque y la orientación buenos.</p>
+      <div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(x.lat.toFixed(5),x.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-zoom>🔎 Ver de cerca</button></div>`;
+    const m=L.marker([x.lat,x.lon],{icon:ic,zIndexOffset:-500}).bindPopup(html);
+    m.on("popupopen",e=>{const z=e.popup.getElement().querySelector("[data-zoom]");if(z)z.onclick=()=>MAP.setView([x.lat,x.lon],12);});RECO_L.addLayer(m);});
 }
 /* Bosque de cada sitio (Mapa Forestal), una vez y se guarda: si no hay bosque o no es el suyo, baja el % */
 async function cargarBosques(sitios,luego){
@@ -557,11 +574,16 @@ function extrasOverlays(ov){
   ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
   ov["🔥 Mapa de calor de setas"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
+  RECO_L=L.layerGroup();ov["⭐ Zonas recomendadas (nordeste)"]=RECO_L;RECO_L._key="reco";
   capasPermisos(ov);osmOverlays(ov);
 }
 function extrasMapInit(){
   MAP.on("overlayadd",e=>{if(e.layer===HEAT_L)showHeatPanel(true);if(e.layer===GENTE_L)cargarPosiciones();if(e.layer===GPX_L)pintarGPX(true);});
   MAP.on("overlayremove",e=>{if(e.layer===HEAT_L)showHeatPanel(false);});
+  MAP.on("overlayadd",e=>{if(e.layer===RECO_L)pintarReco();});
+  // Las zonas recomendadas salen de entrada (luego se pueden quitar en el botón de capas)
+  if(!LS.get("recoVisto",false)){RECO_L.addTo(MAP);LS.set("recoVisto",true);}
+  pintarReco();
   if(MAP.hasLayer(HEAT_L))showHeatPanel(true);pintarGPX(false);cargarPosiciones();osmInit();buscarInit();
   const Seg=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.title="Salida segura";b.setAttribute("aria-label","Salida segura");b.textContent="🛟";
     L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);openSalida();});return b;}});
@@ -635,7 +657,7 @@ function spOpciones(l){const n={};l.forEach(r=>{if(r.especie)n[r.especie]=(n[r.e
   return [["","🍄 Todas las setas"],["Boletus (todos)",et("Boletus (todos)",nb)],...sp.map(x=>[x,et(x,n[x]||0)])];}
 function spFiltroHTML(l){if(!l.length)return "";const o=spOpciones(l);if(SPFIL&&!o.some(x=>x[0]===SPFIL))o.push([SPFIL,SPFIL]);
   return `<div class="spfil"><select data-spfil aria-label="Filtrar por seta">${o.map(([k,t])=>`<option value="${esc(k)}"${k===SPFIL?" selected":""}>${esc(t)}</option>`).join("")}</select></div>`;}
-function setSpFil(v){SPFIL=v;LS.set("spFil",v);render();refreshMapLayers();const m=document.querySelector(".mapspfil select");if(m)m.value=v;}
+function setSpFil(v){SPFIL=v;LS.set("spFil",v);render();refreshMapLayers();pintarReco();const m=document.querySelector(".mapspfil select");if(m)m.value=v;}
 function bindSpFiltro(root){root.querySelectorAll("[data-spfil]").forEach(sel=>sel.onchange=()=>setSpFil(sel.value));}
 let MAPSP_PINT=null;
 function mapaSpFiltro(){
