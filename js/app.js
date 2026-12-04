@@ -666,6 +666,8 @@ function vigilaFoto(sels,msg,onFile){
 /* ---------- Formulario ---------- */
 let F=null,PICK=null;
 function chipGroup(name,opts,sel,multi){
+  // Campos de texto que admiten varias opciones: se guardan como «Pinar, Hayedo»
+  if(multi&&typeof sel==="string")sel=sel?sel.split(", "):[];
   return `<div class="chips" data-chips="${name}" data-multi="${multi?1:0}">${opts.map(o=>`<button type="button" class="chip" data-v="${esc(o)}" aria-pressed="${multi?(sel||[]).includes(o):sel===o}">${esc(o)}</button>`).join("")}</div>`;
 }
 function openForm(rec){
@@ -695,14 +697,14 @@ function drawForm(){
       <div class="row2"><label class="f">Cantidad<input id="cantidad" type="number" inputmode="decimal" step="0.1" min="0" value="${F.cantidad??""}"></label>
       <label class="f">Unidad<select id="unidad"><option ${F.unidad!=="unidades"?"selected":""}>kg</option><option ${F.unidad==="unidades"?"selected":""}>unidades</option></select></label></div>
       <span class="h" id="mfeTxt"></span>
-      <span class="fieldlabel">Terreno</span>${chipGroup("terreno",TERRENOS,F.terreno)}
-      <span class="fieldlabel">Árboles y plantas cercanos (marca todos los que haya)</span>${chipGroup("arboles",[...ARBOLES,...(F.arboles||[]).filter(a=>!ARBOLES.includes(a))],F.arboles,true)}
+      <span class="fieldlabel">Terreno <small class="h">(en todo esto puedes marcar varias)</small></span>${chipGroup("terreno",TERRENOS,F.terreno,true)}
+      <span class="fieldlabel">Árboles y plantas cercanos</span>${chipGroup("arboles",[...ARBOLES,...(F.arboles||[]).filter(a=>!ARBOLES.includes(a))],F.arboles,true)}
       <div class="lugarbox" style="margin-top:4px"><input id="arbOtro" type="text" maxlength="30" placeholder="¿Otro? Escríbelo (p. ej. tejo)"><button type="button" class="btn small" id="arbAdd">➕ Añadir</button></div>
       <span class="h" id="terrTxt">${F.lat!=null&&F.orientacion?"":"La altitud y la orientación se calculan solas con el punto."}</span>
       <div class="row2"><label class="f">Altitud (m)<input id="altitud" type="number" inputmode="numeric" step="10" value="${F.altitud??""}"></label>
       <label class="f">Orientación<select id="orientacion"><option value="">—</option>${ORIENT.map(o=>`<option ${F.orientacion===o?"selected":""}>${o}</option>`).join("")}</select></label></div>
-      <span class="fieldlabel">Suelo</span>${chipGroup("suelo",SUELO,F.suelo)}<span class="h" id="sueloTxt"></span>
-      <span class="fieldlabel">Estado</span>${chipGroup("estado",ESTADO,F.estado)}
+      <span class="fieldlabel">Suelo</span>${chipGroup("suelo",SUELO,F.suelo,true)}<span class="h" id="sueloTxt"></span>
+      <span class="fieldlabel">Estado</span>${chipGroup("estado",ESTADO,F.estado,true)}
       <span class="fieldlabel">Cómo estaban (puedes marcar varios)</span>${chipGroup("sanidad",SANIDAD,F.sanidad||[],true)}
       <span class="fieldlabel">Gente en la zona</span>${chipGroup("gente",GENTE,F.gente||[],true)}
     </fieldset>
@@ -816,7 +818,7 @@ function collect(){
   if(!$("#frm"))return;
   F.especie=$("#especie").value;F._fechaLocal=$("#fecha").value||F._fechaLocal;F.notas=$("#notas").value.trim();F.titulo=$("#titulo").value.trim();
   F.cantidad=num($("#cantidad").value);F.unidad=$("#unidad").value;F.altitud=num($("#altitud").value);F.orientacion=$("#orientacion").value;
-  F.terreno=chipVal("terreno");F.arboles=chipVal("arboles");F.suelo=chipVal("suelo");F.estado=chipVal("estado");F.sanidad=chipVal("sanidad");F.gente=chipVal("gente");F.zona=$("#zona").value.trim();
+  const txt=v=>(v||[]).join(", ");F.terreno=txt(chipVal("terreno"));F.arboles=chipVal("arboles");F.suelo=txt(chipVal("suelo"));F.estado=txt(chipVal("estado"));F.sanidad=chipVal("sanidad");F.gente=chipVal("gente");F.zona=$("#zona").value.trim();
   const s=chipVal("sitio");if(s!==undefined)F.sitio=s.startsWith("Solo")?"zona":"exacto";
 }
 function buildRec(){

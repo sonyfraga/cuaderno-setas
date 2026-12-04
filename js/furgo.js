@@ -196,8 +196,8 @@ function drawFurgoForm(){
       <label class="f" id="feurw" ${x.precio==="De pago"?"":"hidden"}>Euros por noche<input id="feur" type="text" inputmode="decimal" value="${esc(x.precioEur||"")}"></label>
     </fieldset>
     <fieldset><legend data-i="🛣️">Llegar y aparcar</legend>
-      <span class="fieldlabel">Acceso</span>${chipGroup("facc",FURGO_ACCESO,x.acceso||"")}
-      <span class="fieldlabel">Suelo</span>${chipGroup("fsue",FURGO_SUELO,x.suelo||"")}
+      <span class="fieldlabel">Acceso <small class="h">(puedes marcar varios)</small></span>${chipGroup("facc",FURGO_ACCESO,x.acceso||"",true)}
+      <span class="fieldlabel">Suelo <small class="h">(puedes marcar varios)</small></span>${chipGroup("fsue",FURGO_SUELO,x.suelo||"",true)}
       <span class="fieldlabel">Tamaño máximo que cabe</span>${chipGroup("ftam",FURGO_TAM,x.tamano||"")}
       <span class="fieldlabel">¿Se ve desde la carretera?</span>${chipGroup("fvis",FURGO_VIS,x.visible||"")}
       <span class="fieldlabel">Ruido</span>${chipGroup("fruido",FURGO_RUIDO,x.ruido||"")}
@@ -246,7 +246,7 @@ function furgoGPS(){
 function collectFurgo(){
   if(!$("#ffrm"))return;G.nombre=$("#fnombre").value.trim();G.tipo=chipVal("ftipo")||"";G.detalles=chipVal("fdet")||[];G.notas=$("#fnotas").value.trim();
   const x=G._x;x.precio=chipVal("fprecio")||"";x.precioEur=x.precio==="De pago"?$("#feur").value.trim():"";
-  x.acceso=chipVal("facc")||"";x.suelo=chipVal("fsue")||"";x.tamano=chipVal("ftam")||"";x.visible=chipVal("fvis")||"";x.ruido=chipVal("fruido")||"";
+  x.acceso=(chipVal("facc")||[]).join(", ");x.suelo=(chipVal("fsue")||[]).join(", ");x.tamano=chipVal("ftam")||"";x.visible=chipVal("fvis")||"";x.ruido=chipVal("fruido")||"";
   x.servicios=chipVal("fserv")||[];x.avisos=chipVal("favis")||[];
 }
 let savingF=false;
