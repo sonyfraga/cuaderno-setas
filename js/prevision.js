@@ -60,7 +60,7 @@ function sitiosDe(recs,max){
 /* Modelos del tiempo que se combinan: [nombre en Open-Meteo, peso]. AROME (Météo-France) y HARMONIE son de alta resolución. */
 const MODELOS=[["ecmwf_ifs025",1],["icon_seamless",1],["meteofrance_seamless",2],["ukmo_seamless",1],["knmi_harmonie_arome_europe",2]];
 /* Tiempo de varios puntos de golpe: 21 días atrás y 10 de previsión */
-async function tiempoSitios(pts){
+async function tiempoModelos(pts){
   if(!pts.length)return [];
   const r4=x=>Math.round(x*1000)/1000;
   const u="https://api.open-meteo.com/v1/forecast?latitude="+pts.map(p=>r4(p.lat)).join(",")+"&longitude="+pts.map(p=>r4(p.lon)).join(",")+
@@ -72,6 +72,65 @@ async function tiempoSitios(pts){
     const media=v=>d.time.map((_,i)=>{let s=0,n=0;MODELOS.forEach(([m,peso])=>{const a=d[v+"_"+m];if(a&&a[i]!=null){s+=a[i]*peso;n+=peso;usados.add(m);}});return n?s/n:null;});
     const lluvia=media("precipitation_sum").map(v=>v==null?0:Math.round(v*10)/10);
     return {dias:d.time,lluvia,tmed:media("temperature_2m_mean"),tmin:media("temperature_2m_min"),tmax:media("temperature_2m_max"),viento:media("wind_speed_10m_max"),humedad:media("relative_humidity_2m_mean"),hoy:d.time.length-16,elev:x.elevation,modelos:usados.size};});
+}
+async function tiempoSitios(pts){
+  if(!pts.length)return [];
+  const [ws,pl]=await Promise.all([tiempoModelos(pts),pluvio()]);
+  if(pl)ws.forEach((w,j)=>{try{aplicaMedida(w,pl,pts[j]);}catch(e){}});
+  return ws;
+}
+
+/* ---- Lluvia MEDIDA por pluviómetros de Meteoclimatic ----
+   La graba cada 30 min la tarea .github/workflows/pluviometros.yml (rama "datos"), que ya quita averías
+   y da a cada estación una nota de fiabilidad comparándola con sus vecinas. Aquí, para cada sitio:
+   - se cogen las estaciones a menos de 25 km; la diferencia de altitud cuenta como distancia (1000 m ≈ 15 km);
+   - cada una pesa según cercanía × nota (las auditadas por Meteoclimatic pesan más);
+   - con 3 o más se usa la mediana ponderada (una estación que se desvía no arrastra a las demás);
+   - un pico que ninguna vecina vio y que tampoco ven los modelos casi no cuenta;
+   - cuanto más lejos o menos fiables, más se mezcla con los modelos (y al revés: cerca y buena, manda lo medido). */
+const PLUVIO_URL="https://raw.githubusercontent.com/sonyfraga/cuaderno-setas/datos/pluvio.json";
+let _pl=null,_plAt=0;
+async function pluvio(){
+  if(_pl&&Date.now()-_plAt<20*60e3)return _pl;
+  try{const r=await fetch(PLUVIO_URL,{cache:"no-cache"});if(!r.ok)throw 0;const j=await r.json();
+    j.idx={};j.dias.forEach((d,i)=>j.idx[d]=i);j.dud={};Object.entries(j.dudosos||{}).forEach(([k,l])=>j.dud[k]=new Set(l));
+    _pl=j;_plAt=Date.now();}catch(e){}
+  return _pl;
+}
+function cercanas(pl,lat,lon,elev){
+  const r=[];
+  pl.est.forEach((e,i)=>{if(Math.abs(e[2]-lat)>.25||Math.abs(e[3]-lon)>.35)return;const km=kmEntre({lat,lon},{lat:e[2],lon:e[3]});if(km>25)return;
+    const dh=elev!=null&&e[4]!=null?Math.abs(elev-e[4]):0;const de=Math.sqrt(km*km+(dh*.015)**2);
+    r.push({i,km,dh,de,g:1/(1+(de/6)**2),q:e[5],aud:e[6],nombre:e[1]});});
+  return r.sort((a,b)=>a.de-b.de).slice(0,12);
+}
+function lluviaMedida(pl,cs,dia,modelo){
+  const k=pl.idx[dia];if(k==null)return null;
+  const vs=[];
+  cs.forEach(c=>{const v=pl.val[c.i][k];if(v==null)return;let q=Math.min(1.4,c.q);
+    if(pl.dud[c.i]&&pl.dud[c.i].has(k)&&!(modelo!=null&&modelo>=v*.4))q*=.3;
+    vs.push({v,w:q*c.g});});
+  if(!vs.length)return null;
+  let est;
+  if(vs.length<=2){let s=0,n=0;vs.forEach(x=>{s+=x.v*x.w;n+=x.w;});est=s/n;}
+  else{vs.sort((a,b)=>a.v-b.v);const tot=vs.reduce((s,x)=>s+x.w,0);let acc=0;est=vs[vs.length-1].v;
+    for(const x of vs){acc+=x.w;if(acc>=tot/2){est=x.v;break;}}}
+  let p=1;vs.forEach(x=>p*=1-Math.min(.95,x.w));const conf=1-p;
+  const v=modelo==null?est:conf*est+(1-conf)*modelo;
+  return {v:Math.round(v*10)/10,conf,n:vs.length};
+}
+function aplicaMedida(w,pl,p){
+  const cs=cercanas(pl,p.lat,p.lon,w.elev);if(!cs.length)return;
+  w.modelo=w.lluvia.slice();w.fuente=w.dias.map(()=>null);let n=0;const usadas=new Set();
+  for(let k=0;k<=w.hoy;k++){
+    const dia=w.dias[k];if(k===w.hoy&&!(pl.hoyParcial&&pl.dias[pl.dias.length-1]===dia))continue;
+    const m=lluviaMedida(pl,cs,dia,w.modelo[k]);if(!m)continue;
+    // Hoy aún no ha terminado: si ya ha caído más de lo previsto, manda lo medido
+    if(k===w.hoy&&m.v<w.modelo[k])continue;
+    w.lluvia[k]=m.v;w.fuente[k]=m.conf>=.6?"m":"x";if(k<w.hoy)n++;
+    cs.forEach(c=>{const j=pl.idx[dia];if(j!=null&&pl.val[c.i][j]!=null)usadas.add(c);});
+  }
+  w.pluvio={dias:n,act:pl.act,est:[...usadas].sort((a,b)=>a.de-b.de).slice(0,3).map(c=>({nombre:c.nombre,km:Math.round(c.km),aud:c.aud,fiable:c.q>=.6}))};
 }
 
 /* Lluvia que de verdad aprovecha el suelo: los chaparrones con calor se evaporan, los de menos de 3 mm casi no cuentan */
@@ -170,5 +229,5 @@ async function comprobarAvisos(notificar){
   return n;
 }
 
-G.PREV={factorTierra,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre};
+G.PREV={factorTierra,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
 })(typeof self!=="undefined"?self:window);

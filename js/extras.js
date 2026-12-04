@@ -46,7 +46,7 @@ function porQue(e,w,senal){
 let PREVD=LS.get("prev_cache",null);
 async function cargarPrevision(forzar){
   const sitios=misSitios();
-  const clave="v4;"+sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
+  const clave="v5;"+sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
   if(!forzar&&PREVD&&PREVD.clave===clave&&Date.now()-PREVD.at<3*3600e3)return PREVD;
   const ws=await withTimeout(PREV.tiempoSitios(sitios),15000);
   PREVD={at:Date.now(),clave,sitios:sitios.map((s,i)=>({nombre:s.nombre,auto:!!s.auto,lat:s.lat,lon:s.lon,n:s.n,base:!!s.base,especies:s.especiesLista.slice(0,6),w:ws[i]}))};
@@ -128,7 +128,7 @@ async function fillPrev(){
           <span class="tx"><b>${esc(nombreDe(s))}</b><small>${esc(sm.t)}${!bus.length&&top?" · la que más: "+esc(top.nombre):""}</small>
           ${bus.length?`<span class="spl">${filas.map(f=>`<small><i class="dotp ${PREV.semaforo(f.e.hoy.prob).c}"></i>${esc(f.nombre)} <b>${f.e.hoy.prob}%</b>${f.mejor.off>0&&f.mejor.prob>=f.e.hoy.prob+10?` <span class="up">↗ ${esc(diaNombre(f.mejor.dia,f.mejor.off))} ${f.mejor.prob}%</span>`:""}</small>`).join("")}</span>`:""}
           ${why.length?`<span class="why">${why.map(x=>`<small>${esc(x)}</small>`).join("")}</span>`:""}
-          <small>🌧️ ${p.lluvia15} mm en 15 días${p.tmed!=null?` · 🌡️ ${String(p.tmed).replace(".",",")} °C`:""}</small>
+          <small>🌧️ ${p.lluvia15} mm en 15 días${s.w.pluvio&&s.w.pluvio.dias>=10?" (medidos)":""}${p.tmed!=null?` · 🌡️ ${String(p.tmed).replace(".",",")} °C`:""}</small>
           ${!bus.length&&top&&top.mejor.off>0&&top.mejor.prob>=top.e.hoy.prob+10?`<small class="up">↗ Mejor el ${diaNombre(top.mejor.dia,top.mejor.off)}: ${top.mejor.prob}%</small>`:""}</span></button>`;}).join("")}</div>
       ${nOcul?`<button class="btn small ghost" id="verOcultos">👁️ Volver a mostrar ${nOcul} sitio${nOcul>1?"s":""} oculto${nOcul>1?"s":""}</button>`:""}
       <p class="h">Calculado con la lluvia y la temperatura de las últimas semanas y la época de cada seta (como sporas.io). Es una orientación, no una garantía.</p>`;
@@ -149,18 +149,22 @@ function barrasLluvia(w){
   const from=Math.max(0,w.hoy-21),to=Math.min(w.lluvia.length,w.hoy+16);const max=Math.max(10,...w.lluvia.slice(from,to));
   let h="",ej="",antes=false;
   for(let k=from;k<to;k++){const v=w.lluvia[k]||0;const lab=v>=1&&!antes?Math.round(v):"";antes=!!lab;
-    h+=`<button type="button" class="rb${k>=w.hoy?" fut":""}${k===w.hoy?" hoy":""}" data-rk="${k}" aria-label="${fechaLarga(w.dias[k])}: ${v} litros"><em>${lab}</em><i style="height:${Math.max(2,Math.round(v/max*70))}px"></i></button>`;
+    const fu=w.fuente&&w.fuente[k];
+    h+=`<button type="button" class="rb${k>w.hoy||(k===w.hoy&&!fu)?" fut":""}${k===w.hoy?" hoy":""}${fu==="m"?" med":fu==="x"?" mix":k<w.hoy&&w.fuente?" mod":""}" data-rk="${k}" aria-label="${fechaLarga(w.dias[k])}: ${v} litros"><em>${lab}</em><i style="height:${Math.max(2,Math.round(v/max*70))}px"></i></button>`;
     const off=k-w.hoy;ej+=`<span>${off%7===0?(off===0?"<b>hoy</b>":fechaCorta(w.dias[k])):""}</span>`;}
   let p7=0,p15=0,f7=0,f15=0;for(let k=1;k<=15;k++){const a=w.lluvia[w.hoy-k]||0;p15+=a;if(k<=7)p7+=a;const f=w.lluvia[w.hoy+k-1]||0;if(w.hoy+k-1<w.lluvia.length){f15+=f;if(k<=7)f7+=f;}}
   const r=x=>Math.round(x);
-  return `<p class="h">Litros por metro cuadrado (mm) que caen cada día. Las barras rayadas son la previsión. Toca una barra para ver el día.</p>
+  const pv=w.pluvio&&w.pluvio.est.length?w.pluvio:null;
+  return `<p class="h">Litros por metro cuadrado (mm) que caen cada día. ${pv?"<b class=\"lgmed\">Azul fuerte</b>: medido por pluviómetros de verdad. <b class=\"lgmod\">Azul claro</b>: calculado por los modelos. ":""}Las barras rayadas son la previsión. Toca una barra para ver el día.</p>
   <div class="rainwrap"><div class="rainbars">${h}</div><div class="rainaxis">${ej}</div></div>
-  <p class="raininfo" id="raininfo">Hoy (${fechaCorta(w.dias[w.hoy])}): <b>${w.lluvia[w.hoy]||0} l/m²</b> previstos</p>
-  <div class="raintot"><div><span>Han caído (7 días)</span><b>${r(p7)} l/m²</b></div><div><span>Han caído (15 días)</span><b>${r(p15)} l/m²</b></div><div class="fu"><span>Van a caer (7 días)</span><b>${r(f7)} l/m²</b></div><div class="fu"><span>Van a caer (15 días)</span><b>${r(f15)} l/m²</b></div></div>`;
+  <p class="raininfo" id="raininfo">Hoy (${fechaCorta(w.dias[w.hoy])}): <b>${w.lluvia[w.hoy]||0} l/m²</b> ${w.fuente&&w.fuente[w.hoy]?"medidos hasta ahora":"previstos"}</p>
+  <div class="raintot"><div><span>Han caído (7 días)</span><b>${r(p7)} l/m²</b></div><div><span>Han caído (15 días)</span><b>${r(p15)} l/m²</b></div><div class="fu"><span>Van a caer (7 días)</span><b>${r(f7)} l/m²</b></div><div class="fu"><span>Van a caer (15 días)</span><b>${r(f15)} l/m²</b></div></div>
+  ${pv?`<p class="h pluvtx">🌧️ Lluvia medida en ${pv.est.map(e=>`${esc(e.nombre.replace(/\s*\(.*\)\s*$/,""))} (${e.km<1?"aquí mismo":"a "+e.km+" km"}${e.aud===1?", estación revisada":""})`).join(", ")}. Se comparan con sus vecinas y con los modelos, y las que se desvían cuentan menos.</p>`:""}`;
 }
 function bindLluvia(root,w){root.querySelectorAll("[data-rk]").forEach(b=>b.onclick=()=>{const k=+b.dataset.rk;root.querySelectorAll(".rb.sel").forEach(x=>x.classList.remove("sel"));b.classList.add("sel");
   const off=k-w.hoy;const tx=w.tmin[k]!=null?` · 🌡️ ${Math.round(w.tmin[k])} a ${Math.round(w.tmax[k])} °C`:"";
-  const el=root.querySelector("#raininfo");if(el)el.innerHTML=`${off<0?"🗓️":"🔮"} <b>${esc(fechaLarga(w.dias[k]))}</b>${off===0?" (hoy)":""}: <b>${w.lluvia[k]||0} l/m²</b> ${off<0?"caídos":"previstos"}${tx}`;});}
+  const fu=w.fuente&&w.fuente[k];const como=fu==="m"?" (pluviómetros)":fu==="x"?" (pluviómetros y modelos)":off<0&&w.fuente?" (modelos)":"";
+  const el=root.querySelector("#raininfo");if(el)el.innerHTML=`${off<0?"🗓️":"🔮"} <b>${esc(fechaLarga(w.dias[k]))}</b>${off===0?" (hoy)":""}: <b>${w.lluvia[k]||0} l/m²</b> ${off<0||(off===0&&fu)?"caídos":"previstos"}${como}${tx}`;});}
 function otrosAnos(recs,dia){
   const d0=new Date(dia+"T12:00");const yd=x=>{const d=new Date(x);return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);};
   const hoy=yd(d0);
@@ -185,7 +189,7 @@ async function openSitio(i){
       ${e.mejor.off>0?`<small>Mejor el ${diaNombre(e.mejor.dia,e.mejor.off)} (${e.mejor.prob}%)</small>`:""}
       ${porQue({...e,senal:null},s.w,senalSitio(s)).filter(x=>!/^(📋|❄️)/.test(x)).map(x=>`<small>${esc(x)}</small>`).join("")}</div>`;}).join("")}</div>
     ${(()=>{const pa=parteDe(s);return pa?`<h3>📋 Qué dice el parte oficial</h3><div class="parte"><b>${esc(pa.fuente||"Parte micológico")} · ${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</b><p>${esc(pa.texto||"")}</p>${pa.url?`<a href="${esc(pa.url)}" target="_blank" rel="noopener">Leer el parte completo</a>`:""}</div>`:"";})()}
-    <p class="h">El tiempo es la media de ${s.w.modelos||1} modelos meteorológicos (incluidos los de alta resolución AROME y HARMONIE).</p>
+    <p class="h">El tiempo es la media de ${s.w.modelos||1} modelos meteorológicos (incluidos los de alta resolución AROME y HARMONIE).${s.w.pluvio&&s.w.pluvio.dias?` La lluvia ya caída sale de pluviómetros cercanos, que es más fiable que los modelos.`:""}</p>
     <h3>Otros años por estas fechas</h3>
     ${oa.length?`<div class="list">${oa.slice(0,6).map(r=>card(r,r.user_id!==S.me)).join("")}</div>`:`<p class="h">No hay registros de otros años por estas fechas en este sitio.</p>`}
     <h3>🚐 Para dormir cerca</h3>${furgoCercaHTML(s.lat,s.lon)}

@@ -361,7 +361,12 @@ details.guia[open]{padding-bottom:12px}
 .rainbars .rb i{flex:none;min-width:0;display:block;width:100%;background:var(--sky);border-radius:3px 3px 0 0}
 .rainbars .rb.fut i{background:repeating-linear-gradient(45deg,#8fbfe0 0 3px,#b9d8ee 3px 6px)}
 .rainbars .rb.hoy i{outline:2px solid var(--seta);outline-offset:1px}
+.rainbars .rb.mod i{background:color-mix(in srgb,var(--sky) 40%,var(--surface2))}
+.rainbars .rb.mix i{background:color-mix(in srgb,var(--sky) 70%,var(--surface2))}
+.rainbars .rb.med i{background:var(--sky)}
 .rainbars .rb.sel i{background:var(--seta)}
+.lgmed{color:var(--sky)}.lgmod{color:color-mix(in srgb,var(--sky) 55%,var(--muted))}
+.pluvtx{margin-top:-4px}
 .rainbars .rb em{font-style:normal;font-size:.62rem;font-weight:800;color:var(--fg);line-height:1;margin-bottom:2px;white-space:nowrap}
 .rainaxis{display:flex;gap:1px;padding:0 2px;margin-top:3px;height:16px}
 .rainaxis span{flex:1;min-width:0;font-size:.68rem;color:var(--muted);white-space:nowrap;overflow:visible;display:flex;justify-content:center}

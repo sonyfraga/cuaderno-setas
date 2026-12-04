@@ -1,0 +1,40 @@
+# Cada 30 minutos lee la lluvia medida por los pluviómetros de Meteoclimatic y la guarda en la rama "datos".
+# La app la usa en «¿Toca ir?» para cambiar la lluvia de los modelos por la que ha caído de verdad.
+# La rama "datos" se rehace en cada pasada con un único cambio, para que no crezca sin fin.
+name: Pluviómetros
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: pluviometros
+  cancel-in-progress: false
+jobs:
+  grabar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          ref: datos
+          path: datos
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Leer los pluviómetros
+        run: node app/scripts/pluviometros.mjs datos
+      - name: Guardar
+        working-directory: datos
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan nuevo
+          git add -A
+          git commit -q -m "Pluviómetros $(date -u +%FT%H:%MZ)"
+          git push -f origin nuevo:datos
