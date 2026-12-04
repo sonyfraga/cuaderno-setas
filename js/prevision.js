@@ -82,22 +82,27 @@ function sitiosDe(recs,max){
 /* Modelos del tiempo que se combinan: [nombre en Open-Meteo, peso]. AROME (Météo-France) y HARMONIE son de alta resolución. */
 const MODELOS=[["ecmwf_ifs025",1],["icon_seamless",1],["meteofrance_seamless",2],["ukmo_seamless",1],["knmi_harmonie_arome_europe",2]];
 /* Tiempo de varios puntos de golpe: 21 días atrás y 10 de previsión */
-async function tiempoModelos(pts){
+/* ligero: para las búsquedas grandes (muchos puntos) se usa un solo modelo de alta resolución y 8 días de previsión,
+   para no pasar del límite gratuito del servicio del tiempo (si se pasa, devuelve error 429 durante un rato) */
+async function tiempoModelos(pts,ligero){
   if(!pts.length)return [];
+  const mods=ligero?[["meteofrance_seamless",1]]:MODELOS;
   const r4=x=>Math.round(x*1000)/1000;
   const u="https://api.open-meteo.com/v1/forecast?latitude="+pts.map(p=>r4(p.lat)).join(",")+"&longitude="+pts.map(p=>r4(p.lon)).join(",")+
-    "&daily=precipitation_sum,temperature_2m_mean,temperature_2m_min,temperature_2m_max,wind_speed_10m_max,relative_humidity_2m_mean&past_days=21&forecast_days=16&timezone=Europe%2FMadrid";
-  const r=await fetch(u+"&models="+MODELOS.map(m=>m[0]).join(","));if(!r.ok)throw new Error("tiempo "+r.status);
+    "&daily=precipitation_sum,temperature_2m_mean,temperature_2m_min,temperature_2m_max,wind_speed_10m_max,relative_humidity_2m_mean&past_days=21&forecast_days="+(ligero?8:16)+"&timezone=Europe%2FMadrid";
+  let r;for(let k=0;k<3;k++){r=await fetch(u+"&models="+mods.map(m=>m[0]).join(","));if(r.status!==429)break;await new Promise(z=>setTimeout(z,4000*(k+1)));}
+  if(!r.ok){const e=new Error("tiempo "+r.status);e.ocupado=r.status===429||r.status>=500;throw e;}
   let j=await r.json();if(!Array.isArray(j))j=[j];
   return j.map(x=>{const d=x.daily;const usados=new Set();
     // Media de varios modelos (los de alta resolución cuentan doble): más fiable que uno solo
-    const media=v=>d.time.map((_,i)=>{let s=0,n=0;MODELOS.forEach(([m,peso])=>{const a=d[v+"_"+m];if(a&&a[i]!=null){s+=a[i]*peso;n+=peso;usados.add(m);}});return n?s/n:null;});
+    const media=v=>d.time.map((_,i)=>{let s=0,n=0;mods.forEach(([m,peso])=>{const a=d[v+"_"+m];if(a&&a[i]!=null){s+=a[i]*peso;n+=peso;usados.add(m);}});return n?s/n:null;});
     const lluvia=media("precipitation_sum").map(v=>v==null?0:Math.round(v*10)/10);
-    return {dias:d.time,lluvia,tmed:media("temperature_2m_mean"),tmin:media("temperature_2m_min"),tmax:media("temperature_2m_max"),viento:media("wind_speed_10m_max"),humedad:media("relative_humidity_2m_mean"),hoy:d.time.length-16,elev:x.elevation,modelos:usados.size};});
+    return {dias:d.time,lluvia,tmed:media("temperature_2m_mean"),tmin:media("temperature_2m_min"),tmax:media("temperature_2m_max"),viento:media("wind_speed_10m_max"),humedad:media("relative_humidity_2m_mean"),hoy:d.time.length-(ligero?8:16),elev:x.elevation,modelos:usados.size};});
 }
-async function tiempoSitios(pts){
+async function tiempoSitios(pts,ligero){
   if(!pts.length)return [];
-  const [ws,pl]=await Promise.all([tiempoModelos(pts),pluvio()]);
+  // Los pluviómetros son un extra: si tardan, se sigue sin ellos
+  const [ws,pl]=await Promise.all([tiempoModelos(pts,ligero),Promise.race([pluvio(),new Promise(z=>setTimeout(()=>z(_pl),6000))])]);
   if(pl)ws.forEach((w,j)=>{try{aplicaMedida(w,pl,pts[j]);}catch(e){}});
   return ws;
 }

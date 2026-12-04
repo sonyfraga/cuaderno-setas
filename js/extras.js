@@ -49,7 +49,7 @@ async function cargarPrevision(forzar){
   const sitios=misSitios();
   const clave="v5;"+sitios.map(s=>s.lat.toFixed(2)+","+s.lon.toFixed(2)).join(";");
   if(!forzar&&PREVD&&PREVD.clave===clave&&Date.now()-PREVD.at<3*3600e3)return PREVD;
-  const ws=await withTimeout(PREV.tiempoSitios(sitios),15000);
+  const ws=await withTimeout(PREV.tiempoSitios(sitios),30000);
   PREVD={at:Date.now(),clave,sitios:sitios.map((s,i)=>({nombre:s.nombre,auto:!!s.auto,lat:s.lat,lon:s.lon,n:s.n,base:!!s.base,especies:s.especiesLista.slice(0,6),w:ws[i]}))};
   LS.set("prev_cache",PREVD);guardarAvisosCfg();
   return PREVD;
@@ -175,7 +175,7 @@ async function fillPrev(){
     if(orden==="lluvia")lista.sort((a,b)=>b.p.lluvia15-a.p.lluvia15);else lista.sort((a,b)=>b.p.max-a.p.max);
     const bus=buscaSel();const fin=(dw>=4||dw===0)?d.sitios.filter(s=>!estaOculto(s)).map(s=>({s,f:PREV.finde(s.w,especiesBusca()||s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
     el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><span class="btns" style="gap:6px"><button class="btn small ghost" id="dicenBtn">👂 Me han dicho</button><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></span></div>
-      ${viejo?`<p class="h">Sin conexión: previsión de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
+      ${viejo?`<p class="h">${navigator.onLine?"Previsión":"Sin conexión: previsión"} de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
       ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
       <div id="nordeste" class="nordeste">${htmlNordeste()}</div>
       <div class="buscar"><b>¿Qué setas buscas?</b><div class="chips fchips"><button class="chip" data-bus="" aria-pressed="${!bus.length}">Todas</button>${BUSCAR.map(([k,n])=>`<button class="chip" data-bus="${esc(k)}" aria-pressed="${bus.includes(k)}">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
@@ -204,7 +204,10 @@ async function fillPrev(){
     el.querySelectorAll("[data-bus]").forEach(b=>b.onclick=()=>{const k=b.dataset.bus;let v=buscaSel();v=!k?[]:v.includes(k)?v.filter(x=>x!==k):[...v,k];LS.set("prev_buscar",v);pintar(d,viejo);guardarAvisosCfg();});
   };
   if(PREVD)pintar(PREVD,true);else el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">Calculando la previsión de tus sitios…</p>`;
-  try{const d=await cargarPrevision();pintar(d,false);}catch(e){if(PREVD)pintar(PREVD,true);else el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">Sin conexión. La previsión aparecerá cuando haya cobertura.</p>`;}
+  try{const d=await cargarPrevision();pintar(d,false);}catch(e){
+    // «Sin conexión» solo si de verdad no hay internet; si no, es que el servicio del tiempo está ocupado un momento
+    const sinRed=!navigator.onLine||/fetch|network|Load failed/i.test(e.message||"");
+    if(PREVD)pintar(PREVD,true);else{el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2></div><p class="h">${sinRed?"Sin conexión. La previsión aparecerá cuando haya cobertura.":"El servicio del tiempo está ocupado ahora mismo. Prueba otra vez en un minuto."}</p><button class="btn small" id="prevRe">🔄 Probar otra vez</button>`;const b=el.querySelector("#prevRe");if(b)b.onclick=()=>fillPrev();}}
 }
 const fechaCorta=iso=>new Date(iso+"T12:00").toLocaleDateString("es-ES",{day:"numeric",month:"short"}).replace(".","");
 const fechaLarga=iso=>new Date(iso+"T12:00").toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});

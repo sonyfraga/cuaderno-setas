@@ -79,7 +79,7 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos){
   // una rejilla gruesa de toda la zona y luego otra fina alrededor de las 5 mejores (rápido y sin gastar de más).
   const rejilla=(cen,r,N,circ)=>{const dLat=r/111,dLon=r/(111*Math.cos(cen.lat*Math.PI/180)),o=[];
     for(let j=0;j<N;j++)for(let i=0;i<N;i++){const p={lat:cen.lat-dLat+2*dLat*(j+.5)/N,lon:cen.lon-dLon+2*dLon*(i+.5)/N};if(!circ||PREV.kmEntre(p,c)<=radio*1.05)o.push(p);}return o;};
-  const tiempo=async pts=>{const tr=[];for(let i=0;i<pts.length;i+=60)tr.push(pts.slice(i,i+60));return (await Promise.all(tr.map(t=>withTimeout(PREV.tiempoSitios(t),30000)))).flat();};
+  const tiempo=async pts=>{const out=[];for(let i=0;i<pts.length;i+=50){if(i)await new Promise(z=>setTimeout(z,1500));out.push(...await withTimeout(PREV.tiempoSitios(pts.slice(i,i+50),true),45000));}return out;};
   const evalua=(pts,ws)=>pts.map((pt,k)=>{const w=ws[k];if(!w||w.elev===0)return null;const s=senalSitio(pt);let best=null;
     especies.forEach(e=>{const i=Math.min(w.hoy+off,w.dias.length-1);const d=PREV.probDia(w,i,e);const sg=s.especies[e]||(/boletus/i.test(e)?s.especies.Boletus:null);
       let pr=d.prob;if(sg&&sg.tipo==="cogido")pr=Math.min(92,Math.max(pr+20,65));else if(sg&&sg.tipo==="sale")pr=Math.min(90,pr+10);else if(sg&&sg.tipo==="dicen")pr=Math.min(85,pr+10);else if(sg&&sg.tipo==="poco")pr=Math.round(pr*.4);else if(s.general==="baja")pr=Math.round(pr*.55);
