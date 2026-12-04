@@ -1,7 +1,7 @@
 // Guarda la app en el móvil para que abra sin cobertura. Los mapas y datos van siempre por internet.
 importScripts("js/prevision.js");
-const V = "setas-v24";
-const SHELL = ["./","index.html","css/app.css","js/app.js","js/furgo.js","js/prevision.js","js/capas.js","js/extras.js","js/buscar.js","js/wikiloc.js","vendor/leaflet-heat/leaflet-heat.js","js/config.js","manifest.webmanifest",
+const V = "setas-v25";
+const SHELL = ["./","index.html","css/app.css","js/app.js","js/furgo.js","js/prevision.js","js/capas.js","js/extras.js","js/buscar.js","vendor/leaflet-heat/leaflet-heat.js","js/config.js","manifest.webmanifest",
   "vendor/leaflet/leaflet.js","vendor/leaflet/leaflet.css","vendor/supabase/supabase.js",
   "icons/icon-192.png","icons/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
