@@ -19,10 +19,7 @@ function cajaLugar(cont,cb,ph){
   L.DomEvent&&L.DomEvent.disableClickPropagation(cont);
 }
 
-/* Árboles que prefiere cada seta (si el bosque no es el suyo, baja) y setas que no necesitan bosque */
-const AFIN={"Robellón (níscalo)":/pin/i,"Negrilla (llanega negra)":/pin/i,"Boletus pinophilus (pinícola)":/pin|hay/i,"Boletus aereus (negro)":/encin|robl|castañ|castan|quejig|alcorn/i,
-  "Butyriboletus regius (real)":/robl|castañ|castan|hay|quejig/i,"Marzuelo":/pin|abet|hay/i,"Boletus edulis":/pin|hay|robl|castañ|castan|abet/i,"Rebozuelo":/pin|hay|robl|castañ|castan|abet/i};
-const SIN_BOSQUE=["Seta de cardo","Parasol","Colmenilla","Seta de chopo","Senderuela"];
+const AFIN=PREV.AFIN,SIN_BOSQUE=PREV.SIN_BOSQUE;
 
 let BUS_L=null;
 const BUS_F=Object.assign({r:15,off:0},LS.get("busF",{}));
@@ -91,6 +88,7 @@ async function buscarSitios(c,sel,radio,off,progreso,resEl){
     let f=1;const sinB=SIN_BOSQUE.includes(x.especie);
     if(x.bosque===""&&!sinB){f*=.25;x.nota="Sin bosque";}
     else if(x.bosque&&AFIN[x.especie]&&!AFIN[x.especie].test(x.bosque+" "+x.arb.join(" "))){f*=.6;x.nota="Bosque que no es el suyo";}
+    {const fa=PREV.factorHabitat(x.especie,null,x.elev);if(fa<.7){f*=fa;x.nota=(x.nota?x.nota+" · ":"")+"Demasiado bajo para ella";}}
     if(x.tierra){const ft=PREV.factorTierra(x.especie,x.tierra);f*=ft;if(ft<.7)x.nota=(x.nota?x.nota+" · ":"")+"Tierra que no es la suya";}
     x.prob=Math.round(x.prob*f);}
   top.sort((a,b)=>b.prob-a.prob);

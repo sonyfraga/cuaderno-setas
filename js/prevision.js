@@ -35,6 +35,27 @@ const ZONAS_BASE=[
 /* Tierra (s): "acida" = le gusta el suelo ácido (granito, arenisca, pH bajo); "caliza" = suelo calizo (pH alto). Sin s = le da igual.
    Si la tierra del sitio es la contraria, baja bastante; si es neutra o mezcla, un poco. */
 function factorTierra(sp,tierra){const p=PERFIL[sp];if(!p||!p.s||!tierra||!tierra.tipo)return 1;if(tierra.tipo===p.s)return 1;return tierra.tipo==="neutra"?.9:.65;}
+/* Bosque: árboles que prefiere cada seta y setas que no necesitan bosque (lo usan «¿Toca ir?» y «Buscar sitios») */
+const AFIN={"Robellón (níscalo)":/pin/i,"Negrilla (llanega negra)":/pin/i,"Boletus pinophilus (pinícola)":/pin|hay/i,"Boletus aereus (negro)":/encin|robl|castañ|castan|quejig|alcorn/i,
+  "Butyriboletus regius (real)":/robl|castañ|castan|hay|quejig/i,"Marzuelo":/pin|abet|hay/i,"Boletus edulis":/pin|hay|robl|castañ|castan|abet/i,"Rebozuelo":/pin|hay|robl|castañ|castan|abet/i};
+const SIN_BOSQUE=["Seta de cardo","Parasol","Colmenilla","Seta de chopo","Senderuela"];
+/* Setas de monte: en tierra baja y seca casi no salen. [por debajo de esto, muy poco; hasta esto, algo menos] metros */
+const ALTURA={"Boletus edulis":[450,700],"Boletus pinophilus (pinícola)":[450,700],"Rebozuelo":[350,550],"Marzuelo":[600,900]};
+/* Pinares secos de tierra baja (pino carrasco, piñonero): ahí no salen edulis, pinícolas ni rebozuelos */
+const PINAR_SECO=/carrasco|halepensis|piñonero|pinonero|pinea/i,MONTE=["Boletus edulis","Boletus pinophilus (pinícola)","Rebozuelo"];
+/* Cuánto encaja el sitio con la seta (bosque y altura). Si ya la habéis encontrado allí, no se toca. */
+function factorHabitat(sp,senal,elev){
+  if(senal&&senal.encontradas&&senal.encontradas.includes(sp))return 1;
+  let f=1,bueno=false;const b=senal&&senal.bosque;
+  if(b&&b.formacion!=null){bueno=true;const txt=(b.formacion+" "+(b.arboles||[]).join(" "));
+    if(b.formacion===""){bueno=false;if(!SIN_BOSQUE.includes(sp))f*=.3;}
+    else if(AFIN[sp]&&!AFIN[sp].test(txt)){bueno=false;f*=.6;}
+    else if(MONTE.includes(sp)&&PINAR_SECO.test(txt)&&!/silvestre|albar|negro|laricio|salgare|rodeno|pinaster|hay|robl|abet|castañ/i.test(txt)){bueno=false;f*=.5;}}
+  // Con un bosque de los suyos (hayedo, pino silvestre…) la altura importa poco: el clima ya es de monte
+  const a=ALTURA[sp];if(a&&elev!=null&&!bueno){if(elev<a[0])f*=.35;else if(elev<a[1])f*=.75;}
+  return f;
+}
+const factorSitio=(sp,senal,elev)=>factorTierra(sp,senal&&senal.tierra)*factorHabitat(sp,senal,elev);
 /* Setas que aguantan bien el frío */
 const FRIO=["Boletus pinophilus (pinícola)","Trompeta amarilla","Trompeta de la muerte","Negrilla (llanega negra)","Marzuelo","Lengua de vaca","Robellón (níscalo)"];
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -181,7 +202,7 @@ function prevision(w,especies,senal,soloEstas){
   let sp=(especies&&especies.length?[...especies]:Object.keys(PERFIL).filter(k=>k!=="Otra"&&k!=="Boletus (otro)"));
   if(!soloEstas&&senal&&senal.especies)Object.keys(senal.especies).forEach(e=>{if(PERFIL[e]&&!sp.includes(e)&&senal.especies[e].tipo!=="poco")sp.push(e);});
   const gen=senal&&senal.general;const ti=senal&&senal.tierra;
-  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.tierraF=factorTierra(e,ti);hoy.prob=Math.round(ajustar(hoy.prob,s,gen)*hoy.tierraF);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
+  const out=sp.map(e=>{const s=senalDe(senal,e);const hoy={...probDia(w,w.hoy,e)};hoy.base=hoy.prob;hoy.tierraF=factorTierra(e,ti);hoy.habF=factorHabitat(e,senal,w.elev);hoy.tierraF*=hoy.habF;hoy.prob=Math.round(ajustar(hoy.prob,s,gen)*hoy.tierraF);let mejor={prob:hoy.prob,dia:w.dias[w.hoy],off:0};
     for(let k=1;k<=15&&w.hoy+k<w.dias.length;k++){const x=Math.round(ajustar(probDia(w,w.hoy+k,e).prob,s&&s.tipo==="cogido"&&k>4?null:s,gen)*hoy.tierraF);if(x>mejor.prob+4)mejor={prob:x,dia:w.dias[w.hoy+k],off:k};}
     return {especie:e,hoy,mejor,senal:s};}).sort((a,b)=>Math.max(b.hoy.prob,b.mejor.prob*.9)-Math.max(a.hoy.prob,a.mejor.prob*.9));
   let l7=0,l15=0;for(let k=w.hoy-1;k>=w.hoy-15;k--){if(k<0)break;const mm=w.lluvia[k]||0;l15+=mm;if(k>=w.hoy-7)l7+=mm;}
@@ -192,7 +213,7 @@ function prevision(w,especies,senal,soloEstas){
 function finde(w,especies,senal){
   let best=null;
   for(let k=w.hoy;k<w.hoy+7&&k<w.dias.length;k++){const d=new Date(w.dias[k]+"T12:00").getDay();if(d!==6&&d!==0)continue;
-    (especies&&especies.length?especies:Object.keys(PERFIL).filter(e=>e!=="Otra")).forEach(e=>{const s=senalDe(senal,e);const p=Math.round(ajustar(probDia(w,k,e).prob,s,senal&&senal.general)*factorTierra(e,senal&&senal.tierra));if(!best||p>best.prob)best={prob:p,especie:e,dia:w.dias[k],off:k-w.hoy,senal:s};});}
+    (especies&&especies.length?especies:Object.keys(PERFIL).filter(e=>e!=="Otra")).forEach(e=>{const s=senalDe(senal,e);const p=Math.round(ajustar(probDia(w,k,e).prob,s,senal&&senal.general)*factorSitio(e,senal,w.elev));if(!best||p>best.prob)best={prob:p,especie:e,dia:w.dias[k],off:k-w.hoy,senal:s};});}
   return best;
 }
 const semaforo=p=>p>=60?{c:"verde",t:"Buen momento"}:p>=35?{c:"ambar",t:"Puede haber"}:{c:"rojo",t:"Poco probable"};
@@ -229,5 +250,5 @@ async function comprobarAvisos(notificar){
   return n;
 }
 
-G.PREV={factorTierra,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
+G.PREV={factorTierra,factorHabitat,AFIN,SIN_BOSQUE,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
 })(typeof self!=="undefined"?self:window);

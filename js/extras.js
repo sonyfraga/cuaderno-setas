@@ -36,7 +36,8 @@ function porQue(e,w,senal){
   if(h.hel>=1||h.bajo0>=3)r.push(`🥶 ${h.bajo0>=3?h.bajo0+" noches bajo cero":"Ha helado fuerte"} estos días`);
   let fmin=null;for(let k=w.hoy;k<w.hoy+7&&k<w.dias.length;k++)if(w.tmin[k]!=null&&(fmin==null||w.tmin[k]<fmin))fmin=w.tmin[k];
   if(fmin!=null&&fmin<-1)r.push(`❄️ Heladas previstas esta semana (hasta ${String(Math.round(fmin)).replace("-","−")} °C)`);
-  if(h.tierraF!=null&&h.tierraF<.7){const pr=(PREV.PERFIL[e.especie]||{}).s;r.push(`🪨 La tierra de aquí no es la suya (le gusta ${pr==="acida"?"ácida":"caliza"})`);}
+  if(h.habF!=null&&h.habF<.7){const sb=senal&&senal.bosque;r.push(sb&&sb.formacion===""&&!PREV.SIN_BOSQUE.includes(e.especie)?"🌲 Aquí no hay bosque":sb&&sb.formacion&&PREV.AFIN[e.especie]&&!PREV.AFIN[e.especie].test(sb.formacion+" "+(sb.arboles||[]).join(" "))?"🌲 El bosque de aquí no es el suyo":w.elev!=null&&w.elev<700?`⛰️ Demasiado bajo para ella (${Math.round(w.elev)} m)`:"🌲 El bosque de aquí no es el suyo");}
+  else if(h.tierraF!=null&&h.tierraF<.7){const pr=(PREV.PERFIL[e.especie]||{}).s;r.push(`🪨 La tierra de aquí no es la suya (le gusta ${pr==="acida"?"ácida":"caliza"})`);}
   if(h.sMes<.2)r.push("📅 No es su época");else if(h.sMes<1)r.push("📅 Principio o final de su época");
   if(h.sLluvia<.5)r.push("🌧️ Falta lluvia");else if(h.sLluvia>=.9)r.push("🌧️ Ha llovido bastante");
   if(h.sTemp>=.9&&!(h.hel>=1||h.bajo0>=3))r.push("🌡️ Temperatura buena");else if(h.sTemp<.5&&!(h.hel>=1||h.bajo0>=3))r.push("🌡️ Temperatura poco favorable");
@@ -69,6 +70,13 @@ async function buscarPueblos(sitios,luego){
     await new Promise(r=>setTimeout(r,1100));}
   LS.set("geonom",cache);buscarPueblos._busy=0;if(hay&&luego)luego();
 }
+/* Bosque de cada sitio (Mapa Forestal), una vez y se guarda: si no hay bosque o no es el suyo, baja el % */
+async function cargarBosques(sitios,luego){
+  const c=LS.get("bosque",{});const faltan=sitios.filter(s=>!c[s.lat.toFixed(2)+","+s.lon.toFixed(2)]);
+  if(!faltan.length||cargarBosques._busy||!navigator.onLine)return;cargarBosques._busy=1;let hay=0;
+  for(const s of faltan){try{const b=await fetchForestal(s.lat,s.lon);c[s.lat.toFixed(2)+","+s.lon.toFixed(2)]={formacion:b.formacion||"",arboles:b.arboles||[]};hay=1;}catch(e){}}
+  LS.set("bosque",c);cargarBosques._busy=0;if(hay&&luego)luego();
+}
 async function cargarTierras(sitios,luego){
   const c=LS.get("tierra",{});const faltan=sitios.filter(s=>!c[s.lat.toFixed(2)+","+s.lon.toFixed(2)]);
   if(!faltan.length||cargarTierras._busy||!navigator.onLine)return;cargarTierras._busy=1;let hay=0;
@@ -86,6 +94,9 @@ function parteDe(s){if(!PARTES||!PARTES.provincias)return null;const p=provincia
 function senalSitio(s){
   const out={especies:{}};
   const ti=LS.get("tierra",{})[s.lat.toFixed(2)+","+s.lon.toFixed(2)];if(ti)out.tierra=ti;
+  const bo=LS.get("bosque",{})[s.lat.toFixed(2)+","+s.lon.toFixed(2)];if(bo)out.bosque=bo;
+  // Setas que ya habéis encontrado en este sitio: el bosque y la altura no las bajan
+  out.encontradas=[...new Set((s.especiesLista||s.especies||[]).flatMap(e=>/^boletus$/i.test(e)?Object.keys(PREV.PERFIL).filter(k=>/boletus/i.test(k)):[e]))];
   const pa=parteDe(s);
   // Tono general del parte de la provincia: "la campaña se apaga" baja todo lo que no nombra
   if(pa&&pa.texto){const t=pa.texto.toLowerCase();
@@ -137,6 +148,7 @@ async function fillPrev(){
     const vo=el.querySelector("#verOcultos");if(vo)vo.onclick=()=>{LS.set("sitio_ocultos",[]);pintar(d,viejo);guardarAvisosCfg();};
     buscarPueblos(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
     cargarTierras(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
+    cargarBosques(d.sitios,()=>{pintar(d,viejo);guardarAvisosCfg();});
     el.querySelectorAll("[data-po]").forEach(b=>b.onclick=()=>{LS.set("prev_orden",b.dataset.po);pintar(d,viejo);});
     el.querySelectorAll("[data-bus]").forEach(b=>b.onclick=()=>{const k=b.dataset.bus;let v=buscaSel();v=!k?[]:v.includes(k)?v.filter(x=>x!==k):[...v,k];LS.set("prev_buscar",v);pintar(d,viejo);guardarAvisosCfg();});
   };
