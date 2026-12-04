@@ -44,6 +44,9 @@ header.top h1 span{display:block;min-width:0}
 /* Botones */
 .btn{border:0;border-radius:999px;padding:13px 20px;min-height:48px;font-weight:700;cursor:pointer;background:var(--surface2);display:inline-flex;align-items:center;gap:8px;justify-content:center;text-decoration:none;color:var(--fg);transition:transform .12s,box-shadow .2s,background .2s}
 .btn:active{transform:scale(.97)}
+/* Botones de foto: el selector de archivos real tapa el botón (transparente), así el móvil siempre lo abre */
+label.pick{position:relative;overflow:hidden}
+label.pick input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0;z-index:1}
 .btn.primary{background:linear-gradient(135deg,var(--moss-2),var(--moss));color:var(--accent-fg);box-shadow:0 4px 14px color-mix(in srgb,var(--moss) 35%,transparent)}
 .btn.orange{background:linear-gradient(135deg,var(--seta),var(--seta-2));color:#fff;box-shadow:0 4px 14px color-mix(in srgb,var(--seta) 35%,transparent)}
 .btn.ghost{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line)}
