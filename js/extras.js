@@ -677,8 +677,9 @@ function openDicen(){
   <div class="wrap det">
     <p>Si alguien de confianza (un amigo, una cuenta setera…) dice que ya está saliendo una seta en una zona, apúntalo aquí. <b>No es un hallazgo tuyo</b>: solo sube un poco la probabilidad de esa seta en esa zona durante unos días.</p>
     <span class="fieldlabel">¿Qué seta?</span><div class="chips" id="dsp">${BUSCAR.map(([k,n])=>`<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="false">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
-    <span class="fieldlabel">¿Dónde?</span><div class="chips" id="dzo">${sitios.map((s,i)=>`<button type="button" class="chip" data-i="${i}" aria-pressed="false">📍 ${esc(nombreDe(s))}</button>`).join("")}<button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button></div>
-    <p class="h" id="dgps"></p>
+    <span class="fieldlabel">¿Dónde?</span><div class="chips" id="dzo">${sitios.map((s,i)=>`<button type="button" class="chip" data-i="${i}" aria-pressed="false">📍 ${esc(nombreDe(s))}</button>`).join("")}<button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button><button type="button" class="chip" data-mapa="1" aria-pressed="false">🗺️ Marcar en el mapa</button></div>
+    <div id="dbus" style="margin-top:6px"></div>
+    <p class="h" id="dgps">También puedes escribir cualquier pueblo o paraje (p. ej. Irati, Ezcaray, Vistabella).</p>
     <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero"></label>
     <div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="true"><span class="k"></span><span class="tx"><b>Avisar también al grupo</b><span>Les subirá la probabilidad a ellos también</span></span></div>
     <p class="err" id="derr"></p><button class="btn primary" id="dok">Guardar</button>
@@ -689,7 +690,9 @@ function openDicen(){
   $("#dsp").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;uno($("#dsp"),b);sel=b.dataset.k;};
   $("#dzo").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;uno($("#dzo"),b);
     if(b.dataset.gps){punto=null;$("#dgps").textContent="Buscando tu posición…";navigator.geolocation.getCurrentPosition(p=>{punto={lat:p.coords.latitude,lon:p.coords.longitude,zona:"Mi posición"};$("#dgps").textContent="📍 Posición apuntada.";},()=>{$("#dgps").textContent="No se pudo saber dónde estás. Elige una de tus zonas.";},{enableHighAccuracy:true,timeout:15000});}
+    else if(b.dataset.mapa){openPicker((lat,lon)=>{punto={lat,lon,zona:"Punto del mapa"};$("#dgps").textContent="📍 Punto del mapa apuntado.";},{});}
     else{const s=sitios[+b.dataset.i];punto={lat:s.lat,lon:s.lon,zona:nombreDe(s)};$("#dgps").textContent="";}};
+  cajaLugar($("#dbus"),x=>{uno($("#dzo"),null);const n=x.nombre.split(",")[0];punto={lat:x.lat,lon:x.lon,zona:n};$("#dgps").textContent="📍 "+n;},"Escribe un pueblo o zona…");
   $("#dsw").onclick=()=>$("#dsw").setAttribute("aria-checked",$("#dsw").getAttribute("aria-checked")!=="true");
   sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const {error}=await S.sb.from("rumores").delete().eq("id",b.dataset.del);if(error){toast("No se pudo quitar");return;}RUMORES=RUMORES.filter(r=>r.id!==b.dataset.del);LS.set("rumores",RUMORES);toast("Quitado");openDicen();fillPrev();});
   $("#dok").onclick=async()=>{const err=$("#derr");err.textContent="";
