@@ -80,20 +80,24 @@ const NE={lat:41.75,lon:.3,radio:300,nombre:"el nordeste"};
 const NE_FIJOS=[
   // Cataluña: Val d'Aran, Pallars, Alt Urgell, Cerdanya, Solsonès, Berguedà, Ripollès, Garrotxa, Montseny, Prades, Ports
   {lat:42.72,lon:.80},{lat:42.42,lon:1.13},{lat:42.30,lon:1.45},{lat:42.38,lon:1.90},{lat:42.03,lon:1.52},{lat:42.15,lon:1.85},{lat:42.25,lon:2.20},{lat:42.15,lon:2.50},{lat:41.77,lon:2.40},{lat:41.35,lon:1.02},{lat:40.80,lon:.30},
+  {lat:41.95,lon:2.45},{lat:41.65,lon:2.55},{lat:41.98,lon:2.15},{lat:41.88,lon:2.98},{lat:42.43,lon:2.95},{lat:42.05,lon:.85},{lat:42.50,lon:.80},
   {lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
 const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
 const neClave=sel=>"r2|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
 function htmlNordeste(){
   const c=neCache();const ok=!!c;
-  const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Soria, Navarra, Pirineo, Cataluña, Albarracín, Maestrazgo y Castellón</small>`;
-  if(!ok)return tit+`<p class="h">${navigator.onLine?"Buscando los mejores sitios de toda la zona… (tarda un minuto)":"Se buscará cuando haya conexión."}</p>`;
+  const tit=`<h3 class="netit">🧭 Dónde hay más probabilidad ahora</h3><small class="h">En todo el nordeste, no solo en vuestros sitios: Cataluña, Pirineo, Navarra, Soria, Albarracín, Maestrazgo y Castellón</small>`;
+  if(!ok)return tit+(cargarNordeste._err&&!cargarNordeste._busy?`<p class="h">El servicio del tiempo está ocupado ahora mismo.</p><button type="button" class="btn small" id="neRe">🔄 Probar otra vez</button>`:`<p class="h">${navigator.onLine?"Buscando los mejores sitios de toda la zona… (tarda un minuto)":"Se buscará cuando haya conexión."}</p>`);
   if(!c.lista.length)return tit+`<p class="h">Ahora mismo no hay buenas condiciones en ningún sitio de la zona para lo que buscas.</p>`;
   const col=p=>PREV.semaforo(p).c;
-  return tit+`<p class="h">En el <b>mapa</b> salen las ${c.lista.length} zonas con estrella ⭐ (toca una para ver sus datos). Aquí, las 8 mejores:</p><div class="nelist">${c.lista.slice(0,8).map((x,k)=>`<button type="button" class="nerow" data-ne="${k}"><b class="semtx ${col(x.prob)}">${x.prob}%</b><span>${esc(x.especie.replace(/ \(.*\)/,""))}${(n=>n?" · "+esc(n):"")(LS.get("geonom",{})[geoClave(x)])}<small>${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</small></span></button>`).join("")}</div>
+  return tit+`<p class="h">En el <b>mapa</b> salen las ${c.lista.length} zonas con estrella ⭐ (toca una para ver sus datos). Aquí, las ${Math.min(10,c.lista.length)} mejores:</p><div class="nelist">${c.lista.slice(0,10).map((x,k)=>`<button type="button" class="nerow" data-ne="${k}"><b class="semtx ${col(x.prob)}">${x.prob}%</b><span><span>${esc(x.especie.replace(/ \(.*\)/,""))} · <b>${esc(zonaDe(x))}</b></span><small>${(n=>n?"Cerca de "+esc(n)+" · ":"")(LS.get("geonom",{})[geoClave(x)])}${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</small></span></button>`).join("")}</div>
   <p class="h">Toca uno para verlo en el mapa. Cada punto resume una zona de unos 20 km: dentro, busca el bosque y la orientación buenos.</p>`;
 }
 function neCache(sel){const t=LS.get("nordeste2",{})[neClave(sel)];return t&&Date.now()-t.at<12*3600e3?t:null;}
-function bindNordeste(el){el.querySelectorAll("[data-ne]").forEach(b=>b.onclick=()=>{const c=neCache();if(!c)return;const x=c.lista[+b.dataset.ne];
+/* Nombre de la zona conocida más cercana (Montseny, Urbión…) o de la región */
+function zonaDe(x){let best=null;ZONAS_GRUPOS.forEach(([g,l])=>l.forEach(([n,lat,lon,r])=>{if(/^⭐|\(tod[oa]\)|provincia|País Vasco|La Rioja/.test(n))return;const d=PREV.kmEntre(x,{lat,lon});if(d<=r*1.3&&(!best||d/r<best.f))best={n,f:d/r};}));
+  if(best)return best.n.replace(/ \(.*\)$/,"");const g=ZONAS_GRUPOS.map(([g,l])=>({g,z:l[0]})).filter(o=>/^⭐/.test(o.z[0])).map(o=>({g:o.g,d:PREV.kmEntre(x,{lat:o.z[1],lon:o.z[2]})/o.z[3]})).sort((a,b)=>a.d-b.d)[0];return g&&g.d<1.3?g.g:"Nordeste";}
+function bindNordeste(el){const re=el.querySelector("#neRe");if(re)re.onclick=()=>{cargarNordeste._err=0;const n=el.querySelector("#nordeste");if(n)n.innerHTML=htmlNordeste();cargarNordeste(()=>{const n=el.querySelector("#nordeste");if(n){n.innerHTML=htmlNordeste();bindNordeste(el);}});};el.querySelectorAll("[data-ne]").forEach(b=>b.onclick=()=>{const c=neCache();if(!c)return;const x=c.lista[+b.dataset.ne];
   setTab("mapa");setTimeout(()=>{if(!BUS_L)return;BUS_L.clearLayers();pintarZona(NE,NE.radio,c.lista,document.createElement("div"));const m=c.lista[+b.dataset.ne]._m;MAP.setView([x.lat,x.lon],11);if(m)m.openPopup();},300);});}
 async function cargarNordeste(luego,sel){
   const fr={lat:41.52,lon:.35};const nombres=l=>buscarPueblos(l.map(x=>({auto:true,lat:x.lat,lon:x.lon,nombre:"Sitio sin nombre"})),luego);
@@ -105,7 +109,7 @@ async function cargarNordeste(luego,sel){
     try{const l=await calcularZona(NE,sel||neSel(),NE.radio,0,()=>{},12,NE_FIJOS.concat(PREV.ZONAS_BASE.map(z=>({lat:z.lat,lon:z.lon}))),true)||[];
       const lista=l.map(x=>({lat:x.lat,lon:x.lon,prob:x.prob,especie:x.especie,elev:x.elev,terreno:x.terreno||"",bosque:x.bosque,tierra:x.tierra,nota:x.nota,km:Math.round(PREV.kmEntre(x,fr))}));
       const t=LS.get("nordeste2",{});t[clave]={at:Date.now(),lista};
-      Object.keys(t).sort((a,b)=>t[b].at-t[a].at).slice(6).forEach(k=>delete t[k]);LS.set("nordeste2",t);nombres(lista);}catch(e){}
+      Object.keys(t).sort((a,b)=>t[b].at-t[a].at).slice(6).forEach(k=>delete t[k]);LS.set("nordeste2",t);nombres(lista);cargarNordeste._err=0;}catch(e){cargarNordeste._err=1;}
     cargarNordeste._busy=0;luego&&luego();
   },3000);
 }
@@ -186,17 +190,18 @@ async function fillPrev(){
     const bus=buscaSel();const fin=(dw>=4||dw===0)?d.sitios.filter(s=>!estaOculto(s)).map(s=>({s,f:PREV.finde(s.w,especiesBusca()||s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
     el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><span class="btns" style="gap:6px"><button class="btn small ghost" id="dicenBtn">👂 Me han dicho</button><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></span></div>
       ${viejo?`<p class="h">${navigator.onLine?"Previsión":"Sin conexión: previsión"} de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
-      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
-      <div id="nordeste" class="nordeste">${htmlNordeste()}</div>
       <div class="buscar"><b>¿Qué setas buscas?</b><div class="chips fchips"><button class="chip" data-bus="" aria-pressed="${!bus.length}">Todas</button>${BUSCAR.map(([k,n])=>`<button class="chip" data-bus="${esc(k)}" aria-pressed="${bus.includes(k)}">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
         ${bus.length?`<p class="h">Puedes marcar varias. El % de cada sitio es solo para: <b>${bus.map(buscaNombre).map(esc).join(", ")}</b>.</p>`:`<p class="h">Marca las setas que vas a buscar y verás dónde tienen más posibilidades.</p>`}</div>
+      <div id="nordeste" class="nordeste">${htmlNordeste()}</div>
+      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana en vuestros sitios</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
       <div class="seg prevord"><button data-po="prob" aria-pressed="${orden!=="lluvia"}">🍄 Más probables</button><button data-po="lluvia" aria-pressed="${orden==="lluvia"}">🌧️ Más lluvia</button></div>
+      <h3 class="netit" style="margin-top:14px">📍 Vuestros sitios</h3><p class="h">📍 tuyos · 👥 de alguien del grupo · 🗺️ zonas generales que pone la app mientras tengas pocos sitios</p>
       <div class="prevlist">${lista.map(({s,i,p})=>{const sm=PREV.semaforo(p.max);const sen=senalSitio(s);
         const filas=bus.length?porBusca(p):p.especies.slice(0,1).map(e=>({nombre:e.especie.replace(/ \(.*\)/,""),e,mejor:e.mejor}));
         const top=filas.slice().sort((a,b)=>b.e.hoy.prob-a.e.hoy.prob)[0];
         const why=top?porQue(top.e,s.w,sen).slice(0,3):[];
         return `<button class="prevcard" data-sitio="${i}"><span class="sem ${sm.c}"><b>${orden==="lluvia"?p.lluvia15+"<small>mm</small>":p.max+"%"}</b></span>
-          <span class="tx"><b>${esc(nombreDe(s))}</b><small>${esc(sm.t)}${!bus.length&&top?" · la que más: "+esc(top.nombre):""}</small>
+          <span class="tx"><b>${MARCA_SITIO[tipoSitio(s)][0]} ${esc(nombreDe(s))}</b><small>${esc(sm.t)}${!bus.length&&top?" · la que más: "+esc(top.nombre):""}</small>
           ${bus.length?`<span class="spl">${filas.map(f=>`<small><i class="dotp ${PREV.semaforo(f.e.hoy.prob).c}"></i>${esc(f.nombre)} <b>${f.e.hoy.prob}%</b>${f.mejor.off>0&&f.mejor.prob>=f.e.hoy.prob+10?` <span class="up">↗ ${esc(diaNombre(f.mejor.dia,f.mejor.off))} ${f.mejor.prob}%</span>`:""}</small>`).join("")}</span>`:""}
           ${why.length?`<span class="why">${why.map(x=>`<small>${esc(x)}</small>`).join("")}</span>`:""}
           <small>🌧️ ${p.lluvia15} mm en 15 días${s.w.pluvio&&s.w.pluvio.dias>=10?" (medidos)":""}${p.tmed!=null?` · 🌡️ ${String(p.tmed).replace(".",",")} °C`:""}</small>

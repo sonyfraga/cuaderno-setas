@@ -428,3 +428,5 @@ details.guia[open]{padding-bottom:12px}
 details.zgrupo{background:var(--surface);border-radius:14px;padding:2px 12px;margin:6px 0}
 details.zgrupo summary{cursor:pointer;padding:9px 0;font-weight:600}
 details.zgrupo[open]{padding-bottom:10px}
+.netit{margin:0;font-size:1.05rem}
+.nerow>span>span{display:inline}
