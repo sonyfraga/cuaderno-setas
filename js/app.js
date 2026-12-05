@@ -444,7 +444,9 @@ function initMap(){
     Object.entries(ovs).forEach(([k,l])=>{if(mas||!POCO.includes(l._key)||MAP.hasLayer(l))o[k]=l;else n++;});
     Object.entries(bases).forEach(([k,l])=>{if(mas||!/OpenTopoMap/.test(k)||MAP.hasLayer(l))b[k]=l;else n++;});
     CTL=L.control.layers(b,o,{collapsed:true,position:"topright"}).addTo(MAP);
-    const list=CTL.getContainer().querySelector(".leaflet-control-layers-list");const bt=L.DomUtil.create("button","btn small ghost mascapas",list);bt.type="button";
+    const list=CTL.getContainer().querySelector(".leaflet-control-layers-list");
+    // Botón ✕ arriba para cerrar la lista de capas y volver al mapa
+    const cx=L.DomUtil.create("button","capasx",list);cx.type="button";cx.textContent="✕ Cerrar";list.prepend(cx);L.DomEvent.on(cx,"click",e=>{L.DomEvent.stop(e);CTL.collapse();});const bt=L.DomUtil.create("button","btn small ghost mascapas",list);bt.type="button";
     bt.textContent=mas?"➖ Esconder las capas poco usadas":`➕ Más capas (${n})`;L.DomEvent.on(bt,"click",e=>{L.DomEvent.stop(e);LS.set("masCapas",!mas);montarCapas(true);});
     if(abrir)CTL.expand();};
   montarCapas();
@@ -461,7 +463,7 @@ function initMap(){
   MAP.addControl(new Off());
   ME_L=L.layerGroup().addTo(MAP);
   RUTA_L=L.layerGroup().addTo(MAP);
-  const Ruta=L.Control.extend({options:{position:"bottomleft"},onAdd(){const d=L.DomUtil.create("div","routebar");d.id="routebar";L.DomEvent.disableClickPropagation(d);return d;}});
+  const Ruta=L.Control.extend({options:{position:"bottomright"},onAdd(){const d=L.DomUtil.create("div","routebar");d.id="routebar";L.DomEvent.disableClickPropagation(d);return d;}});
   MAP.addControl(new Ruta());drawRuta(true);
   refreshMapLayers(true);
   capasExtraInit();extrasMapInit();
@@ -504,7 +506,10 @@ function drawRuta(center){
     if(center)MAP.fitBounds(L.latLngBounds([...RUTA.pts,RUTA.car]).pad(0.3),{maxZoom:16});
   }
   if(!bar)return;
-  if(!RUTA){bar.innerHTML='<button class="btn primary" id="rStart">🚗 Marcar el coche y grabar la ruta</button>';$("#rStart").onclick=startRuta;return;}
+  // Botón pequeño en la esquina; hay que tocarlo dos veces para que no se active sin querer
+  if(!RUTA){bar.classList.add("mini");bar.innerHTML='<button class="btn small" id="rStart" aria-label="Marcar el coche y grabar la ruta">🚗 Coche</button>';const rs=$("#rStart");
+    rs.onclick=()=>{if(rs.dataset.sure!=="1"){rs.dataset.sure="1";rs.classList.add("primary");rs.textContent="¿Marcar el coche aquí? Toca otra vez";setTimeout(()=>{if(document.body.contains(rs)){rs.dataset.sure="";rs.classList.remove("primary");rs.textContent="🚗 Coche";}},4000);return;}startRuta();};return;}
+  bar.classList.remove("mini");
   const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const dCar=here?dist(here,RUTA.car):0;
   const mins=Math.round((Date.now()-new Date(RUTA.inicio))/60000);
   const toCar=dCar>30?`El coche está a <b>${fmtDist(dCar)}</b> hacia el <b>${RUTA_DIR(here)}</b>`:"Estás junto al coche";

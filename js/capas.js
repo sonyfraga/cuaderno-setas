@@ -113,7 +113,11 @@ function pintarLeyenda(){
     pend:`<b>Pendiente</b><div class="lg"><span><i style="background:#f4e04d"></i>10-20°</span><span><i style="background:#f39c33"></i>20-30°</span><span><i style="background:#e0452f"></i>30-40°</span><span><i style="background:#8b1a5a"></i>+40°</span></div>`,
     lluvia:`<b>Lluvia 7 días</b><div class="lg"><span><i style="background:rgb(173,216,255)"></i>3+</span><span><i style="background:rgb(56,140,214)"></i>10+</span><span><i style="background:rgb(40,110,200)"></i>25+</span><span><i style="background:rgb(90,60,190)"></i>50+</span><span><i style="background:rgb(150,40,150)"></i>100+ mm</span></div><small id="lluviaMax"></small>`
   };
-  const C=L.Control.extend({options:{position:"bottomleft"},onAdd(){const d=L.DomUtil.create("div","leyenda");const bos=BOSQUES.filter(b=>LEY_ON.has("bosque:"+b[1]));d.innerHTML=[...LEY_ON].filter(k=>D[k]).map(k=>D[k]).join("")+(bos.length?`<b>Bosques</b><div class="lg" style="display:grid;gap:3px">${bos.map(([n,,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`+(MAP.getZoom()<8?"<small>Acerca el mapa para verlos</small>":""):"");L.DomEvent.disableClickPropagation(d);return d;}});
+  const C=L.Control.extend({options:{position:"bottomleft"},onAdd(){const d=L.DomUtil.create("div","leyenda");const bos=BOSQUES.filter(b=>LEY_ON.has("bosque:"+b[1]));d.innerHTML=[...LEY_ON].filter(k=>D[k]).map(k=>D[k]).join("")+(bos.length?`<b>Bosques</b><div class="lg" style="display:grid;grid-template-columns:1fr 1fr;gap:2px 6px">${bos.map(([n,,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`+(MAP.getZoom()<8?"<small>Acerca el mapa para verlos</small>":""):"");L.DomEvent.disableClickPropagation(d);
+    // Se puede esconder y volver a enseñar (se recuerda)
+    const oc=LS.get("leyOculta",false);const t=document.createElement("button");t.type="button";t.className="leytog";t.textContent=oc?"🎨 Ver leyenda":"✕ Esconder";
+    if(oc){d.classList.add("oculta");[...d.children].forEach(x=>x.hidden=true);}d.prepend(t);
+    t.onclick=()=>{LS.set("leyOculta",!oc);pintarLeyenda();};return d;}});
   LEY=new C();MAP.addControl(LEY);
 }
 

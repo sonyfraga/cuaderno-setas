@@ -57,7 +57,7 @@ function openSalidas(){
       ${l.length?`<div class="members">${l.map(s=>{const zonas=[...new Set(s.recs.map(r=>r.zona).filter(Boolean))];const esp=[...new Set(s.recs.map(r=>r.especie.replace(/ \(.*\)/,"")))];
         return `<div class="member"><div class="n">${esc(fechaLarga(s.dia))}<small>${zonas.length?"📍 "+esc(zonas.join(", "))+" · ":""}${esp.length?"🍄 "+esc(esp.join(", ")):"Sin setas apuntadas"}</small>
         <small>${kg(s.recs)?"🧺 "+fk(kg(s.recs))+" kg":""}${s.km?" · 🥾 "+fk(s.km)+" km":""}${s.min?" · ⏱️ "+fh(s.min):""}</small></div></div>`;}).join("")}</div>`:`<p class="h">No hay salidas en esta temporada.</p>`}
-      <p class="h">Cada día con setas apuntadas cuenta como una salida. Los km y las horas salen de la ruta que grabas con «🚗 Marcar el coche» en el mapa (al pulsar «Terminar»).</p>
+      <p class="h">Cada día con setas apuntadas cuenta como una salida. Los km y las horas salen de la ruta que grabas con «🚗 Coche» en el mapa (abajo a la derecha) (al pulsar «Terminar»).</p>
     </div>`;
     sh.hidden=false;sh.querySelector("[data-close]").onclick=closeSheet;
     sh.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{sel=+b.dataset.t;pinta();});

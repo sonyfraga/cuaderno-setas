@@ -220,6 +220,9 @@ dl.kv dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;min-width:0;
 .pop b{font-family:var(--f-display);font-size:1.15rem}
 .routebar{background:#fff;color:#1f2b22;border-radius:20px;padding:12px;box-shadow:var(--shadow-lg);max-width:calc(100vw - 32px);width:340px;display:grid;gap:10px;font-size:14px}
 .routebar .btn{background:#eef2ea;color:#1f2b22}
+.routebar.mini{width:auto;padding:0;background:none;box-shadow:none}
+.routebar.mini .btn{box-shadow:var(--shadow);background:#fff;font-size:.85rem;padding:8px 12px}
+.routebar.mini .btn.primary{background:linear-gradient(135deg,#d9772b,#b85d1a);color:#fff}
 .routebar .btn.primary{background:linear-gradient(135deg,#d9772b,#b85d1a);color:#fff}
 .rinfo{line-height:1.4}
 .rinfo b{font-family:var(--f-display)}
@@ -431,3 +434,7 @@ details.zgrupo summary{cursor:pointer;padding:9px 0;font-weight:600}
 details.zgrupo[open]{padding-bottom:10px}
 .netit{margin:0;font-size:1.05rem}
 .nerow>span>span{display:inline}
+.leytog{border:0;background:var(--surface2,#eef2ea);border-radius:999px;padding:4px 10px;font-weight:700;font-size:.78rem;justify-self:end;cursor:pointer}
+.leyenda.oculta{padding:0;background:none;box-shadow:none}.leyenda.oculta .leytog{background:#fff;box-shadow:var(--shadow);padding:8px 12px}
+.capasx{position:sticky;top:0;z-index:2;display:block;margin:0 0 8px auto;border:0;background:#1f2b22;color:#fff;border-radius:999px;padding:8px 14px;font-weight:800;font-size:.9rem;cursor:pointer}
+.leyenda{font-size:.72rem;padding:6px 8px;max-width:min(260px,70vw)}
