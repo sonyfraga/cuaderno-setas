@@ -90,12 +90,13 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos,regional){
   // una rejilla gruesa de toda la zona y luego otra fina alrededor de las 5 mejores (rápido y sin gastar de más).
   const rejilla=(cen,r,N,circ)=>{const dLat=r/111,dLon=r/(111*Math.cos(cen.lat*Math.PI/180)),o=[];
     for(let j=0;j<N;j++)for(let i=0;i<N;i++){const p={lat:cen.lat-dLat+2*dLat*(j+.5)/N,lon:cen.lon-dLon+2*dLon*(i+.5)/N};if(!circ||PREV.kmEntre(p,c)<=radio*1.05)o.push(p);}return o;};
-  const tiempo=async pts=>{const out=[];for(let i=0;i<pts.length;i+=50){if(i)await new Promise(z=>setTimeout(z,1500));out.push(...await withTimeout(PREV.tiempoSitios(pts.slice(i,i+50),true),45000));}return out;};
+  const tiempo=async pts=>{const out=[];for(let i=0;i<pts.length;i+=50){if(i)await new Promise(z=>setTimeout(z,2500));out.push(...await withTimeout(PREV.tiempoSitios(pts.slice(i,i+50),true),45000));}return out;};
   const evalua=(pts,ws)=>pts.map((pt,k)=>{const w=ws[k];if(!w||w.elev===0)return null;const s=senalSitio(pt);let best=null;
     especies.forEach(e=>{const i=Math.min(w.hoy+off,w.dias.length-1);const d=PREV.probDia(w,i,e);const sg=s.especies[e]||(/boletus/i.test(e)?s.especies.Boletus:null);
       let pr=d.prob;if(sg&&sg.tipo==="cogido")pr=Math.min(92,Math.max(pr+20,65));else if(sg&&sg.tipo==="sale")pr=Math.min(90,pr+10);else if(sg&&sg.tipo==="dicen")pr=Math.min(85,pr+10);else if(sg&&sg.tipo==="poco")pr=Math.round(pr*.4);else if(s.general==="baja")pr=Math.round(pr*.55);
-      pr=Math.round(pr*PREV.factorHabitat(e,null,w.elev)*PREV.factorRodal(e,s));
-      if(!best||pr>best.prob)best={prob:pr,especie:e,d};});
+      // Zonas generales: no se castiga que el grupo no tenga apuntada la seta cerca (solo «me han dicho que NO sale»)
+      const ha=PREV.factorHabitat(e,null,w.elev);pr=Math.round(pr*PREV.factorRodal(e,{...s,cerca:null}));
+      if(!best||pr*ha>best.prob)best={prob:Math.round(pr*ha),base:pr,especie:e,d};});
     return best&&{...pt,w,elev:w.elev,...best,km:Math.round(PREV.kmEntre(pt,c))};}).filter(Boolean);
   let cand;
   if(radio<=40){const pts=rejilla(c,radio,8,true);cand=evalua(pts,await tiempo(pts));}
@@ -118,12 +119,15 @@ async function calcularZona(c,sel,radio,off,progreso,Ngrueso,fijos,regional){
   for(const x of top){n++;progreso(`Mirando el bosque y la tierra… (${n} de ${top.length})`);
     try{const b=await fetchForestal(x.lat,x.lon);x.bosque=b.formacion||"";x.terreno=b.terreno;x.arb=b.arboles||[];}catch(e){x.bosque=null;}
     try{x.tierra=await tierraPunto(x.lat,x.lon);}catch(e){x.tierra=null;}
-    let f=1;const sinB=SIN_BOSQUE.includes(x.especie);
-    if(x.bosque===""&&!sinB){f*=.25;x.nota="Sin bosque";}
-    else if(x.bosque&&AFIN[x.especie]&&!AFIN[x.especie].test(x.bosque+" "+x.arb.join(" "))){f*=.6;x.nota="Bosque que no es el suyo";}
-    {const fa=PREV.factorHabitat(x.especie,null,x.elev);if(fa<.7)x.nota=(x.nota?x.nota+" · ":"")+"Demasiado bajo para ella";}
+    // Ahora que se sabe el bosque, se recalcula bosque y altura juntos: con un bosque de los suyos (hayedo, pino silvestre, roble…)
+    // la altura casi no importa, así que no se castiga dos veces
+    const sinB=SIN_BOSQUE.includes(x.especie);
+    const fa=PREV.factorHabitat(x.especie,x.bosque!=null?{bosque:{formacion:x.bosque,arboles:x.arb}}:null,x.elev);let f=fa;
+    if(x.bosque===""&&!sinB)x.nota="Sin bosque";
+    else if(x.bosque&&AFIN[x.especie]&&!AFIN[x.especie].test(x.bosque+" "+x.arb.join(" ")))x.nota="Bosque que no es el suyo";
+    else if(fa<.7)x.nota="Demasiado bajo para ella";
     if(x.tierra){const ft=PREV.factorTierra(x.especie,x.tierra);f*=ft;if(ft<.7)x.nota=(x.nota?x.nota+" · ":"")+"Tierra que no es la suya";}
-    x.prob=Math.round(x.prob*f);}
+    x.prob=Math.round((x.base!=null?x.base:x.prob)*f);}
   top.sort((a,b)=>b.prob-a.prob);
   // Variedad: como mucho 3 puntos de la misma seta
   const cuenta={};return top.filter(x=>x.prob>=10&&(cuenta[x.especie]=(cuenta[x.especie]||0)+1)<=(regional?40:3)).slice(0,regional?40:8).map(x=>{const {w,d,...resto}=x;return resto;});

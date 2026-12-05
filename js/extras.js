@@ -85,7 +85,7 @@ const NE_FIJOS=[
   {lat:41.95,lon:2.45},{lat:41.65,lon:2.55},{lat:41.98,lon:2.15},{lat:41.88,lon:2.98},{lat:42.43,lon:2.95},{lat:42.05,lon:.85},{lat:42.50,lon:.80},
   {lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
 const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
-const neClave=sel=>"r3|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
+const neClave=sel=>"r4|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
 function htmlNordeste(){
   const c=neCache();const ok=!!c;
   const tit=`<h3 class="netit">🧭 Dónde hay más probabilidad ahora</h3><small class="h">En todo el nordeste, no solo en vuestros sitios: Aragón, Cataluña, Navarra, País Vasco, La Rioja, Soria, Teruel y Castellón-Valencia</small>`;

@@ -12,11 +12,11 @@ const PERFIL={
   "Boletus reticulatus (de verano)": {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16]},
   "Butyriboletus regius (real)":     {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16], s:"acida"},
   "Boletus (otro)":                  {m:[7,8,9,10,11],t:[11,22], ll:35, d:[7,20]},
-  "Trompeta amarilla":               {m:[10,11,12,1], t:[3,13],  ll:40, d:[10,25], s:"caliza"},
+  "Trompeta amarilla":               {m:[10,11,12,1], t:[2,13],  ll:35, d:[10,25], s:"caliza", sb:1},
   "Seta de cardo":                   {m:[3,4,5,10,11,12],t:[7,17],ll:30,d:[7,20], s:"caliza"},
   "Rebozuelo":                       {m:[6,7,8,9,10,11],t:[12,22],ll:35,d:[7,20], s:"acida"},
   "Marzuelo":                        {m:[2,3,4,5],    t:[2,11],  ll:30, d:[10,30], s:"acida"},
-  "Trompeta de la muerte":           {m:[9,10,11,12], t:[7,16],  ll:40, d:[8,21]},
+  "Trompeta de la muerte":           {m:[9,10,11,12,1],t:[4,15], ll:35, d:[8,24]},
   "Robellón (níscalo)":              {m:[9,10,11,12], t:[8,18],  ll:40, d:[7,21]},
   "Colmenilla":                      {m:[3,4,5],      t:[8,16],  ll:25, d:[7,18], s:"caliza"},
   "Senderuela":                      {m:[4,5,6,9,10,11],t:[10,20],ll:20,d:[3,10]},
@@ -34,14 +34,15 @@ const ZONAS_BASE=[
 ];
 /* Tierra (s): "acida" = le gusta el suelo ácido (granito, arenisca, pH bajo); "caliza" = suelo calizo (pH alto). Sin s = le da igual.
    Si la tierra del sitio es la contraria, baja bastante; si es neutra o mezcla, un poco. */
-function factorTierra(sp,tierra){const p=PERFIL[sp];if(!p||!p.s||!tierra||!tierra.tipo)return 1;if(tierra.tipo===p.s)return 1;return tierra.tipo==="neutra"?.9:.65;}
+/* sb: la prefiere pero no es exigente (las trompetas salen también en la otra tierra si hay musgo y humedad): baja poco */
+function factorTierra(sp,tierra){const p=PERFIL[sp];if(!p||!p.s||!tierra||!tierra.tipo)return 1;if(tierra.tipo===p.s)return 1;if(p.sb)return tierra.tipo==="neutra"?.95:.85;return tierra.tipo==="neutra"?.9:.65;}
 /* Bosque: árboles que prefiere cada seta y setas que no necesitan bosque (lo usan «¿Toca ir?» y «Buscar sitios») */
 const AFIN={"Robellón (níscalo)":/pin/i,"Negrilla (llanega negra)":/pin/i,"Boletus pinophilus (pinícola)":/pin|hay/i,"Boletus aereus (negro)":/encin|robl|castañ|castan|quejig|alcorn/i,
   "Boletus (otro)":/pin|hay|robl|castañ|castan|encin|quejig|abet/i,"Butyriboletus regius (real)":/robl|castañ|castan|hay|quejig/i,"Boletus reticulatus (de verano)":/robl|castañ|castan|hay|quejig|encin/i,"Marzuelo":/pin|abet|hay/i,"Boletus edulis":/pin|hay|robl|castañ|castan|abet/i,"Rebozuelo":/pin|hay|robl|castañ|castan|abet/i,
-  "Trompeta amarilla":/pin|hay|abet|robl|quejig|encin|boj/i,"Trompeta de la muerte":/hay|robl|castañ|castan|quejig|encin|abet/i,"Lengua de vaca":/pin|hay|robl|castañ|castan|abet|quejig/i};
+  "Trompeta amarilla":/pin|hay|abet|robl|quejig|encin|boj/i,"Trompeta de la muerte":/hay|robl|castañ|castan|quejig|encin|alzin|abet|avellan/i,"Lengua de vaca":/pin|hay|robl|castañ|castan|abet|quejig/i};
 const SIN_BOSQUE=["Seta de cardo","Parasol","Colmenilla","Seta de chopo","Senderuela"];
 /* Setas de monte: en tierra baja y seca casi no salen (robellón, cardo, parasol, chopo y colmenilla sí pueden). [por debajo de esto, muy poco; hasta esto, algo menos] metros */
-const ALTURA={"Boletus edulis":[450,700],"Boletus pinophilus (pinícola)":[450,700],"Rebozuelo":[350,550],"Marzuelo":[600,900],"Trompeta amarilla":[550,850],"Trompeta de la muerte":[450,750],"Lengua de vaca":[450,750],"Negrilla (llanega negra)":[650,950],"Boletus aereus (negro)":[300,500],"Butyriboletus regius (real)":[300,500],"Boletus reticulatus (de verano)":[300,500],"Boletus (otro)":[350,600]};
+const ALTURA={"Boletus edulis":[450,700],"Boletus pinophilus (pinícola)":[450,700],"Rebozuelo":[350,550],"Marzuelo":[600,900],"Trompeta amarilla":[400,650],"Trompeta de la muerte":[300,550],"Lengua de vaca":[450,750],"Negrilla (llanega negra)":[650,950],"Boletus aereus (negro)":[300,500],"Butyriboletus regius (real)":[300,500],"Boletus reticulatus (de verano)":[300,500],"Boletus (otro)":[350,600]};
 /* Pinares secos de tierra baja (pino carrasco, piñonero): ahí no salen las setas de monte (boletus, trompetas, rebozuelo…) */
 const PINAR_SECO=/carrasco|halepensis|piñonero|pinonero|pinea/i,MONTE=["Boletus edulis","Boletus (otro)","Boletus pinophilus (pinícola)","Rebozuelo","Trompeta amarilla","Trompeta de la muerte","Lengua de vaca","Negrilla (llanega negra)","Marzuelo"];
 /* Cuánto encaja el sitio con la seta (bosque y altura). Si ya la habéis encontrado allí, no se toca. */
@@ -63,7 +64,8 @@ function factorRodal(sp,senal){
   if(!senal)return 1;if(senal.encontradas&&senal.encontradas.includes(sp))return 1;
   const s=senalDe(senal,sp);if(s&&s.tipo==="cogido")return 1;
   if(senal.nosale&&senal.nosale.some(x=>x===sp||(x==="Boletus"&&/boletus/i.test(sp))))return .25;
-  if(RODAL.includes(sp)&&Array.isArray(senal.cerca)&&!senal.cerca.includes(sp)&&!(s&&s.tipo==="dicen"))return .55;
+  // Solo en vuestros sitios (las zonas generales no traen «cerca») y suave: que el grupo no tenga apuntada una seta no quiere decir que no salga
+  if(RODAL.includes(sp)&&Array.isArray(senal.cerca)&&!senal.cerca.includes(sp)&&!(s&&s.tipo==="dicen"))return .85;
   return 1;
 }
 const factorSitio=(sp,senal,elev)=>factorTierra(sp,senal&&senal.tierra)*factorHabitat(sp,senal,elev)*factorRodal(sp,senal);
@@ -99,13 +101,13 @@ async function tiempoModelos(pts,ligero){
   const mods=ligero?[["meteofrance_seamless",1]]:MODELOS;
   const r4=x=>Math.round(x*1000)/1000;
   const u="https://api.open-meteo.com/v1/forecast?latitude="+pts.map(p=>r4(p.lat)).join(",")+"&longitude="+pts.map(p=>r4(p.lon)).join(",")+
-    "&daily=precipitation_sum,temperature_2m_mean,temperature_2m_min,temperature_2m_max,wind_speed_10m_max,relative_humidity_2m_mean&past_days=21&forecast_days="+(ligero?8:16)+"&timezone=Europe%2FMadrid";
+    "&daily=precipitation_sum,temperature_2m_mean,temperature_2m_min,temperature_2m_max,wind_speed_10m_max,relative_humidity_2m_mean&past_days="+(ligero?26:30)+"&forecast_days="+(ligero?8:16)+"&timezone=Europe%2FMadrid";
   let r;for(let k=0;k<3;k++){r=await fetch(u+"&models="+mods.map(m=>m[0]).join(","));if(r.status!==429)break;await new Promise(z=>setTimeout(z,4000*(k+1)));}
   if(!r.ok){const e=new Error("tiempo "+r.status);e.ocupado=r.status===429||r.status>=500;throw e;}
   let j=await r.json();if(!Array.isArray(j))j=[j];
   return j.map(x=>{const d=x.daily;const usados=new Set();
     // Media de varios modelos (los de alta resolución cuentan doble): más fiable que uno solo
-    const media=v=>d.time.map((_,i)=>{let s=0,n=0;mods.forEach(([m,peso])=>{const a=d[v+"_"+m];if(a&&a[i]!=null){s+=a[i]*peso;n+=peso;usados.add(m);}});return n?s/n:null;});
+    const media=v=>d.time.map((_,i)=>{let s=0,n=0;mods.forEach(([m,peso])=>{const a=d[v+"_"+m]||(mods.length===1?d[v]:null);if(a&&a[i]!=null){s+=a[i]*peso;n+=peso;usados.add(m);}});return n?s/n:null;});
     const lluvia=media("precipitation_sum").map(v=>v==null?0:Math.round(v*10)/10);
     return {dias:d.time,lluvia,tmed:media("temperature_2m_mean"),tmin:media("temperature_2m_min"),tmax:media("temperature_2m_max"),viento:media("wind_speed_10m_max"),humedad:media("relative_humidity_2m_mean"),hoy:d.time.length-(ligero?8:16),elev:x.elevation,modelos:usados.size};});
 }
@@ -185,9 +187,9 @@ function probDia(w,i,sp){
   let sTemp=1;if(tm!=null){if(tm<p.t[0])sTemp=clamp(1-(p.t[0]-tm)/5,0,1);else if(tm>p.t[1])sTemp=clamp(1-(tm-p.t[1])/5,0,1);}
   // Heladas: las fuertes (menos de -2 °C) paran casi todo; muchas noches bajo cero enfrían el suelo y acaban la temporada
   const aguanta=FRIO.includes(sp);
-  if(hel>=2)sTemp*=aguanta?.6:.3;else if(hel===1)sTemp*=aguanta?.85:.65;
+  if(hel>=2)sTemp*=aguanta?.75:.3;else if(hel===1)sTemp*=aguanta?.9:.65;
   let bajo0=0;for(let k=i-10;k<=i;k++)if(k>=0&&w.tmin[k]!=null&&w.tmin[k]<0)bajo0++;
-  if(bajo0>=6)sTemp*=aguanta?.75:.45;else if(bajo0>=3)sTemp*=aguanta?.9:.7;
+  if(bajo0>=6)sTemp*=aguanta?.85:.45;else if(bajo0>=3)sTemp*=aguanta?.95:.7;
   // Viento y aire seco de los últimos 3 días: secan el suelo y frenan la salida
   let vm=0,hm=0,nv=0,nh=0;for(let k=i-2;k<=i;k++){if(k<0)continue;if(w.viento&&w.viento[k]!=null){vm+=w.viento[k];nv++;}if(w.humedad&&w.humedad[k]!=null){hm+=w.humedad[k];nh++;}}
   vm=nv?vm/nv:null;hm=nh?hm/nh:null;
