@@ -1,14 +1,19 @@
 // Guarda la app en el móvil para que abra sin cobertura. Los mapas y datos van siempre por internet.
 importScripts("js/prevision.js");
-const V = "setas-v70";
-const SHELL = ["./","index.html","css/app.css","css/tema-bosque.css","icons/bosque.jpg","icons/bosque-fondo.jpg","js/app.js","js/furgo.js","js/prevision.js","js/capas.js","js/extras.js","js/buscar.js","js/mejoras.js","vendor/leaflet-heat/leaflet-heat.js","js/config.js","manifest.webmanifest",
+const V = "setas-v71";
+const SHELL = ["./","index.html","css/app.css","css/tema-bosque.css","icons/bosque.jpg","icons/bosque-fondo.jpg","js/app.js","js/furgo.js","js/prevision.js","js/capas.js","js/extras.js","js/guia.js","js/buscar.js","js/mejoras.js","vendor/leaflet-heat/leaflet-heat.js","js/config.js","manifest.webmanifest",
   "vendor/leaflet/leaflet.js","vendor/leaflet/leaflet.css","vendor/supabase/supabase.js",
   "icons/icon-192.png","icons/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== "tiles" && k !== "avisos").map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== "tiles" && k !== "avisos" && k !== "fotos").map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET") return;
+  // Fotos de la guía (iNaturalist): se guardan en el móvil para verlas sin cobertura
+  if (/(^|\.)inaturalist\.org$|inaturalist-open-data\.s3\.amazonaws\.com$/.test(u.hostname) && /\.(jpe?g|png)$/i.test(u.pathname)) {
+    e.respondWith(caches.open("fotos").then(c => c.match(e.request.url).then(r => r || fetch(e.request).then(x => { if (x.ok || x.type === "opaque") c.put(e.request.url, x.clone()); return x; }))));
+    return;
+  }
   // Trozos de mapa: si se descargaron para usar sin conexión, salen del móvil
   if (/(^|\.)ign\.es$|iepnb\.gob\.es$|tile\.openstreetmap\.org$|tile\.opentopomap\.org$|elevation-tiles-prod|s3\.amazonaws\.com$|arcgisonline\.com$/.test(u.hostname)) {
     e.respondWith(caches.open("tiles").then(c => c.match(e.request.url)).then(r => r || fetch(e.request)));

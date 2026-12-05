@@ -619,18 +619,7 @@ const GUIA=[
  {e:"Parasol",t:"Agosto a noviembre",h:"Claros, bordes de bosque, prados y cunetas",c:"Muy grande (sombrero de 15 a 30 cm) con escamas marrones, pie alto atigrado y anillo doble que se mueve por el pie.",pi:"En claros y bordes de pinar o robledal con hierba. Suele repetir sitio cada año.",p:[["Lepiotas pequeñas","rojo","Parecen parasoles en miniatura (menos de 10 cm). Algunas son MORTALES. Nunca cojas parasoles pequeños."],["Chlorophyllum rhacodes y C. molybdites","ambar","Carne que se vuelve rojiza al cortar y pie liso, sin atigrado. Pueden sentar muy mal."]]},
  {e:"Senderuela",pi:"Los corros de hierba más verde o con un anillo seco en los prados delatan dónde sale.",t:"Abril a junio y septiembre a noviembre",h:"Prados, en corros",c:"Pequeña, color cuero, pie fino muy flexible (se retuerce sin romperse), láminas separadas.",p:[["Clitocybe blancas (C. dealbata, C. rivulosa)","rojo","Crecen en los mismos corros. Son blanquecinas y con láminas apretadas. Muy tóxicas."],["Inocybe","rojo","Sombrero fibroso con un pico. Tóxicas."]]},
 ];
-function openGuia(){
-  const sh=$("#sheet");
-  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Guía de setas</h2></div></header>
-  <div class="wrap det">
-    <div class="permiso rojo"><b>☠️ Las mortales que hay que conocer</b><br><b>Amanita phalloides</b> y parientes: láminas blancas, anillo en el pie y bolsa (volva) en la base. Saca siempre la seta entera para verle la base.<br><b>Cortinarius orellanus y rubellus</b>: color naranja rojizo, bajo pinos o robles. Dañan el riñón y los síntomas tardan días.<br>Ante la duda, no se come. Si alguien se encuentra mal tras comer setas: <b>112</b> o Información Toxicológica <b>91 562 04 20</b>.</div>
-    ${GUIA.map(g=>`<details class="guia"><summary>${spDot(g.e)} <b>${esc(g.e)}</b><small>${esc(g.t)}</small></summary>
-      <p><b>Dónde:</b> ${esc(g.h)}</p><p><b>Cómo reconocerla:</b> ${esc(g.c)}</p>${(()=>{const t=(PREV.PERFIL[g.e]||{}).s;return `<p><b>Tierra:</b> ${t==="acida"?"prefiere suelo ácido (granito, arenisca, pizarra; pH bajo, 4,5 a 6)":t==="caliza"?"prefiere suelo calizo (calizas, margas; pH alto, 7 a 8)":"le vale casi cualquier tierra"}. La app ya lo tiene en cuenta en el %.</p>`;})()}${g.pi?`<p class="pista">🌿 <b>Pistas en el monte:</b> ${esc(g.pi)}</p>`:""}<span class="fieldlabel">Ojo, se puede confundir con</span>
-      ${g.p.map(([n,c,t])=>`<div class="permiso ${c}"><b>${c==="rojo"?"⚠️ ":c==="ambar"?"✋ ":"✅ "}${esc(n)}</b><br>${esc(t)}</div>`).join("")}</details>`).join("")}
-    <p class="h">Es una ayuda, no sustituye a una persona experta. Si dudas, llévala a una asociación micológica.</p>
-  </div>`;
-  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
-}
+/* openGuia está en js/guia.js (fotos y buscador) */
 
 /* ====================== Enganches con la app ====================== */
 function extrasAccesos(){

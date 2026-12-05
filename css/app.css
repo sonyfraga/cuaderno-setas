@@ -449,3 +449,22 @@ details.zgrupo[open]{padding-bottom:10px}
 .mapspfil{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .spbtn{position:relative}.spbtn.on::after{content:"";position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#d9772b}
 .mapbtn.spbtn,.mapbtn.spbtn:focus{background:#fff;color:#1f2b22}
+/* Guía con fotos y buscador */
+.guiabusca{padding:6px 0 4px}
+.guiabusca input{width:100%;box-sizing:border-box;font-size:1.05rem;padding:12px 14px;border-radius:14px;border:2px solid var(--moss-soft);background:var(--surface);color:var(--fg)}
+details.guia summary{flex-wrap:nowrap;align-items:center;gap:12px}
+details.guia summary .gtit{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;min-width:0}
+details.guia summary .gtit small{flex-basis:100%;padding-left:0}
+details.guia summary .gtit small.gca{font-style:italic}
+.gmini{flex:0 0 56px;width:56px;height:56px;border-radius:14px;overflow:hidden;background:var(--moss-soft);display:flex;align-items:center;justify-content:center;font-size:1.6rem}
+.gmini img{width:100%;height:100%;object-fit:cover;display:block}
+.ggal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:4px 0 2px}
+.ggal figure{flex:0 0 100%;margin:0;scroll-snap-align:start}
+.ggal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;display:block;background:var(--moss-soft)}
+.ggal figcaption{font-size:.72rem;color:var(--muted);margin-top:3px}
+.gdesliza{margin:0 0 6px}
+.gitem{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--surface);color:var(--fg);border:0;border-radius:16px;box-shadow:var(--shadow);padding:8px;margin:6px 0;font:inherit;cursor:pointer}
+.gitem small{display:block;color:var(--muted);font-size:.82rem}
+.gficha{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);padding:10px 14px;margin:8px 0}
+.gficha h3{margin:8px 0 2px}
+.gnombres{margin:0 0 8px;color:var(--muted)}
