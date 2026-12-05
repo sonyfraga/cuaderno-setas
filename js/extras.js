@@ -128,7 +128,7 @@ function pintarReco(){
     const pue=LS.get("geonom",{})[geoClave(x)];
     const html=`<b>⭐ Zona recomendada · ${x.prob}% ${esc(x.especie.replace(/ \(.*\)/,""))}</b><br><span class="h">${pue?"Cerca de "+esc(pue)+" · ":""}${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.bosque?" · "+esc(String(x.bosque).toLowerCase()):""}</span>${x.nota?`<br><small>⚠️ ${esc(x.nota)}</small>`:""}
       <p class="h" style="margin:4px 0 0">Zona de unos 20 km: busca dentro el bosque y la orientación buenos.</p>
-      <div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(x.lat.toFixed(5),x.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-zoom>🔎 Ver de cerca</button></div>`;
+      <div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(x.lat.toFixed(5),x.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-zoom>🔎 Ver de cerca</button>${botonTiempo(x.lat,x.lon,pue?"Cerca de "+pue:"")}</div>`;
     const m=L.marker([x.lat,x.lon],{icon:ic,zIndexOffset:-500});
     m.on("click",()=>infoMapa(html,d=>{const z=d.querySelector("[data-zoom]");if(z)z.onclick=()=>MAP.setView([x.lat,x.lon],12);}));RECO_L.addLayer(m);});
 }
@@ -264,7 +264,7 @@ async function openSitio(i){
     <div id="sRenBox" class="box" hidden><label class="f">Nombre del sitio<input id="sRenIn" type="text" maxlength="40" value="${esc(nombreDe(s))}"></label><div class="btns"><button class="btn small primary" id="sRenOk">Guardar</button><button class="btn small ghost" id="sRenNo">Cancelar</button></div></div>
     <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"🗺️ Zona general puesta por la app (aún no tienes registros aquí).":`${MARCA_SITIO[tipoSitio(s)][0]} ${MARCA_SITIO[tipoSitio(s)][1]} · ${s.n} registro(s) en este sitio.`}</p></div></div>
     <h3>Lluvia</h3>${barrasLluvia(s.w)}
-    <h3>Tiempo</h3><div class="facts"><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
+    <h3>Tiempo</h3>${botonTiempo(s.lat,s.lon,nombreDe(s),"")}<div class="facts"><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
     ${(()=>{const g=p.especies[0]?porQue({...p.especies[0],senal:null},s.w,senalSitio(s)).filter(x=>/^(📋|❄️)/.test(x)):[];return g.length?`<div class="why big">${g.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`:"";})()}
     <h3>Por especie</h3>
     <div class="splist">${p.especies.slice(0,8).map(e=>{const c=PREV.semaforo(e.hoy.prob).c;return `<div class="sprow"><span>${spDot(e.especie)} ${esc(e.especie)}</span><span class="bar"><i class="${c}" style="width:${e.hoy.prob}%"></i></span><b>${e.hoy.prob}%</b>
@@ -660,7 +660,7 @@ function extrasMapInit(){
   mapaSpFiltro();
   // Tocar el mapa: ¿hay setas aquí? ¿hace falta permiso?
   MAP.on("click",e=>{const {lat,lng}=e.latlng;const div=document.createElement("div");div.className="pop";
-    div.innerHTML=`<b>Este punto</b><br><span class="h">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="btns" style="margin-top:6px;flex-direction:column;gap:6px"><button class="btn small primary" data-a="p">🍄 ¿Toca ir aquí?</button><button class="btn small" data-a="c">🎫 ¿Hace falta permiso?</button><button class="btn small" data-a="g">🪨 ¿Qué suelo hay?</button></div><div class="popres"></div>`;
+    div.innerHTML=`<b>Este punto</b><br><span class="h">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="btns" style="margin-top:6px;flex-direction:column;gap:6px"><button class="btn small primary" data-a="p">🍄 ¿Toca ir aquí?</button><button class="btn small" data-a="c">🎫 ¿Hace falta permiso?</button><button class="btn small" data-a="g">🪨 ¿Qué suelo hay?</button>${botonTiempo(lat,lng,"")}</div><div class="popres"></div>`;
     const res=div.querySelector(".popres");
     div.querySelector('[data-a="c"]').onclick=async()=>{res.innerHTML='<p class="h">Consultando…</p>';res.innerHTML=await permisoHTML(lat,lng);pop.update();};
     div.querySelector('[data-a="g"]').onclick=async()=>{res.innerHTML='<p class="h">Consultando…</p>';try{res.innerHTML=await sueloGeologico(lat,lng);}catch(er){res.innerHTML='<p class="h">No se pudo consultar (¿sin conexión?).</p>';}pop.update();};

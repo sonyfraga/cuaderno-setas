@@ -398,14 +398,14 @@ function render(){
 const ign=(svc,layer,fmt)=>`https://www.ign.es/wmts/${svc}?service=WMTS&request=GetTile&version=1.0.0&Format=${fmt}&layer=${layer}&style=default&tilematrixset=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}`;
 const IGN_ATT='<a href="https://www.ign.es" target="_blank" rel="noopener">IGN</a>';
 function baseLayers(){
-  const o={maxZoom:19,maxNativeZoom:18,attribution:IGN_ATT};
+  const o={maxZoom:19,maxNativeZoom:18,attribution:IGN_ATT,className:"fondo"};
   return {
     "Mapa topográfico (IGN)":L.tileLayer(ign("mapa-raster","MTN","image/jpeg"),{...o,maxNativeZoom:17}),
     "🛰️ Satélite (IGN, el más detallado de España)":L.tileLayer(ign("pnoa-ma","OI.OrthoimageCoverage","image/jpeg"),{...o,maxNativeZoom:19}),
     // Alternativa gratuita a Google (Google no permite usar su satélite gratis en apps como esta)
-    "🛰️ Satélite mundial (Esri, sirve también en Francia)":L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18,attribution:"Imágenes © Esri, Maxar, Earthstar Geographics"}),
+    "🛰️ Satélite mundial (Esri, sirve también en Francia)":L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18,className:"fondo",attribution:"Imágenes © Esri, Maxar, Earthstar Geographics"}),
     "Mapa base (IGN)":L.tileLayer(ign("ign-base","IGNBaseTodo","image/png"),o),
-    "OpenStreetMap":L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© OpenStreetMap'})
+    "OpenStreetMap":L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"fondo",attribution:'© OpenStreetMap'})
   };
 }
 const BOSQUES=[["Pino albar (silvestre)","pinar_pino_albar","#2e7d32"],["Pino negro","pinar_pino_negro","#1b5e20"],["Pino laricio (salgareño)","pinar_pino_salgareno","#558b2f"],["Pino rodeno (pinaster)","pinar_pino_pinaster_reg_mediterranea","#689f38"],["Pino carrasco","pinar_pino_carrasco","#9e9d24"],["Hayedos","hayedos","#ef6c00"],["Abetales","abetales","#00695c"],["Robledales","robledales_qrobur_qpetraea","#8d6e63"],["Roble pubescente","robledales_roble_pubescente","#a1887f"],["Melojares (rebollo)","melojares","#795548"],["Quejigares","quejigares","#bcaaa4"],["Encinares","encinares","#5d4037"],["Castañares","castanares","#bf360c"],["Abedulares","abedulares","#c0ca33"],["Bosque mixto de montaña","mezcla_coniferas_frondosas_autoc_regbio_alpina","#4e342e"]];
@@ -419,7 +419,7 @@ function overlayLayers(){
   ov[NOM_K]=L.tileLayer(ign("ign-base","IGNBaseOrto","image/png"),{maxZoom:19,maxNativeZoom:18});ov[NOM_K]._key="nombres";
   BOSQUES.forEach(([n,layer,c],i)=>{
     const lab=`${i===0?'<span class="lc-title">Mapa Forestal (bosques)</span><br>':""}<i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${c};margin-right:4px"></i>${n}`;
-    ov[lab]=L.tileLayer.wms("https://iepnb.gob.es/geoserver/foto_fija_mfe/wms",{layers:layer,format:"image/png",transparent:true,version:"1.3.0",opacity:.65,minZoom:8,maxZoom:19,attribution:'Mapa Forestal de España (MITECO)'});
+    ov[lab]=L.tileLayer.wms("https://iepnb.gob.es/geoserver/foto_fija_mfe/wms",{layers:layer,format:"image/png",transparent:true,version:"1.3.0",opacity:.85,minZoom:8,maxZoom:19,attribution:'Mapa Forestal de España (MITECO)'});
     ov[lab]._key=layer;ov[lab]._ley="bosque:"+layer;
   });
   capasExtraOverlays(ov);extrasOverlays(ov);
@@ -558,17 +558,16 @@ function modoBolsillo(){
   kn.addEventListener("pointerup",suelta);kn.addEventListener("pointercancel",()=>{dx=0;suelta();});
   // Si entra un segundo dedo (o la tela) mientras arrastras, se cancela
   o.addEventListener("touchstart",e=>{if(e.touches.length>1&&x0!=null){dx=0;suelta();}},{capture:true});
-  // Botón «atrás» del móvil: no sale del modo
-  history.pushState({bolsillo:1},"");const atras=()=>{if(BOLSI)history.pushState({bolsillo:1},"");};window.addEventListener("popstate",atras);
+  // Botón «atrás» del móvil: no sale del modo (lo gestiona js/atras.js mirando BOLSI)
   // Texto que se mueve un poco cada minuto (para no marcar la pantalla) y muestra lo andado
   const pinta=()=>{if(!RUTA){salir();return;}const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const d=here?dist(here,RUTA.car):0;
     dd.innerHTML=`Grabando · ${fmtDist(rutaLen())}<br>${d>30?`Coche a ${fmtDist(d)} hacia el ${RUTA_DIR(here)}`:"Junto al coche"}`;
     info.style.transform=`translate(${Math.round(Math.random()*40-20)}px,${Math.round(Math.random()*80-40)}px)`;};
   pinta();const tm=setInterval(pinta,60000);
   try{const fs=document.documentElement.requestFullscreen;if(fs)fs.call(document.documentElement,{navigationUI:"hide"}).catch(()=>{});}catch(e){}
-  function salir(){clearInterval(tm);window.removeEventListener("popstate",atras);o.remove();BOLSI=null;
+  function salir(){clearInterval(tm);o.remove();BOLSI=null;
     try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}
-    if(history.state&&history.state.bolsillo)history.back();drawRuta(false);toast("Desbloqueado");}
+    drawRuta(false);toast("Desbloqueado");}
   BOLSI={salir};
 }
 if(RUTA&&RUTA.activa){startWatch();keepAwake();}

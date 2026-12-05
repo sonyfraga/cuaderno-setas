@@ -6,7 +6,7 @@ const WMS_GEO="https://mapas.igme.es/gis/services/Cartografia_Geologica/IGME_Geo
 /* ---- Orientación y pendiente calculadas en el móvil a partir del relieve (teselas de elevación abiertas) ---- */
 const ASPECT_COL=[[47,111,214],[54,163,201],[107,191,89],[224,195,65],[224,96,47],[208,64,138],[142,90,214],[90,98,214]];
 const TerrenoCalc=L.GridLayer.extend({
-  options:{maxNativeZoom:14,minZoom:10,maxZoom:19,opacity:.6,modo:"orient"},
+  options:{maxNativeZoom:14,minZoom:10,maxZoom:19,opacity:.8,modo:"orient"},
   createTile(c,done){
     const t=document.createElement("canvas");t.width=t.height=256;
     const img=new Image();img.crossOrigin="anonymous";
@@ -18,8 +18,8 @@ const TerrenoCalc=L.GridLayer.extend({
       for(let j=0;j<256;j++)for(let i=0;i<256;i++){
         const a=j*256+i,l=h[j*256+Math.max(0,i-1)],r=h[j*256+Math.min(255,i+1)],u=h[Math.max(0,j-1)*256+i],b=h[Math.min(255,j+1)*256+i];
         const dzdx=(r-l)/(2*px),dzdy=(b-u)/(2*px);const sl=Math.atan(Math.hypot(dzdx,dzdy))*57.2958;let col=null,al=0;
-        if(this.options.modo==="orient"){if(sl>3){const az=(Math.atan2(-dzdx,dzdy)*57.2958+360)%360;col=ASPECT_COL[Math.round(az/45)%8];al=150;}}
-        else{if(sl>=40){col=[139,26,90];al=190;}else if(sl>=30){col=[224,69,47];al=170;}else if(sl>=20){col=[243,156,51];al=150;}else if(sl>=10){col=[244,224,77];al=120;}}
+        if(this.options.modo==="orient"){if(sl>3){const az=(Math.atan2(-dzdx,dzdy)*57.2958+360)%360;col=ASPECT_COL[Math.round(az/45)%8];al=200;}}
+        else{if(sl>=40){col=[139,26,90];al=225;}else if(sl>=30){col=[224,69,47];al=215;}else if(sl>=20){col=[243,156,51];al=200;}else if(sl>=10){col=[244,224,77];al=180;}}
         if(col){p[a*4]=col[0];p[a*4+1]=col[1];p[a*4+2]=col[2];p[a*4+3]=al;}else p[a*4+3]=0;
       }
       x.putImageData(d,0,0);done(null,t);}catch(e){done(e,t);}};
@@ -106,8 +106,13 @@ function radarCapa(){
 
 /* ---- Leyenda de las capas que lo necesitan ---- */
 let LEY=null;const LEY_ON=new Set();
+/* Con una capa de colores encendida (bosques, orientación, pendiente, roca, lluvia) el fondo se pone gris y más claro para que se distinga; la barrita de la leyenda dice cuánto */
+function aplicarFondo(){
+  if(!MAP)return;const c=MAP.getContainer(),on=LEY_ON.size>0,v=LS.get("fondoVer",30)/100;
+  c.classList.toggle("atenuado",on);c.style.setProperty("--fondo-gris",(1-v).toFixed(2));c.style.setProperty("--fondo-op",(.35+.65*v).toFixed(2));
+}
 function pintarLeyenda(){
-  if(!MAP)return;if(LEY){MAP.removeControl(LEY);LEY=null;}if(!LEY_ON.size)return;
+  if(!MAP)return;aplicarFondo();if(LEY){MAP.removeControl(LEY);LEY=null;}if(!LEY_ON.size)return;
   const D={
     orient:`<b>Orientación</b><div class="lg">${["N","NE","E","SE","S","SO","O","NO"].map((t,i)=>`<span><i style="background:rgb(${ASPECT_COL[i]})"></i>${t}</span>`).join("")}</div>`,
     pend:`<b>Pendiente</b><div class="lg"><span><i style="background:#f4e04d"></i>10-20°</span><span><i style="background:#f39c33"></i>20-30°</span><span><i style="background:#e0452f"></i>30-40°</span><span><i style="background:#8b1a5a"></i>+40°</span></div>`,
@@ -116,6 +121,8 @@ function pintarLeyenda(){
   const C=L.Control.extend({options:{position:"bottomleft"},onAdd(){const d=L.DomUtil.create("div","leyenda");const bos=BOSQUES.filter(b=>LEY_ON.has("bosque:"+b[1]));d.innerHTML=[...LEY_ON].filter(k=>D[k]).map(k=>D[k]).join("")+(bos.length?`<b>Bosques</b><div class="lg" style="display:grid;grid-template-columns:1fr 1fr;gap:2px 6px">${bos.map(([n,,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`+(MAP.getZoom()<8?"<small>Acerca el mapa para verlos</small>":""):"");L.DomEvent.disableClickPropagation(d);
     // Se puede esconder y volver a enseñar (se recuerda)
     const oc=LS.get("leyOculta",false);const t=document.createElement("button");t.type="button";t.className="leytog";t.textContent=oc?"🎨 Ver leyenda":"✕ Esconder";
+    d.insertAdjacentHTML("beforeend",`<label class="fondoreg"><b>Fondo del mapa</b><span>más claro<input type="range" min="0" max="100" step="5" value="${LS.get("fondoVer",30)}" aria-label="Cuánto se ve el fondo">normal</span></label>`);
+    const rg=d.querySelector(".fondoreg input");rg.oninput=()=>{LS.set("fondoVer",+rg.value);aplicarFondo();};L.DomEvent.disableScrollPropagation(d);
     if(oc){d.classList.add("oculta");[...d.children].forEach(x=>x.hidden=true);}d.prepend(t);
     t.onclick=()=>{LS.set("leyOculta",!oc);pintarLeyenda();};return d;}});
   LEY=new C();MAP.addControl(LEY);
@@ -123,7 +130,7 @@ function pintarLeyenda(){
 
 /* ---- Registro de capas ---- */
 function capasExtraBase(bases){
-  bases["OpenTopoMap (pistas y senderos)"]=L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:19,maxNativeZoom:17,subdomains:"abc",attribution:"© OpenTopoMap, © OpenStreetMap"});
+  bases["OpenTopoMap (pistas y senderos)"]=L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:19,maxNativeZoom:17,subdomains:"abc",className:"fondo",attribution:"© OpenTopoMap, © OpenStreetMap"});
 }
 function capasExtraOverlays(ov){
   const t='<span class="lc-title">Relieve y suelo</span><br>';
@@ -133,7 +140,7 @@ function capasExtraOverlays(ov){
   add("🧭 Orientación de las laderas",new TerrenoCalc({modo:"orient",attribution:"Mapzen Terrain Tiles"}),"orient","orient");
   add("📐 Pendiente",new TerrenoCalc({modo:"pend",attribution:"Mapzen Terrain Tiles"}),"pend","pend");
   add("🌳 Relieve LiDAR (se ven los árboles)",L.tileLayer(IDEE_WMTS("https://wmts-mapa-lidar.idee.es/lidar","EL.GridCoverageDSM"),{maxZoom:19,maxNativeZoom:18,minZoom:11,opacity:.8,attribution:IGN_ATT}),"lidar");
-  add("🪨 Mapa geológico (tipo de roca)",L.tileLayer.wms(WMS_GEO,{layers:"1,2,3",format:"image/png",transparent:true,version:"1.1.1",opacity:.5,minZoom:9,maxZoom:19,attribution:"IGME"}),"geo");
+  add("🪨 Mapa geológico (tipo de roca)",L.tileLayer.wms(WMS_GEO,{layers:"1,2,3",format:"image/png",transparent:true,version:"1.1.1",opacity:.75,minZoom:9,maxZoom:19,attribution:"IGME"}),"geo","geo");
   add("🥾 Senderos marcados",L.tileLayer("https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png",{maxZoom:19,maxNativeZoom:17,attribution:"waymarkedtrails.org"}),"senderos");
   const t2='<span class="lc-title">Lluvia</span><br>';
   add(t2+"🌧️ Lluvia de los últimos 7 días",new LluviaCapa(),"lluvia7","lluvia");

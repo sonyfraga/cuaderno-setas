@@ -494,3 +494,29 @@ details.guia summary .gtit small.gca{font-style:italic}
 .grecobar i{display:block;height:100%;background:var(--moss,#3d6b45);border-radius:4px}
 .grecobar.grande{height:12px;margin:6px 0}
 .greco-pel{font-size:.75rem;font-weight:800;color:#fff;background:#b3261e;border-radius:8px;padding:1px 6px}
+/* 🌦️ Tiempo 14 días */
+.sheet.t14{z-index:1200}
+.t14lista{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.t14dia{display:grid;grid-template-columns:1fr auto auto auto auto;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;cursor:pointer}
+.t14dia.sem2{margin-top:10px}
+.t14dia.abierto{border-color:var(--moss)}
+.t14dia small{display:block;color:var(--muted);font-size:.78rem;font-weight:400}
+.t14f{min-width:0}.t14f b{display:block}
+.t14f small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t14ic{font-size:1.8rem;line-height:1}
+.t14t{text-align:center;min-width:44px}.t14t b{display:block;color:var(--seta-2)}.t14t span{color:var(--sky);font-size:.9rem}
+.t14t .hel{color:var(--sky);font-weight:700}
+.t14ll{text-align:right;min-width:62px}.t14ll b{font-size:.9rem;color:var(--muted)}.t14ll.si b{color:var(--sky)}
+.t14v{text-align:right;min-width:56px}.t14v b{font-size:.9rem}
+.t14h{grid-column:1/-1}
+.t14horas{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px}
+.t14horas>div{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;background:var(--surface2);border-radius:10px;padding:6px 8px;min-width:52px;font-size:.85rem}
+.t14horas .ic{font-size:1.3rem}
+@media (max-width:380px){.t14dia{gap:5px;padding:8px}.t14ic{font-size:1.5rem}.t14v small{display:none}}
+
+/* Fondo atenuado cuando hay una capa de colores encendida */
+.leaflet-container.atenuado{background:#fff}
+.atenuado .fondo{filter:grayscale(var(--fondo-gris,.7)) contrast(.85);opacity:var(--fondo-op,.55)!important;transition:opacity .2s,filter .2s}
+.leyenda .fondoreg{display:grid;gap:2px;border-top:1px solid #e3e8e2;padding-top:5px;margin-top:2px}
+.leyenda .fondoreg span{display:flex;align-items:center;gap:6px;color:#66756a;font-size:.68rem}
+.leyenda .fondoreg input{flex:1;min-width:70px;accent-color:#2e7d32}
