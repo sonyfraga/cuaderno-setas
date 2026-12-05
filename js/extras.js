@@ -7,8 +7,8 @@ const diaNombre=(iso,off)=>off===0?"hoy":off===1?"mañana":off<7?DIAS[new Date(i
 function misSitios(){
   const recs=[...pendingRecs(),...S.mine,...S.group];
   let s=PREV.sitiosDe(recs,8);
-  // Si aún hay pocos registros, se añaden vuestras zonas de siempre
-  if(s.length<4)PREV.ZONAS_BASE.forEach(z=>{if(!s.some(x=>PREV.kmEntre(x,z)<15))s.push({...z,n:0,recs:[],especiesLista:[],base:true});});
+  // Solo si aún no hay ningún sitio, se miran unas zonas generales (las mejores zonas de todo el nordeste ya salen aparte)
+  if(!s.length)PREV.ZONAS_BASE.forEach(z=>{if(!s.some(x=>PREV.kmEntre(x,z)<15))s.push({...z,n:0,recs:[],especiesLista:[],base:true});});
   // Sitios sin nombre: se nombran por la zona conocida más cercana o por su seta
   const usados={};s.forEach(x=>{if(/^Sitio sin nombre/.test(x.nombre)){x.auto=true;const z=PREV.ZONAS_BASE.map(z=>({z,d:PREV.kmEntre(x,z)})).sort((a,b)=>a.d-b.d)[0];
     x.nombre=z&&z.d<60?"Cerca de "+z.z.nombre.replace(/ \(.*\)/,""):(x.especiesLista&&x.especiesLista[0]?"Sitio de "+x.especiesLista[0].replace(/ \(.*\)/,"").toLowerCase():"Sitio sin nombre");}
@@ -195,7 +195,7 @@ async function fillPrev(){
       <div id="nordeste" class="nordeste">${htmlNordeste()}</div>
       ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana en vuestros sitios</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
       <div class="seg prevord"><button data-po="prob" aria-pressed="${orden!=="lluvia"}">🍄 Más probables</button><button data-po="lluvia" aria-pressed="${orden==="lluvia"}">🌧️ Más lluvia</button></div>
-      <h3 class="netit" style="margin-top:14px">📍 Vuestros sitios</h3><p class="h">📍 tuyos · 👥 de alguien del grupo · 🗺️ zonas generales que pone la app mientras tengas pocos sitios</p>
+      ${lista.some(x=>!x.s.base)?`<h3 class="netit" style="margin-top:14px">📍 Vuestros sitios</h3><p class="h">📍 tuyos · 👥 de alguien del grupo</p>`:`<h3 class="netit" style="margin-top:14px">🗺️ Zonas generales</h3><p class="h">Todavía no tenéis hallazgos con sitio. En cuanto apuntes uno, aquí saldrán solo vuestros sitios.</p>`}
       <div class="prevlist">${lista.map(({s,i,p})=>{const sm=PREV.semaforo(p.max);const sen=senalSitio(s);
         const filas=bus.length?porBusca(p):p.especies.slice(0,1).map(e=>({nombre:e.especie.replace(/ \(.*\)/,""),e,mejor:e.mejor}));
         const top=filas.slice().sort((a,b)=>b.e.hoy.prob-a.e.hoy.prob)[0];
@@ -365,7 +365,7 @@ async function openAvisos(){
     <div id="alList"></div>
     <button class="btn" id="alNew">➕ Nueva alarma</button>
     <div id="alForm" class="box" hidden></div>
-    <h3>Avisos generales de los sitios que vigila la app</h3><p class="h">📍 tuyos · 👥 de alguien del grupo · 🗺️ zonas generales que pone la app mientras tengas pocos sitios</p>
+    <h3>Avisos generales de los sitios que vigila la app</h3><p class="h">📍 tuyos · 👥 de alguien del grupo</p>
     <ul class="plain">${(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>`<li>${MARCA_SITIO[tipoSitio(s)][0]} ${esc(nombreDe(s))} <small class="h">${MARCA_SITIO[tipoSitio(s)][1].toLowerCase()}</small></li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
     <p class="h" id="avinfo">${!soporte?"Este navegador no permite avisos.":"Para que funcione con la app cerrada, la app debe estar instalada (icono en la pantalla de inicio). Android decide la hora exacta: normalmente una o dos veces al día cuando el móvil tiene internet. Si no, te avisará al abrir la app."}</p>
     <button class="btn small" id="avtest">Probar un aviso</button>
