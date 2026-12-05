@@ -1,0 +1,54 @@
+/* Tema «Bosque»: foto real, verdes oscuros, títulos con letra elegante e iconos sobrios (sin emojis de colores) */
+:root{
+  --bg:#f2f0e8; --bg2:#e9e6da; --surface:#fffdf8; --surface2:#efece2; --line:#ddd8c8;
+  --fg:#1d2a20; --muted:#6a6f60;
+  --moss:#24452e; --moss-2:#335c3e; --moss-soft:#e1e8d8;
+  --seta:#8a5428; --seta-2:#6d3f1c; --seta-soft:#efe3d3;
+  --accent:var(--moss);
+  --shadow:0 1px 2px rgba(29,42,32,.07),0 4px 14px rgba(29,42,32,.07);
+  --shadow-lg:0 8px 26px rgba(20,32,22,.22);
+  --f-display:"Fraunces","Noto Emoji",Georgia,serif;
+  --f-body:"Nunito Sans","Noto Emoji",Roboto,system-ui,sans-serif;
+  --r:16px; --r-sm:12px;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#111813; --bg2:#172019; --surface:#1a231d; --surface2:#222d25; --line:#2f3b32;
+  --fg:#ebe9df; --muted:#a3ab9b; --moss:#9cc79f; --moss-2:#b3d6b4; --moss-soft:#22362a;
+  --seta:#d29b66; --seta-2:#e2b183; --seta-soft:#33261a; --accent:#9cc79f; --accent-fg:#102015}}
+body,button,input,select,textarea{font-family:var(--f-body)}
+h1,h2,h3,.stat b,.section-title h2{font-family:var(--f-display);font-weight:600;letter-spacing:0}
+header.top{background:#1d3524;color:#f3efe3}
+@media (prefers-color-scheme: dark){header.top{background:#0d150f}}
+header.top h1{font-weight:600}
+header.top h1 small{color:#c3cbb6}
+header.top h1::before{border-radius:10px;box-shadow:0 0 0 1.5px rgba(255,255,255,.25)}
+header.top .iconbtn{background:rgba(255,255,255,.1);color:#f3efe3;box-shadow:none}
+.hero{border-radius:20px;background:linear-gradient(0deg,rgba(12,24,15,.92) 0%,rgba(12,24,15,.55) 55%,rgba(12,24,15,.25) 100%),url("../icons/bosque.jpg") center 40%/cover;box-shadow:var(--shadow-lg)}
+.hero::after{display:none}
+.hero h2{font-size:1.75rem}
+.van-hero{background:linear-gradient(0deg,rgba(14,26,30,.9),rgba(14,26,30,.45)),url("../icons/bosque-fondo.jpg") center/cover}
+.stat{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:12px}
+.btn{border-radius:12px}
+.btn.primary{background:var(--moss);box-shadow:none}
+.btn.orange{background:linear-gradient(180deg,#9a5f2e,#7a4520);box-shadow:0 3px 10px rgba(110,62,28,.3)}
+.btn.ghost{box-shadow:inset 0 0 0 1px var(--line)}
+.card{border-radius:16px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.card .ph .sp b{font-family:var(--f-display);font-weight:600;font-size:1.3rem}
+.tag{border-radius:6px;background:var(--surface2)}
+.tag.on{background:var(--moss-soft);color:var(--moss)}
+.quick button{border-radius:14px;border:1px solid var(--line);box-shadow:none;color:var(--moss);font-size:1.45rem}
+.quick button span{color:var(--fg);font-weight:700}
+nav.tabs .in{border-radius:20px;background:#1d3524;box-shadow:0 10px 30px rgba(10,20,12,.35)}
+nav.tabs button{color:#b9c3ad}
+nav.tabs button[aria-current="page"]{color:#fff}
+nav.tabs button[aria-current="page"]::after{background:#d3a26c}
+nav.tabs .plus{color:#e7c79f}
+nav.tabs .plus span.c{border-radius:50%;background:linear-gradient(180deg,#a2683a,#76431f);box-shadow:0 6px 16px rgba(60,30,10,.45);border:3px solid #1d3524}
+fieldset{border-radius:16px;border:1px solid var(--line);box-shadow:none}
+legend::before{background:transparent;box-shadow:inset 0 0 0 1px var(--line);color:var(--moss);border-radius:10px}
+.empty .ill{background:var(--moss-soft);color:var(--moss);border-radius:20px}
+.chip{border-radius:10px;background:var(--surface2)}
+.chip[aria-pressed="true"]{background:var(--moss);box-shadow:none}
+.species button{border-radius:12px;border:1px solid var(--line);background:var(--surface)}
+.species button[aria-pressed="true"]{background:var(--seta);border-color:var(--seta)}
+.photo .prev{border-radius:12px}

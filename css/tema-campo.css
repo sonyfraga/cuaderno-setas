@@ -1,0 +1,56 @@
+/* Tema «Cuaderno de campo»: papel claro, letra de libro, líneas finas, fotos reales e iconos sobrios */
+:root{
+  --bg:#f6f1e6; --bg2:#efe8d9; --surface:#fffcf5; --surface2:#f1ebdd; --line:#e0d6c2;
+  --fg:#2b2418; --muted:#7a6d58;
+  --moss:#3b5a36; --moss-2:#4b6e44; --moss-soft:#e6ecd9;
+  --seta:#a0632f; --seta-2:#82491f; --seta-soft:#f3e4cf;
+  --accent:var(--moss);
+  --shadow:0 1px 0 rgba(60,45,20,.06);
+  --shadow-lg:0 6px 20px rgba(60,45,20,.16);
+  --f-display:"Lora","Noto Emoji",Georgia,serif;
+  --f-body:"Nunito Sans","Noto Emoji",Roboto,system-ui,sans-serif;
+  --r:10px; --r-sm:8px;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#17140f; --bg2:#1e1a14; --surface:#221d16; --surface2:#2a241b; --line:#3a3226;
+  --fg:#efe8da; --muted:#b0a48e; --moss:#a9c79c; --moss-2:#bdd6b0; --moss-soft:#26301f;
+  --seta:#d6a06c; --seta-2:#e5b88b; --seta-soft:#35281a; --accent:#a9c79c; --accent-fg:#16200f}}
+body,button,input,select,textarea{font-family:var(--f-body)}
+h1,h2,h3,.stat b{font-family:var(--f-display);font-weight:600;letter-spacing:0}
+header.top{background:color-mix(in srgb,var(--bg) 94%,transparent);border-bottom:1px solid var(--line)}
+header.top h1::before{border-radius:8px}
+.iconbtn{border-radius:10px;box-shadow:none;border:1px solid var(--line)}
+.hero{border-radius:12px;padding:0;color:#fff;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line);overflow:hidden}
+.hero::before{content:"";display:block;height:150px;background:linear-gradient(0deg,rgba(20,16,8,.55),rgba(20,16,8,0) 60%),url("../icons/bosque.jpg") center 45%/cover}
+.hero::after{display:none}
+.hero>*{margin-left:18px;margin-right:18px}
+.hero h2{margin-top:-46px;position:relative;color:#fff;font-size:1.7rem;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.hero p{color:var(--fg);margin:14px 18px;max-width:none}
+.hero .stats{margin-bottom:16px}
+.stat{background:var(--surface2);color:var(--muted);border-radius:8px;backdrop-filter:none}
+.stat b{color:var(--moss)}
+.van-hero{background:var(--surface)}
+.van-hero::before{background:linear-gradient(0deg,rgba(20,16,8,.55),rgba(20,16,8,0) 60%),url("../icons/bosque-fondo.jpg") center/cover}
+.van-hero p{color:var(--fg)}
+.hero .btn{margin:0 18px 18px}
+.btn{border-radius:8px}
+.btn.primary{background:var(--moss);box-shadow:none}
+.btn.orange{background:var(--seta);box-shadow:none}
+.btn.ghost{box-shadow:inset 0 0 0 1px var(--line)}
+.card{border-radius:12px;box-shadow:none;border:1px solid var(--line)}
+.card .ph .sp b{font-family:var(--f-display);font-weight:600;font-size:1.3rem}
+.tag{border-radius:4px}
+.quick button{border-radius:10px;border:1px solid var(--line);box-shadow:none;color:var(--seta-2)}
+.quick button span{color:var(--fg);font-weight:700}
+nav.tabs{padding:0}
+nav.tabs .in{max-width:none;border-radius:0;box-shadow:none;border-top:1px solid var(--line);background:var(--surface);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav.tabs button[aria-current="page"]::after{background:var(--moss);width:22px;height:3px;border-radius:2px}
+nav.tabs .plus span.c{border-radius:14px;background:var(--seta);box-shadow:0 4px 12px rgba(120,70,30,.3)}
+nav.tabs .plus{color:var(--seta-2)}
+fieldset{border-radius:12px;border:1px solid var(--line);box-shadow:none}
+legend::before{background:transparent;color:var(--seta-2)}
+.empty .ill{background:var(--surface2);color:var(--seta-2);border-radius:12px}
+.chip{border-radius:8px;background:var(--surface2)}
+.chip[aria-pressed="true"]{background:var(--moss);box-shadow:none}
+.species button{border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+.species button[aria-pressed="true"]{background:var(--moss);border-color:var(--moss)}
