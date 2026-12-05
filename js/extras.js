@@ -625,10 +625,10 @@ const GUIA=[
 function extrasAccesos(){
   return `<div class="quick">
 
-    ${(S.mine||[]).length||pendingRecs().length?'<button data-q="mios">🧺<span>Mis hallazgos</span></button>':""}<button data-q="sal">🥾<span>Salidas y kilos</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
+    ${(S.mine||[]).length||pendingRecs().length?'<button data-q="mios">🧺<span>Mis hallazgos</span></button>':""}<button data-q="sal">🥾<span>Salidas y kilos</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="foto">📷<span>¿Qué seta es?</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
 }
 function extrasDiario(v){
-  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,mios:()=>$("#misHall")?.scrollIntoView({behavior:"smooth"}),guia:openGuia,seg:openSalida})[b.dataset.q]());
+  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,mios:()=>$("#misHall")?.scrollIntoView({behavior:"smooth"}),guia:openGuia,foto:()=>openGuia({foto:true}),seg:openSalida})[b.dataset.q]());
   fillPrev();
 }
 function extrasOverlays(ov){

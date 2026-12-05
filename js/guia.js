@@ -104,10 +104,11 @@ const CE_TXT={
 };
 
 /* ---------- Pantalla de la guía ---------- */
-function openGuia(){
+function openGuia(op){
   const sh=$("#sheet");
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Guía de setas</h2></div></header>
   <div class="wrap det">
+    <div class="gfotoid"><button class="btn gcam">📷 ¿Qué seta es? Hazle una foto</button><input id="gcamin" type="file" accept="image/*" capture="environment" hidden><div id="gcamres"></div></div>
     <div class="guiabusca"><input id="gq" type="search" placeholder="🔎 Buscar más setas: ceps, camagroc, oronja…" autocomplete="off" enterkeyhint="search"><div id="gres"></div></div>
     <div class="permiso rojo"><b>☠️ Las mortales que hay que conocer</b><br><b>Amanita phalloides</b> y parientes: láminas blancas, anillo en el pie y bolsa (volva) en la base. Saca siempre la seta entera para verle la base.<br><b>Cortinarius orellanus y rubellus</b>: color naranja rojizo, bajo pinos o robles. Dañan el riñón y los síntomas tardan días.<br>Ante la duda, no se come. Si alguien se encuentra mal tras comer setas: <b>112</b> o Información Toxicológica <b>91 562 04 20</b>.</div>
     ${GUIA.map((g,i)=>{const [sci,ca]=GUIA_SCI[g.e]||[];return `<details class="guia" data-i="${i}"><summary><span class="gmini" data-sci="${esc(sci||"")}"></span><span class="gtit">${spDot(g.e)} <b>${esc(g.e)}</b>${ca?`<small class="gca">${esc(ca)}</small>`:""}<small>${esc(g.t)}</small></span></summary>
@@ -119,6 +120,11 @@ function openGuia(){
   </div>`;
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
   pintarExtra();
+  const cin=sh.querySelector("#gcamin");
+  sh.querySelector(".gcam").onclick=()=>{cin.value="";cin.click();};
+  cin.onchange=()=>{const f=cin.files&&cin.files[0];if(f)fotoSeta(f);};
+  if(FOTO_ID)pintarFotoId();
+  if(op&&op.foto)setTimeout(()=>{cin.value="";cin.click();},50);
   // Miniaturas de la lista (de una en una para no saturar)
   (async()=>{for(const el of sh.querySelectorAll(".gmini[data-sci]")){if(!el.isConnected)return;await ponerFoto(el,el.dataset.sci,true);}})();
   sh.querySelectorAll("details.guia").forEach(d=>d.addEventListener("toggle",()=>{if(d.open){const f=d.querySelector(".gfoto");if(f&&!f.dataset.ok){f.dataset.ok=1;ponerFoto(f,f.dataset.sci,false);}}}));
@@ -137,6 +143,86 @@ async function ponerFoto(el,sci,mini){
 function galeria(f){
   if(!f.fotos.length)return `<p class="h">No hay fotos libres de esta seta.</p>`;
   return `<div class="ggal">${f.fotos.map(ft=>`<figure><img src="${esc(ft.url)}" alt="${esc(f.es||f.sci)}" loading="lazy"><figcaption>📷 ${esc(ft.autor||"iNaturalist")} · ${esc(ft.lic)}</figcaption></figure>`).join("")}</div>${f.fotos.length>1?`<p class="h gdesliza">Desliza para ver más fotos →</p>`:""}`;
+}
+
+/* ---------- ¿Qué seta es? (foto) ----------
+   No hay ningún reconocedor gratis que deje a otras apps preguntarle directamente,
+   así que la foto se pasa (botón de compartir del móvil) a iNaturalist o Google Lens,
+   que son gratis. Luego se escribe el nombre y la guía enseña la ficha para comparar. */
+let FOTO_ID=null; // {file,url}
+function fotoSeta(file){
+  if(FOTO_ID)URL.revokeObjectURL(FOTO_ID.url);
+  FOTO_ID={file,url:URL.createObjectURL(file)};
+  pintarFotoId();
+  $("#gcamres")?.scrollIntoView({behavior:"smooth",block:"start"});
+}
+function pintarFotoId(){
+  const box=$("#gcamres");if(!box||!FOTO_ID)return;
+  const puede=!!(navigator.canShare&&navigator.canShare({files:[FOTO_ID.file]}));
+  box.innerHTML=`<div class="gficha gcamficha">
+    <img class="gcamimg" src="${FOTO_ID.url}" alt="Tu foto">
+    <div class="permiso rojo"><b>⚠️ Nunca te comas una seta solo por lo que diga una app.</b> Las apps se equivocan. Si hay la mínima duda, no se come.</div>
+    <span class="fieldlabel">🤖 Primer intento de la app</span>
+    <div id="grecores"></div>
+    <span class="fieldlabel">🔍 ¿No te convence? Pregunta a iNaturalist</span>
+    ${puede?`<p>Toca el botón y en la lista elige <b>iNaturalist</b> o <b>Google Lens</b>. Aciertan más que la app.</p>
+    <button class="btn gcomp">🔍 Preguntar a iNaturalist o Lens</button>`:`<p>Guarda la foto y ábrela con la app <b>iNaturalist</b> o con <b>Google Lens</b>. Aciertan más que la app.</p>
+    <a class="btn" href="${FOTO_ID.url}" download="seta.jpg">💾 Guardar la foto</a>`}
+    <p class="h">¿No tienes iNaturalist? Es gratis: <a href="https://play.google.com/store/apps/details?id=org.inaturalist.android" target="_blank" rel="noopener">instalar iNaturalist</a>.</p>
+    <p>Cuando sepas el nombre, escríbelo aquí y te enseño la ficha con fotos para comparar:</p>
+    <div class="gcamq"><input id="gcamnom" type="search" placeholder="Nombre (p. ej. Boletus edulis)" autocomplete="off" enterkeyhint="search"><button class="btn gcamir">Ver</button></div>
+    <button class="btn ghost gcamotra">📷 Hacer otra foto</button> <button class="btn ghost gcamquita">Quitar foto</button>
+  </div>`;
+  const comp=box.querySelector(".gcomp");
+  if(comp)comp.onclick=async()=>{try{await navigator.share({files:[FOTO_ID.file],title:"¿Qué seta es?"});}catch(e){if(e&&e.name!=="AbortError")toast("No se ha podido abrir. Guarda la foto y ábrela en iNaturalist.");}};
+  const nom=box.querySelector("#gcamnom"),ir=()=>{const t=nom.value.trim();if(t.length<3){toast("Escribe el nombre de la seta");return;}const q=$("#gq");q.value=t;buscarSetas(t);nom.blur();$(".guiabusca")?.scrollIntoView({behavior:"smooth",block:"start"});};
+  box.querySelector(".gcamir").onclick=ir;
+  nom.onkeydown=e=>{if(e.key==="Enter")ir();};
+  box.querySelector(".gcamotra").onclick=()=>{const c=$("#gcamin");c.value="";c.click();};
+  box.querySelector(".gcamquita").onclick=()=>{URL.revokeObjectURL(FOTO_ID.url);FOTO_ID=null;box.innerHTML="";};
+  recoPintar();
+}
+
+/* Primer intento dentro de la app (js/reconoce.js) */
+const GUIA_POR_SCI=()=>{const m={};GUIA.forEach((g,i)=>{const s=(GUIA_SCI[g.e]||[])[0];if(s)m[s]={i,e:g.e};});return m;};
+let RECO_OCUPADO=false;
+async function recoPintar(){
+  const out=$("#grecores");if(!out||!FOTO_ID)return;
+  const faltan=recoFaltan().length,total=RECO_SP.length;
+  if(faltan===total||(faltan>total/3&&!RECO_OCUPADO)){
+    out.innerHTML=`<p>${faltan===total?"La primera vez la app tiene que aprender cómo son las setas.":"Falta terminar de preparar el reconocedor."} Descarga unos 25 MB y tarda 1 o 2 minutos. Mejor con wifi. Después funciona <b>sin internet</b>.</p>
+      <button class="btn grecoprep">⬇️ Preparar el reconocedor</button>`;
+    out.querySelector(".grecoprep").onclick=recoPrepararUI;return;
+  }
+  out.innerHTML=`<p class="h">Mirando tu foto…</p>`;
+  try{
+    const l=await recoComparar(FOTO_ID.file);if(!$("#grecores"))return;
+    const G=GUIA_POR_SCI(),top=l.filter((x,i)=>i<5&&(i===0||x.p>=0.03));
+    let html="";
+    if(!l.length||l[0].cos<RECO_MIN)html+=`<div class="permiso ambar"><b>No se parece mucho a ninguna de las ${Object.keys(recoDatos().sp).length} setas que conozco.</b><br>Puede ser otra especie, o que la foto no se vea bien. Prueba con la seta entera, de lado y con buena luz, o pregunta a iNaturalist.</div>`;
+    else html+=`<p class="h">Lo más parecido entre las setas que conozco${l[0].p<0.5?". <b>No está nada segura</b>":""}:</p>`;
+    if(l.length&&l[0].cos>=RECO_MIN-0.08)html+=top.map(x=>{const g=G[x.sci];const nom=g?g.e:(x.es?x.es.charAt(0).toUpperCase()+x.es.slice(1):x.sci);const pel=RECO_PELIGRO.has(x.sci);
+      return `<button class="gitem greco" data-sci="${esc(x.sci)}"><span class="gmini" data-sci="${esc(x.sci)}"></span><span class="grecotx"><b>${esc(nom)}</b>${pel?` <span class="greco-pel">☠️ Venenosa</span>`:""}<small><i>${esc(x.sci)}</i></small><span class="grecobar"><i style="width:${Math.max(3,Math.round(x.p*100))}%"></i></span></span><span class="grecop">${Math.round(x.p*100)}%</span></button>`;}).join("");
+    html+=`<p class="h">Toca una para ver su ficha y compararla. El % es lo segura que está la app, y se equivoca a menudo.</p>`;
+    out.innerHTML=html;
+    out.querySelectorAll(".gmini[data-sci]").forEach(el=>ponerFoto(el,el.dataset.sci,true));
+    out.querySelectorAll(".greco").forEach(b=>b.onclick=()=>{const sci=b.dataset.sci,g=G[sci];
+      if(g){const d=$(`details.guia[data-i="${g.i}"]`);if(d){d.open=true;d.scrollIntoView({behavior:"smooth",block:"start"});}}
+      else{const x=recoDatos().sp[sci];$(".guiabusca")?.scrollIntoView({behavior:"smooth",block:"start"});if(x&&x.id)abrirFicha(x.id);else{$("#gq").value=sci;buscarSetas(sci);}}});
+  }catch(e){out.innerHTML=`<p class="h">No he podido mirar la foto${navigator.onLine?"":" (la primera vez hace falta internet)"}. Pregunta a iNaturalist con el botón de abajo.</p>`;}
+}
+async function recoPrepararUI(){
+  const out=$("#grecores");if(!out||RECO_OCUPADO)return;
+  if(!navigator.onLine){toast("Hace falta internet para prepararlo la primera vez");return;}
+  RECO_OCUPADO=true;
+  out.innerHTML=`<p>Preparando… no cierres la app.</p><div class="grecobar grande"><i style="width:0%"></i></div><p class="h grecoav"></p>`;
+  try{
+    const quedan=await recoPreparar((h,t,sci)=>{const b=$("#grecores .grecobar i"),a=$("#grecores .grecoav");if(b)b.style.width=Math.round(h/t*100)+"%";if(a)a.textContent=sci?`${h} de ${t} · aprendiendo ${sci}`:"";});
+    RECO_OCUPADO=false;
+    if(quedan>RECO_SP.length/3){out.innerHTML=`<p class="h">No he podido terminar (¿sin cobertura?). Vuelve a probar luego: sigue donde lo dejó.</p><button class="btn grecoprep">Seguir preparando</button>`;out.querySelector(".grecoprep").onclick=recoPrepararUI;return;}
+    toast("Reconocedor listo. Ya funciona sin internet");
+    recoPintar();
+  }catch(e){RECO_OCUPADO=false;out.innerHTML=`<p class="h">Se ha cortado (¿sin cobertura?). Vuelve a probar luego: sigue donde lo dejó.</p><button class="btn grecoprep">Seguir preparando</button>`;out.querySelector(".grecoprep").onclick=recoPrepararUI;}
 }
 
 /* ---------- Buscador ---------- */
@@ -177,6 +263,7 @@ async function abrirFicha(id){
     const wikiEs=`https://es.wikipedia.org/w/index.php?search=${encodeURIComponent(f.sci)}`;
     out.innerHTML=`<div class="gficha">
       <button class="btn ghost gvolver">← Volver a los resultados</button>
+      ${FOTO_ID?`<div class="gcompara"><figure><img src="${FOTO_ID.url}" alt="Tu foto"><figcaption>Tu foto</figcaption></figure><figure>${f.fotos[0]?`<img src="${esc(f.fotos[0].url)}" alt=""><figcaption>${esc(f.es||f.sci)}</figcaption>`:""}</figure></div>`:""}
       ${galeria(f)}
       <h3>${esc(f.es||f.sci)}</h3>
       <p class="gnombres"><i>${esc(f.sci)}</i>${otrosEs.length?`<br>También: ${esc(otrosEs.join(", "))}`:""}${f.ca.length?`<br>En catalán: ${esc(f.ca.join(", "))}`:""}</p>

@@ -477,3 +477,20 @@ details.guia summary .gtit small.gca{font-style:italic}
 .gficha{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);padding:10px 14px;margin:8px 0}
 .gficha h3{margin:8px 0 2px}
 .gnombres{margin:0 0 8px;color:var(--muted)}
+
+/* ¿Qué seta es? (foto) */
+.gfotoid{padding:6px 0 2px}
+.gfotoid .gcam{width:100%;font-size:1.05rem;padding:14px}
+.gcamimg{width:100%;max-height:340px;object-fit:cover;border-radius:14px;display:block;margin:4px 0 8px}
+.gcamq{display:flex;gap:8px;margin:4px 0 10px}
+.gcamq input{flex:1;min-width:0;font-size:1rem;padding:10px 12px;border-radius:12px;border:2px solid var(--moss-soft);background:var(--surface);color:var(--fg)}
+.gcompara{display:flex;gap:8px;margin:6px 0}
+.gcompara figure{flex:1;margin:0}
+.gcompara img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block;background:var(--moss-soft)}
+.gcompara figcaption{font-size:.75rem;color:var(--muted);text-align:center;margin-top:2px}
+.greco .grecotx{flex:1;min-width:0}
+.grecop{font-weight:800;font-size:1.1rem;color:var(--moss,#3d6b45);min-width:3.2em;text-align:right}
+.grecobar{display:block;height:6px;border-radius:4px;background:var(--moss-soft);overflow:hidden;margin-top:4px}
+.grecobar i{display:block;height:100%;background:var(--moss,#3d6b45);border-radius:4px}
+.grecobar.grande{height:12px;margin:6px 0}
+.greco-pel{font-size:.75rem;font-weight:800;color:#fff;background:#b3261e;border-radius:8px;padding:1px 6px}
