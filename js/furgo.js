@@ -108,6 +108,7 @@ function openFurgo(id,g){
     ${fotos.length?`<div class="gallery">${fotos.map((u,i)=>`<img src="${esc(u)}" alt="Foto ${i+1} de ${esc(r.nombre)}" loading="lazy">`).join("")}</div>`:""}
     ${g?`<div><span class="who"><span class="avatar">${initials(r.autor)}</span>Compartido por ${esc(r.autor||"alguien del grupo")}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="fsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?"Lo ven los del grupo":"Solo lo ves tú"}</span></span></div>`}
     ${r.lat!=null?`<a class="btn orange" href="${llevame(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Llévame (Google Maps)</a>`:""}
+    ${r.lat!=null?botonTiempo(r.lat,r.lon,r.nombre,""):""}
     ${e.avisos.length?`<div class="permiso rojo"><b>⚠️ Avisos</b><br>${esc(e.avisos.join(" · "))}</div>`:""}
     <div class="panel">
       ${r.valoracion?`<div class="bigstars">${stars(r.valoracion)}</div>`:""}

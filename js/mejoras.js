@@ -117,7 +117,7 @@ function pintarPintan(){
     const top=p.especies[0];const sp=top?top.especie.replace(/ \(.*\)/,"").replace(/^Boletus .*/,"boletus").toLowerCase():"";
     const ic=L.divIcon({className:"recopin pintan",html:`<span style="background:${col(p.max)}">${MARCA_SITIO[tipoSitio(s)][0]} ${p.max}% ${esc(sp)}</span>`,iconSize:[140,26],iconAnchor:[70,13]});
     const m=L.marker([s.lat,s.lon],{icon:ic,zIndexOffset:500});
-    const html=`<b>${MARCA_SITIO[tipoSitio(s)][0]} ${esc(nombreDe(s))} · ${p.max}%</b><br><span class="h">${MARCA_SITIO[tipoSitio(s)][1]} · ${esc(PREV.semaforo(p.max).t)}${top?" · la que más: "+esc(top.especie.replace(/ \(.*\)/,"")):""}${top&&top.hoy.viento!=null?" · 💨 viento "+top.hoy.viento+" km/h":""}</span><div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(s.lat.toFixed(5),s.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-ficha>Ver todo del sitio</button></div>`;
+    const html=`<b>${MARCA_SITIO[tipoSitio(s)][0]} ${esc(nombreDe(s))} · ${p.max}%</b><br><span class="h">${MARCA_SITIO[tipoSitio(s)][1]} · ${esc(PREV.semaforo(p.max).t)}${top?" · la que más: "+esc(top.especie.replace(/ \(.*\)/,"")):""}${top&&top.hoy.viento!=null?" · 💨 viento "+top.hoy.viento+" km/h":""}</span><div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(s.lat.toFixed(5),s.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-ficha>Ver todo del sitio</button>${botonTiempo(s.lat,s.lon,nombreDe(s))}</div>`;
     m.on("click",()=>infoMapa(html,d=>{d.querySelector("[data-ficha]").onclick=()=>openSitio(i);}));PINTAN_L.addLayer(m);});
 }
 
