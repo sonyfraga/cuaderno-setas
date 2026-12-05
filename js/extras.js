@@ -63,6 +63,9 @@ function nombreDe(s){const o=LS.get("sitio_nombres",[]).find(x=>PREV.kmEntre(x,s
 function renombrarSitio(s,nombre){let l=LS.get("sitio_nombres",[]).filter(x=>PREV.kmEntre(x,s)>=4);if(nombre)l.push({lat:s.lat,lon:s.lon,nombre});LS.set("sitio_nombres",l);}
 const ocultos=()=>LS.get("sitio_ocultos",[]);
 const estaOculto=s=>ocultos().some(x=>PREV.kmEntre(x,s)<4);
+/* De quién es cada sitio que vigila la app: tuyo (tienes hallazgos ahí), del grupo (solo de otros) o zona de siempre (puesta por la app) */
+const tipoSitio=s=>s.base?"base":[...pendingRecs(),...(S.mine||[])].some(r=>r.lat!=null&&r.lon!=null&&PREV.kmEntre(r,s)<5)?"mio":"grupo";
+const MARCA_SITIO={mio:["📍","Tuyo"],grupo:["👥","De alguien del grupo"],base:["🗺️","Zona general puesta por la app"]};
 async function buscarPueblos(sitios,luego){
   const cache=LS.get("geonom",{});const faltan=sitios.filter(s=>esAuto(s)&&!cache[geoClave(s)]&&!LS.get("sitio_nombres",[]).some(x=>PREV.kmEntre(x,s)<4));
   if(!faltan.length||buscarPueblos._busy||!navigator.onLine)return;buscarPueblos._busy=1;let hay=0;
@@ -79,20 +82,24 @@ const NE_FIJOS=[
   {lat:42.72,lon:.80},{lat:42.42,lon:1.13},{lat:42.30,lon:1.45},{lat:42.38,lon:1.90},{lat:42.03,lon:1.52},{lat:42.15,lon:1.85},{lat:42.25,lon:2.20},{lat:42.15,lon:2.50},{lat:41.77,lon:2.40},{lat:41.35,lon:1.02},{lat:40.80,lon:.30},
   // Aragón: Moncayo, Guara, Ordesa, Benasque, Javalambre · Navarra: Irati, Baztan, Aralar · País Vasco: Gorbea, Urkiola · La Rioja: Cebollera, Ezcaray · C. Valenciana: Penyagolosa, Ademuz
   {lat:41.78,lon:-1.83},{lat:42.28,lon:-.20},{lat:42.65,lon:.00},{lat:42.60,lon:.52},{lat:40.10,lon:-1.00},{lat:42.98,lon:-1.15},{lat:43.15,lon:-1.50},{lat:42.98,lon:-2.00},{lat:43.03,lon:-2.78},{lat:43.10,lon:-2.65},{lat:42.05,lon:-2.65},{lat:42.30,lon:-3.00},{lat:40.22,lon:-.35},{lat:40.06,lon:-1.25},
+  {lat:41.95,lon:2.45},{lat:41.65,lon:2.55},{lat:41.98,lon:2.15},{lat:41.88,lon:2.98},{lat:42.43,lon:2.95},{lat:42.05,lon:.85},{lat:42.50,lon:.80},
   {lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
 const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
 const neClave=sel=>"r3|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
 function htmlNordeste(){
   const c=neCache();const ok=!!c;
-  const tit=`<b>🧭 Lo mejor de todo el nordeste</b><small class="h"> Aragón, Cataluña, Navarra, País Vasco, La Rioja, Soria, Teruel y Castellón-Valencia</small>`;
-  if(!ok)return tit+`<p class="h">${navigator.onLine?"Buscando los mejores sitios de toda la zona… (tarda un minuto)":"Se buscará cuando haya conexión."}</p>`;
+  const tit=`<h3 class="netit">🧭 Dónde hay más probabilidad ahora</h3><small class="h">En todo el nordeste, no solo en vuestros sitios: Aragón, Cataluña, Navarra, País Vasco, La Rioja, Soria, Teruel y Castellón-Valencia</small>`;
+  if(!ok)return tit+(cargarNordeste._err&&!cargarNordeste._busy?`<p class="h">El servicio del tiempo está ocupado ahora mismo.</p><button type="button" class="btn small" id="neRe">🔄 Probar otra vez</button>`:`<p class="h">${navigator.onLine?"Buscando los mejores sitios de toda la zona… (tarda un minuto)":"Se buscará cuando haya conexión."}</p>`);
   if(!c.lista.length)return tit+`<p class="h">Ahora mismo no hay buenas condiciones en ningún sitio de la zona para lo que buscas.</p>`;
   const col=p=>PREV.semaforo(p).c;
-  return tit+`<p class="h">En el <b>mapa</b> salen las ${c.lista.length} zonas con estrella ⭐ (toca una para ver sus datos). Aquí, las 8 mejores:</p><div class="nelist">${c.lista.slice(0,8).map((x,k)=>`<button type="button" class="nerow" data-ne="${k}"><b class="semtx ${col(x.prob)}">${x.prob}%</b><span>${esc(x.especie.replace(/ \(.*\)/,""))}${(n=>n?" · "+esc(n):"")(LS.get("geonom",{})[geoClave(x)])}<small>${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</small></span></button>`).join("")}</div>
+  return tit+`<p class="h">En el <b>mapa</b> salen las ${c.lista.length} zonas con estrella ⭐ (toca una para ver sus datos). Aquí, las ${Math.min(10,c.lista.length)} mejores:</p><div class="nelist">${c.lista.slice(0,10).map((x,k)=>`<button type="button" class="nerow" data-ne="${k}"><b class="semtx ${col(x.prob)}">${x.prob}%</b><span><span>${esc(x.especie.replace(/ \(.*\)/,""))} · <b>${esc(zonaDe(x))}</b></span><small>${(n=>n?"Cerca de "+esc(n)+" · ":"")(LS.get("geonom",{})[geoClave(x)])}${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</small></span></button>`).join("")}</div>
   <p class="h">Toca uno para verlo en el mapa. Cada punto resume una zona de unos 20 km: dentro, busca el bosque y la orientación buenos.</p>`;
 }
 function neCache(sel){const t=LS.get("nordeste2",{})[neClave(sel)];return t&&Date.now()-t.at<12*3600e3?t:null;}
-function bindNordeste(el){el.querySelectorAll("[data-ne]").forEach(b=>b.onclick=()=>{const c=neCache();if(!c)return;const x=c.lista[+b.dataset.ne];
+/* Nombre de la zona conocida más cercana (Montseny, Urbión…) o de la región */
+function zonaDe(x){let best=null;ZONAS_GRUPOS.forEach(([g,l])=>l.forEach(([n,lat,lon,r])=>{if(/^⭐|\(tod[oa]\)|provincia|País Vasco|La Rioja/.test(n))return;const d=PREV.kmEntre(x,{lat,lon});if(d<=r*1.3&&(!best||d/r<best.f))best={n,f:d/r};}));
+  if(best)return best.n.replace(/ \(.*\)$/,"");const g=ZONAS_GRUPOS.map(([g,l])=>({g,z:l[0]})).filter(o=>/^⭐/.test(o.z[0])).map(o=>({g:o.g,d:PREV.kmEntre(x,{lat:o.z[1],lon:o.z[2]})/o.z[3]})).sort((a,b)=>a.d-b.d)[0];return g&&g.d<1.3?g.g:"Nordeste";}
+function bindNordeste(el){const re=el.querySelector("#neRe");if(re)re.onclick=()=>{cargarNordeste._err=0;const n=el.querySelector("#nordeste");if(n)n.innerHTML=htmlNordeste();cargarNordeste(()=>{const n=el.querySelector("#nordeste");if(n){n.innerHTML=htmlNordeste();bindNordeste(el);}});};el.querySelectorAll("[data-ne]").forEach(b=>b.onclick=()=>{const c=neCache();if(!c)return;const x=c.lista[+b.dataset.ne];
   setTab("mapa");setTimeout(()=>{if(!BUS_L)return;BUS_L.clearLayers();pintarZona(NE,NE.radio,c.lista,document.createElement("div"));const m=c.lista[+b.dataset.ne]._m;MAP.setView([x.lat,x.lon],11);if(m)m.openPopup();},300);});}
 async function cargarNordeste(luego,sel){
   const fr={lat:41.52,lon:.35};const nombres=l=>buscarPueblos(l.map(x=>({auto:true,lat:x.lat,lon:x.lon,nombre:"Sitio sin nombre"})),luego);
@@ -104,7 +111,7 @@ async function cargarNordeste(luego,sel){
     try{const l=await calcularZona(NE,sel||neSel(),NE.radio,0,()=>{},12,NE_FIJOS.concat(PREV.ZONAS_BASE.map(z=>({lat:z.lat,lon:z.lon}))),true)||[];
       const lista=l.map(x=>({lat:x.lat,lon:x.lon,prob:x.prob,especie:x.especie,elev:x.elev,terreno:x.terreno||"",bosque:x.bosque,tierra:x.tierra,nota:x.nota,km:Math.round(PREV.kmEntre(x,fr))}));
       const t=LS.get("nordeste2",{});t[clave]={at:Date.now(),lista};
-      Object.keys(t).sort((a,b)=>t[b].at-t[a].at).slice(6).forEach(k=>delete t[k]);LS.set("nordeste2",t);nombres(lista);}catch(e){}
+      Object.keys(t).sort((a,b)=>t[b].at-t[a].at).slice(6).forEach(k=>delete t[k]);LS.set("nordeste2",t);nombres(lista);cargarNordeste._err=0;}catch(e){cargarNordeste._err=1;}
     cargarNordeste._busy=0;luego&&luego();
   },3000);
 }
@@ -169,7 +176,7 @@ function senalSitio(s){
   RUMORES.filter(r=>!r.no_sale&&Date.now()-new Date(r.fecha)<7*864e5&&PREV.kmEntre(r,s)<radioRumor(r)).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha)).forEach(r=>{
     const prev=out.especies[r.especie];if(prev&&prev.tipo!=="poco")return;
     const d=Math.floor((Date.now()-new Date(r.fecha))/864e5);const quien=r.user_id&&r.user_id!==S.me?(r.autor||"Alguien del grupo"):"Te";
-    out.especies[r.especie]={tipo:"dicen",dias:d,txt:`${quien==="Te"?"Te han dicho":quien+" dice"} que sale${r.nota?" ("+r.nota+")":""} · ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
+    out.especies[r.especie]={tipo:"dicen",dias:d,enlace:enlaceDe(r.nota),txt:`${quien==="Te"?"Te han dicho":quien+" dice"} que sale${notaTexto(r.nota)?" ("+notaTexto(r.nota)+")":enlaceDe(r.nota)?" (con vídeo)":""} · ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
   return out;
 }
 async function fillPrev(){
@@ -185,17 +192,18 @@ async function fillPrev(){
     const bus=buscaSel();const fin=(dw>=4||dw===0)?d.sitios.filter(s=>!estaOculto(s)).map(s=>({s,f:PREV.finde(s.w,especiesBusca()||s.especies,senalSitio(s))})).filter(x=>x.f).sort((a,b)=>b.f.prob-a.f.prob).slice(0,3):[];
     el.innerHTML=`<div class="section-title"><h2>¿Toca ir?</h2><span class="btns" style="gap:6px"><button class="btn small ghost" id="dicenBtn">👂 Me han dicho</button><button class="btn small ghost" id="avisosBtn">🔔 Avisos</button></span></div>
       ${viejo?`<p class="h">${navigator.onLine?"Previsión":"Sin conexión: previsión"} de hace ${hace<1?"menos de 1":hace} h.</p>`:""}
-      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
-      <div id="nordeste" class="nordeste">${htmlNordeste()}</div>
       <div class="buscar"><b>¿Qué setas buscas?</b><div class="chips fchips"><button class="chip" data-bus="" aria-pressed="${!bus.length}">Todas</button>${BUSCAR.map(([k,n])=>`<button class="chip" data-bus="${esc(k)}" aria-pressed="${bus.includes(k)}">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
         ${bus.length?`<p class="h">Puedes marcar varias. El % de cada sitio es solo para: <b>${bus.map(buscaNombre).map(esc).join(", ")}</b>.</p>`:`<p class="h">Marca las setas que vas a buscar y verás dónde tienen más posibilidades.</p>`}</div>
+      <div id="nordeste" class="nordeste">${htmlNordeste()}</div>
+      ${fin.length?`<div class="finde"><b>🗓️ Este fin de semana en vuestros sitios</b>${fin.map((x,k)=>`<span>${k+1}. ${esc(nombreDe(x.s))} · <b>${x.f.prob}%</b> ${esc(/boletus/i.test(x.f.especie)&&bus.includes("Boletus (todos)")?"boletus":x.f.especie.replace(/ \(.*\)/,"").toLowerCase())} (${diaNombre(x.f.dia,x.f.off)})</span>`).join("")}</div>`:""}
       <div class="seg prevord"><button data-po="prob" aria-pressed="${orden!=="lluvia"}">🍄 Más probables</button><button data-po="lluvia" aria-pressed="${orden==="lluvia"}">🌧️ Más lluvia</button></div>
+      <h3 class="netit" style="margin-top:14px">📍 Vuestros sitios</h3><p class="h">📍 tuyos · 👥 de alguien del grupo · 🗺️ zonas generales que pone la app mientras tengas pocos sitios</p>
       <div class="prevlist">${lista.map(({s,i,p})=>{const sm=PREV.semaforo(p.max);const sen=senalSitio(s);
         const filas=bus.length?porBusca(p):p.especies.slice(0,1).map(e=>({nombre:e.especie.replace(/ \(.*\)/,""),e,mejor:e.mejor}));
         const top=filas.slice().sort((a,b)=>b.e.hoy.prob-a.e.hoy.prob)[0];
         const why=top?porQue(top.e,s.w,sen).slice(0,3):[];
         return `<button class="prevcard" data-sitio="${i}"><span class="sem ${sm.c}"><b>${orden==="lluvia"?p.lluvia15+"<small>mm</small>":p.max+"%"}</b></span>
-          <span class="tx"><b>${esc(nombreDe(s))}</b><small>${esc(sm.t)}${!bus.length&&top?" · la que más: "+esc(top.nombre):""}</small>
+          <span class="tx"><b>${MARCA_SITIO[tipoSitio(s)][0]} ${esc(nombreDe(s))}</b><small>${esc(sm.t)}${!bus.length&&top?" · la que más: "+esc(top.nombre):""}</small>
           ${bus.length?`<span class="spl">${filas.map(f=>`<small><i class="dotp ${PREV.semaforo(f.e.hoy.prob).c}"></i>${esc(f.nombre)} <b>${f.e.hoy.prob}%</b>${f.mejor.off>0&&f.mejor.prob>=f.e.hoy.prob+10?` <span class="up">↗ ${esc(diaNombre(f.mejor.dia,f.mejor.off))} ${f.mejor.prob}%</span>`:""}</small>`).join("")}</span>`:""}
           ${why.length?`<span class="why">${why.map(x=>`<small>${esc(x)}</small>`).join("")}</span>`:""}
           <small>🌧️ ${p.lluvia15} mm en 15 días${s.w.pluvio&&s.w.pluvio.dias>=10?" (medidos)":""}${p.tmed!=null?` · 🌡️ ${String(p.tmed).replace(".",",")} °C`:""}</small>
@@ -254,13 +262,13 @@ async function openSitio(i){
   <div class="wrap det">
     <div class="sitioacc"><button class="btn small ghost" id="sRen">✏️ Cambiar nombre</button><button class="btn small ghost" id="sOcu">🙈 No mostrar este sitio</button></div>
     <div id="sRenBox" class="box" hidden><label class="f">Nombre del sitio<input id="sRenIn" type="text" maxlength="40" value="${esc(nombreDe(s))}"></label><div class="btns"><button class="btn small primary" id="sRenOk">Guardar</button><button class="btn small ghost" id="sRenNo">Cancelar</button></div></div>
-    <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"Zona general (aún no tienes registros aquí).":`${s.n} registro(s) en este sitio.`}</p></div></div>
+    <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"🗺️ Zona general puesta por la app (aún no tienes registros aquí).":`${MARCA_SITIO[tipoSitio(s)][0]} ${MARCA_SITIO[tipoSitio(s)][1]} · ${s.n} registro(s) en este sitio.`}</p></div></div>
     <h3>Lluvia</h3>${barrasLluvia(s.w)}
     <h3>Tiempo</h3><div class="facts"><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
     ${(()=>{const g=p.especies[0]?porQue({...p.especies[0],senal:null},s.w,senalSitio(s)).filter(x=>/^(📋|❄️)/.test(x)):[];return g.length?`<div class="why big">${g.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`:"";})()}
     <h3>Por especie</h3>
     <div class="splist">${p.especies.slice(0,8).map(e=>{const c=PREV.semaforo(e.hoy.prob).c;return `<div class="sprow"><span>${spDot(e.especie)} ${esc(e.especie)}</span><span class="bar"><i class="${c}" style="width:${e.hoy.prob}%"></i></span><b>${e.hoy.prob}%</b>
-      ${e.senal?`<small class="${e.senal.tipo==="poco"?"senno":"senok"}">${e.senal.tipo==="poco"?"📋":"✅"} ${esc(e.senal.txt)}</small>`:""}
+      ${e.senal?`<small class="${e.senal.tipo==="poco"?"senno":"senok"}">${e.senal.tipo==="poco"?"📋":"✅"} ${esc(e.senal.txt)}${e.senal.enlace?` <a href="${esc(e.senal.enlace)}" target="_blank" rel="noopener">▶️ ver vídeo</a>`:""}</small>`:""}
       ${e.mejor.off>0?`<small>Mejor el ${diaNombre(e.mejor.dia,e.mejor.off)} (${e.mejor.prob}%)</small>`:""}
       ${porQue({...e,senal:null},s.w,senalSitio(s)).filter(x=>!/^(📋|❄️)/.test(x)).map(x=>`<small>${esc(x)}</small>`).join("")}</div>`;}).join("")}</div>
     ${(()=>{const pa=parteDe(s);return pa?`<h3>📋 Qué dice el parte oficial</h3><div class="parte"><b>${esc(pa.fuente||"Parte micológico")} · ${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</b><p>${esc(pa.texto||"")}</p>${pa.url?`<a href="${esc(pa.url)}" target="_blank" rel="noopener">Leer el parte completo</a>`:""}</div>`:"";})()}
@@ -359,8 +367,8 @@ async function openAvisos(){
     <div id="alList"></div>
     <button class="btn" id="alNew">➕ Nueva alarma</button>
     <div id="alForm" class="box" hidden></div>
-    <h3>Avisos generales de tus sitios</h3>
-    <ul class="plain">${(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>`<li>📍 ${esc(nombreDe(s))}</li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
+    <h3>Avisos generales de los sitios que vigila la app</h3><p class="h">📍 tuyos · 👥 de alguien del grupo · 🗺️ zonas generales que pone la app mientras tengas pocos sitios</p>
+    <ul class="plain">${(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>`<li>${MARCA_SITIO[tipoSitio(s)][0]} ${esc(nombreDe(s))} <small class="h">${MARCA_SITIO[tipoSitio(s)][1].toLowerCase()}</small></li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
     <p class="h" id="avinfo">${!soporte?"Este navegador no permite avisos.":"Para que funcione con la app cerrada, la app debe estar instalada (icono en la pantalla de inicio). Android decide la hora exacta: normalmente una o dos veces al día cuando el móvil tiene internet. Si no, te avisará al abrir la app."}</p>
     <button class="btn small" id="avtest">Probar un aviso</button>
   </div>`;
@@ -640,7 +648,7 @@ function extrasOverlays(ov){
   ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
   ov["🔥 Dónde habéis cogido más (mapa de calor)"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
-  PINTAN_L=L.layerGroup();ov["🎯 Mis sitios: cómo pintan esta semana"]=PINTAN_L;PINTAN_L._key="pintan";
+  PINTAN_L=L.layerGroup();ov["🎯 Sitios vigilados (tuyos, del grupo y zonas): cómo pintan esta semana"]=PINTAN_L;PINTAN_L._key="pintan";
   RECO_L=L.layerGroup();ov["⭐ Zonas recomendadas (nordeste)"]=RECO_L;RECO_L._key="reco";
   capasPermisos(ov);osmOverlays(ov);
 }
@@ -686,26 +694,40 @@ async function cargarRumores(){if(!S.sb||!S.miembro)return;try{
   if(a.error)a=await S.sb.from("rumores").select("*").gte("fecha",lim); // por si aún no está la columna no_sale
   if(a.error&&b.error)return;RUMORES=[...(a.data||[]),...(b.data||[])];LS.set("rumores",RUMORES);if(S.tab==="diario"&&PREVD)fillPrev();}catch(e){}}
 /* Zonas amplias para «Me han dicho» (casi nunca te dicen el sitio exacto). El radio va guardado en el nombre: «Navarra · 70 km» */
-const ZONAS_AMPLIAS=[["Pirineo aragonés",42.62,-.2,45],["Pirineo navarro",42.95,-1.2,35],["Navarra",42.7,-1.65,70],["Soria",41.75,-2.6,55],["Albarracín y Montes Universales",40.42,-1.6,30],["Teruel",40.65,-1,70],["Maestrazgo",40.5,-.4,35],["Castellón (interior)",40.25,-.35,40],["La Rioja",42.3,-2.5,55],["Huesca",42.2,-.2,70],["Cataluña (Pirineo)",42.3,1.5,60],["País Vasco",43,-2.5,50]];
+/* Agrupadas por región. [nombre, lat, lon, radio km]. Nombres en castellano y catalán. */
+const ZONAS_GRUPOS=[
+ ["Cataluña",[["⭐ Cataluña (toda, no sé dónde)",41.85,1.75,120],["Montseny",41.77,2.4,20],["Guilleries y Collsacabra",41.95,2.45,20],["Montnegre i Corredor",41.65,2.55,20],["Osona y Lluçanès",41.98,2.15,25],["Garrotxa",42.17,2.5,20],["Ripollès (Camprodon, Ribes)",42.27,2.2,25],["Berguedà (Pedraforca, Queralt)",42.12,1.8,25],["Solsonès (Port del Comte)",42.02,1.5,25],["Cerdanya",42.4,1.85,22],["Alt Urgell",42.25,1.4,25],["Pallars Sobirà i Jussà",42.35,1.05,35],["Alta Ribagorça (Vall de Boí)",42.5,.8,20],["Vall d'Aran (Val d'Aran)",42.74,.8,20],["Montsec y Prepirineo de Lleida (Prepirineu)",42.05,.85,30],["Montserrat y Sant Llorenç del Munt",41.65,1.95,20],["Gavarres y Ardenya (Girona)",41.88,2.98,22],["Albera (Alt Empordà)",42.43,2.95,20],["Prades y Montsant (Priorat)",41.3,.95,22],["Ports de Tortosa-Beseit (Els Ports)",40.8,.3,25],["Pirineo catalán (todo)",42.3,1.5,60]]],
+ ["Aragón",[["⭐ Aragón (todo, no sé dónde)",41.45,-.75,160],["Pirineo aragonés (todo)",42.62,-.2,45],["Ansó y Hecho (Jacetania)",42.75,-.75,25],["Valle de Tena",42.75,-.32,20],["Sobrarbe (Ordesa, Bielsa)",42.55,.1,25],["Ribagorza (Benasque, Castejón de Sos)",42.45,.5,25],["Sierra de Guara",42.25,-.15,20],["Prepirineo (Santo Domingo, Loarre)",42.35,-.85,25],["Moncayo",41.78,-1.83,20],["Albarracín y Montes Universales (Bronchales)",40.42,-1.6,30],["Gúdar (Valdelinares, Mosqueruela)",40.35,-.7,25],["Javalambre",40.1,-1,20],["Maestrazgo",40.5,-.4,35],["Matarraña (Beceite)",40.85,.15,20],["Huesca (provincia)",42.2,-.2,70],["Teruel (provincia)",40.65,-1,70]]],
+ ["Navarra y País Vasco",[["⭐ Navarra (toda, no sé dónde)",42.7,-1.65,70],["Urbasa y Andía (Urdiain, Alsasua)",42.83,-2.1,20],["Aralar",42.97,-2,20],["Irati y Aezkoa",42.98,-1.15,20],["Valle de Roncal",42.85,-.95,20],["Baztán y Bértiz",43.15,-1.5,20],["Pirineo navarro (todo)",42.95,-1.2,35],["País Vasco",43,-2.5,50]]],
+ ["Soria, La Rioja y Burgos",[["⭐ Soria (toda, no sé dónde)",41.75,-2.6,55],["Pinares de Urbión (Covaleda, Duruelo, Navaleno)",41.88,-2.85,25],["Sierra Cebollera y Tierras Altas",42.02,-2.6,22],["Pinares de Almazán y Quintana Redonda",41.55,-2.6,25],["Sierra de la Demanda",42.15,-3.05,25],["La Rioja",42.3,-2.5,55]]],
+ ["Castellón",[["⭐ Castellón interior (todo, no sé dónde)",40.25,-.35,40],["Penyagolosa y Vistabella",40.23,-.3,20],["Els Ports de Morella",40.62,-.1,20],["Tinença de Benifassà (interior de Vinaròs)",40.65,.18,20]]]
+];
+const ZONAS_AMPLIAS=ZONAS_GRUPOS.flatMap(g=>g[1]);
 const radioRumor=r=>{const m=/ · (\d+) km$/.exec(r.zona||"");return m?Math.max(20,+m[1]):20;};
-function openDicen(){
+function openDicen(compartido){
   const sitios=(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s));let sel=null,punto=null;
-  const sh=$("#sheet");
+  const sh=$("#sheet");const enl=compartido?enlaceDe(compartido):null;
   const mios=RUMORES.filter(r=>r.user_id===S.me&&(r.no_sale||Date.now()-new Date(r.fecha)<7*864e5));let noSale=false;
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>👂 Me han dicho</h2></div></header>
   <div class="wrap det">
     <p>Si alguien de confianza (un amigo, una cuenta setera…) dice que ya está saliendo una seta en una zona, apúntalo aquí. <b>No es un hallazgo tuyo</b>: solo sube un poco la probabilidad de esa seta en esa zona durante unos días.<br>Si alguien que conoce la zona te dice que ahí <b>no sale nunca</b> esa seta, apúntalo también: la app la bajará mucho en esa zona.</p>
+    ${compartido?`<div class="finde"><b>📲 Te lo han pasado por ${/instagram/i.test(compartido)?"Instagram":"el móvil"}</b><span>Mira el vídeo y elige abajo qué seta y dónde. El enlace se guarda para que tú y el grupo podáis verlo.</span>${enl?`<a class="btn small" href="${esc(enl)}" target="_blank" rel="noopener">▶️ Ver el vídeo</a>`:""}</div>`:""}
     <span class="fieldlabel">¿Qué te han dicho?</span><div class="chips" id="dtipo"><button type="button" class="chip" data-t="si" aria-pressed="true">✅ Que está saliendo</button><button type="button" class="chip" data-t="no" aria-pressed="false">❌ Que ahí no sale</button></div>
     <span class="fieldlabel">¿Qué seta?</span><div class="chips" id="dsp">${BUSCAR.map(([k,n])=>`<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="false">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
     <span class="fieldlabel">¿Dónde? <small class="h">(vale una zona amplia)</small></span>
-    <div class="chips" id="dza">${ZONAS_AMPLIAS.map(([n],i)=>`<button type="button" class="chip" data-z="${i}" aria-pressed="false">🗺️ ${esc(n)}</button>`).join("")}</div>
-    <span class="fieldlabel">…o uno de tus sitios</span><div class="chips" id="dzo">${sitios.map((s,i)=>`<button type="button" class="chip" data-i="${i}" aria-pressed="false">📍 ${esc(nombreDe(s))}</button>`).join("")}<button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button><button type="button" class="chip" data-mapa="1" aria-pressed="false">🗺️ Marcar en el mapa</button></div>
+    <div id="dza">${(()=>{let i=0;return ZONAS_GRUPOS.map(([g,l])=>`<details class="zgrupo"><summary>🗺️ ${esc(g)} <small>(${l.length})</small></summary><div class="chips">${l.map(([n])=>`<button type="button" class="chip" data-z="${i++}" aria-pressed="false">${esc(n)}</button>`).join("")}</div></details>`).join("");})()}</div>
+    <div id="dzo">${sitios.some(s=>tipoSitio(s)==="mio")?`<span class="fieldlabel">…o uno de tus sitios</span><div class="chips">${sitios.map((s,i)=>tipoSitio(s)==="mio"?`<button type="button" class="chip" data-i="${i}" aria-pressed="false">📍 ${esc(nombreDe(s))}</button>`:"").join("")}</div>`:""}
+    ${sitios.some(s=>tipoSitio(s)==="grupo")?`<span class="fieldlabel">…o un sitio de alguien del grupo</span><div class="chips">${sitios.map((s,i)=>tipoSitio(s)==="grupo"?`<button type="button" class="chip" data-i="${i}" aria-pressed="false">👥 ${esc(nombreDe(s))}</button>`:"").join("")}</div>`:""}
+    <span class="fieldlabel">…o un punto</span><div class="chips"><button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button><button type="button" class="chip" data-mapa="1" aria-pressed="false">🗺️ Marcar en el mapa</button></div>
     <div id="dbus" style="margin-top:6px"></div>
     <p class="h" id="dgps"></p>
-    <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero"></label>
+    <label class="f">🔗 Enlace del vídeo o la publicación <span class="h">(opcional: Instagram, Facebook, TikTok…)</span>
+      <span style="display:flex;gap:6px"><input id="denl" type="url" inputmode="url" placeholder="Mantén pulsado aquí y elige «Pegar»" value="${esc(enl||"")}" style="flex:1"><button type="button" class="btn small" id="dpeg">📋 Pegar</button></span></label>
+    <p class="h" style="margin-top:-4px">En Instagram: toca el avioncito ➜ «Copiar enlace». Luego vuelve aquí y dale a «Pegar».</p>
+    <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero" value="${compartido&&/instagram/i.test(compartido)?"Instagram":""}"></label>
     <div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="true"><span class="k"></span><span class="tx"><b>Avisar también al grupo</b><span>Les subirá la probabilidad a ellos también</span></span></div>
     <p class="err" id="derr"></p><button class="btn primary" id="dok">Guardar</button>
-    ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${r.no_sale?"❌ No sale: ":""}${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc((r.zona||"").replace(/ · (\d+) km$/," (zona amplia)"))}${r.nota?" · "+esc(r.nota):""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
+    ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${r.no_sale?"❌ No sale: ":""}${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc((r.zona||"").replace(/ · (\d+) km$/," (zona amplia)"))}${notaTexto(r.nota)?" · "+esc(notaTexto(r.nota)):""}${enlaceDe(r.nota)?` · <a href="${esc(enlaceDe(r.nota))}" target="_blank" rel="noopener">▶️ vídeo</a>`:""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
   </div>`;
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
   const uno=(box,b)=>{box.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b));};
@@ -716,18 +738,27 @@ function openDicen(){
     else if(b.dataset.mapa){openPicker((lat,lon)=>{punto={lat,lon,zona:"Punto del mapa"};$("#dgps").textContent="📍 Punto del mapa apuntado.";},{});}
     else{const s=sitios[+b.dataset.i];punto={lat:s.lat,lon:s.lon,zona:nombreDe(s)};$("#dgps").textContent="";}};
   const limpia=()=>{uno($("#dzo"),null);uno($("#dza"),null);};
-  $("#dza").onclick=e=>{const b=e.target.closest("[data-z]");if(!b)return;limpia();b.setAttribute("aria-pressed","true");const [n,lat,lon,r]=ZONAS_AMPLIAS[+b.dataset.z];punto={lat,lon,zona:`${n} · ${r} km`};$("#dgps").textContent=`🗺️ ${n}: contará para todos los sitios de esa zona.`;};
+  $("#dza").onclick=e=>{const b=e.target.closest("[data-z]");if(!b)return;limpia();b.setAttribute("aria-pressed","true");const [n0,lat,lon,r]=ZONAS_AMPLIAS[+b.dataset.z];const n=n0.replace(/^⭐ /,"").replace(/, no sé dónde/,"");punto={lat,lon,zona:`${n} · ${r} km`};$("#dgps").textContent=`🗺️ ${n}: contará para todos los sitios de esa zona.`;};
   cajaLugar($("#dbus"),x=>{limpia();const n=x.nombre.split(",")[0];const r=Math.min(90,x.radio||0);punto={lat:x.lat,lon:x.lon,zona:r>20?`${n} · ${r} km`:n};$("#dgps").textContent=r>20?`🗺️ ${n}: contará para toda esa zona (unos ${r} km alrededor).`:"📍 "+n;},"…o escribe un pueblo, comarca o provincia");
+  $("#dpeg").onclick=async()=>{try{const x=await navigator.clipboard.readText();const u=enlaceDe(x)||x.trim();if(!u){toast("No hay nada copiado");return;}$("#denl").value=u;if(/instagram/i.test(u)&&!$("#dnota").value)$("#dnota").value="Instagram";toast("Enlace pegado");}catch(e){$("#denl").focus();toast("Mantén pulsado en la casilla y elige «Pegar»");}};
   $("#dsw").onclick=()=>$("#dsw").setAttribute("aria-checked",$("#dsw").getAttribute("aria-checked")!=="true");
   sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const {error}=await S.sb.from("rumores").delete().eq("id",b.dataset.del);if(error){toast("No se pudo quitar");return;}RUMORES=RUMORES.filter(r=>r.id!==b.dataset.del);LS.set("rumores",RUMORES);toast("Quitado");openDicen();fillPrev();});
   $("#dok").onclick=async()=>{const err=$("#derr");err.textContent="";
     if(!sel){err.textContent="Elige qué seta.";return;}if(!punto){err.textContent="Elige dónde.";return;}
-    const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:$("#dnota").value.trim()||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
+    const en=enlaceDe($("#denl").value.trim())||($("#denl").value.trim()?"https://"+$("#denl").value.trim().replace(/^\/+/,""):null);const nt=[$("#dnota").value.trim(),en].filter(Boolean).join(" ");const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:nt||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
     $("#dok").disabled=true;const {data,error}=await S.sb.from("rumores").insert(rec).select().single();$("#dok").disabled=false;
     if(error){err.textContent=/rumores|no_sale/.test(error.message||"")?"Falta un paso en la base de datos (ejecutar solicitudes.sql).":isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+error.message;return;}
     RUMORES.push(data);LS.set("rumores",RUMORES);closeSheet();toast(noSale?"Apuntado. Esa seta bajará en esa zona":"Apuntado. Ya cuenta en «¿Toca ir?»");fillPrev();guardarAvisosCfg();};
 }
-function extrasDatos(){cargarRumores();refreshHeat();if(MAPSP_PINT)MAPSP_PINT();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
+/* Compartir desde Instagram (u otra app) → «Me han dicho» con el enlace ya puesto */
+(()=>{const q=new URLSearchParams(location.search);if(!q.has("compartir"))return;
+  const tx=[q.get("title"),q.get("text"),q.get("url")].filter(Boolean).join(" ");LS.set("compartido",{tx,at:Date.now()});
+  history.replaceState(null,"",location.pathname);})();
+function abrirCompartido(){const c=LS.get("compartido",null);if(!c||!S.sb||!S.miembro)return;LS.set("compartido",null);if(Date.now()-c.at>36e5)return;
+  try{setTab("diario");}catch(e){}setTimeout(()=>openDicen(c.tx),400);}
+const enlaceDe=s=>{const m=/https?:\/\/\S+/.exec(s||"");return m?m[0]:null;};
+const notaTexto=n=>(n||"").replace(/https?:\/\/\S+/g,"").trim();
+function extrasDatos(){abrirCompartido();cargarRumores();refreshHeat();if(MAPSP_PINT)MAPSP_PINT();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
 setTimeout(()=>{comprobarAvisosApp();vigilarSalida();},4000);
 
 /* ====================== Filtro por tipo de seta (diario, grupo y mapa) ====================== */
