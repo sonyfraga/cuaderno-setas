@@ -433,8 +433,8 @@ function initMap(){
   const ovs=overlayLayers();
   const pref=LS.get("mapPrefs",{base:"Mapa topográfico (IGN)",on:["mine","group"]});
   if(pref.base==="Ortofoto PNOA (IGN)")pref.base="🛰️ Satélite (IGN, el más detallado de España)";
-  // Sonia prefiere el satélite de fondo: se pone una vez; si luego eliges otro, se respeta
-  if(!pref.satDef){pref.base="🛰️ Satélite (IGN, el más detallado de España)";pref.satDef=true;LS.set("mapPrefs",pref);}
+  // Sonia quiere el satélite de fondo SIEMPRE al abrir la app (si cambias a otro, vale solo hasta cerrarla)
+  pref.base="🛰️ Satélite (IGN, el más detallado de España)";
   (bases[pref.base]||bases["Mapa topográfico (IGN)"]).addTo(MAP);
   if(pref.on.includes("mine"))MINE_L.addTo(MAP);if(pref.on.includes("group"))GROUP_L.addTo(MAP);if(pref.on.includes("furgo")||!pref.furgoSeen)FURGO_L.addTo(MAP);
   Object.values(ovs).forEach(l=>{if(l._key&&pref.on.includes(l._key))l.addTo(MAP);});
