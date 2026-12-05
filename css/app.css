@@ -226,6 +226,15 @@ dl.kv dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;min-width:0;
 .routebar .btn.primary{background:linear-gradient(135deg,#d9772b,#b85d1a);color:#fff}
 .rinfo{line-height:1.4}
 .rinfo b{font-family:var(--f-display)}
+.bolsillo{position:fixed;inset:0;z-index:99999;background:#000;color:#5a5a5a;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 30vh) 20px calc(env(safe-area-inset-bottom,0px) + 40px);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+.bz-info{text-align:center;line-height:1.5;font-size:15px;transition:transform 1s}
+.bz-t{font-size:20px;font-weight:800;color:#6a6a6a;margin-bottom:6px}
+.bz-d{color:#7a7a7a;margin-bottom:14px}
+.bz-h{font-size:13px;color:#4a4a4a}
+.bz-track{position:relative;width:min(320px,86vw);height:64px;border-radius:999px;background:#151515;border:1px solid #2a2a2a;overflow:hidden}
+.bz-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#1f2b22}
+.bz-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-left:50px;font-size:14px;color:#555;pointer-events:none}
+.bz-knob{position:absolute;left:4px;top:4px;width:56px;height:56px;border-radius:50%;background:#333;display:flex;align-items:center;justify-content:center;font-size:24px;touch-action:none;cursor:grab}
 .carpin{font-size:24px;line-height:38px;text-align:center;width:38px;height:38px;background:#fff;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}

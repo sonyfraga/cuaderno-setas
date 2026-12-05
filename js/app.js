@@ -525,8 +525,10 @@ function drawRuta(center){
   const toCar=dCar>30?`El coche está a <b>${fmtDist(dCar)}</b> hacia el <b>${RUTA_DIR(here)}</b>`:"Estás junto al coche";
   bar.innerHTML=`<div class="rinfo">${RUTA.activa?"Grabando":"Ruta terminada"} · ${fmtDist(rutaLen())} · ${mins<60?mins+" min":Math.floor(mins/60)+" h "+(mins%60)+" min"}<br>${toCar}</div>
     ${!RUTA.activa&&!RUTA.decidido?'<div class="rinfo"><b>¿Guardar esta ruta?</b></div><div class="btns"><button class="btn small primary" id="rSave">💾 Guardar</button><button class="btn small" id="rNo">🗑️ No guardar</button></div>':""}
+    ${RUTA.activa?'<button class="btn small primary" id="rBolsillo">🌙 Modo bolsillo</button>':""}
     <div class="btns"><button class="btn small" id="rCar">Ver el coche</button>${RUTA.activa?'<button class="btn small" id="rStop">Terminar</button>':'<button class="btn small" id="rDel">Borrar ruta</button>'}</div>`;
   $("#rCar").onclick=()=>{const h=LASTPOS?LASTPOS.ll:null;MAP.fitBounds(L.latLngBounds(h?[h,RUTA.car]:[RUTA.car]).pad(0.3),{maxZoom:17});};
+  const bo=$("#rBolsillo");if(bo)bo.onclick=modoBolsillo;
   const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;RUTA.decidido=false;saveRuta();stopWatch();drawRuta(false);};
   // Al terminar pregunta si guardarla (se ve luego en «Mis rutas guardadas» y cuenta en Salidas) o no
   const sv=$("#rSave");if(sv)sv.onclick=()=>{try{guardarSalidaRuta(RUTA);}catch(e){}RUTA.decidido=true;saveRuta();drawRuta(false);toast("Ruta guardada. La verás en las capas, en «🥾 Mis rutas guardadas»",4000);};
@@ -534,6 +536,41 @@ function drawRuta(center){
   const dl=$("#rDel");if(dl)dl.onclick=()=>{if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="¿Borrar?";return;}RUTA=null;saveRuta();drawRuta(false);};
 }
 const RUTA_DIR=here=>RUMBOS[Math.round(rumbo(here,RUTA.car)/45)%8];
+/* ---------- Modo bolsillo ----------
+   Pantalla negra (en pantallas OLED casi no gasta), la pantalla no se apaga y el GPS sigue apuntando la ruta.
+   Bloquea todos los toques: solo se sale arrastrando el botón de la barra hasta el final, con UN solo dedo. */
+let BOLSI=null;
+function modoBolsillo(){
+  if(BOLSI)return;keepAwake();
+  const o=document.createElement("div");o.className="bolsillo";o.setAttribute("role","dialog");o.setAttribute("aria-label","Modo bolsillo");
+  o.innerHTML=`<div class="bz-info"><div class="bz-t">🌙 Modo bolsillo</div><div class="bz-d"></div><div class="bz-h">Los botones están bloqueados.<br>Para salir, desliza el candado hasta la derecha.</div></div>
+    <div class="bz-track"><div class="bz-fill"></div><span class="bz-lbl">desliza para desbloquear →</span><div class="bz-knob">🔒</div></div>`;
+  document.body.appendChild(o);
+  const tr=o.querySelector(".bz-track"),kn=o.querySelector(".bz-knob"),fi=o.querySelector(".bz-fill"),info=o.querySelector(".bz-info"),dd=o.querySelector(".bz-d");
+  // Para todo toque fuera del deslizador (y los de varios dedos, como al rozar con la tela)
+  const para=e=>{if(!(e.target.closest&&e.target.closest(".bz-knob"))||(e.touches&&e.touches.length>1)){e.preventDefault();e.stopPropagation();}};
+  ["touchstart","touchmove","touchend","click","dblclick","contextmenu","wheel","pointerdown","mousedown"].forEach(t=>o.addEventListener(t,para,{passive:false,capture:true}));
+  let x0=null,dx=0,id=null;const maxX=()=>tr.clientWidth-kn.offsetWidth-8;
+  const pon=v=>{dx=Math.max(0,Math.min(v,maxX()));kn.style.transform=`translateX(${dx}px)`;fi.style.width=(dx+kn.offsetWidth/2+4)+"px";};
+  const suelta=()=>{if(x0==null)return;x0=null;id=null;if(dx>=maxX()*0.92){salir();return;}kn.style.transition="transform .25s";fi.style.transition="width .25s";pon(0);setTimeout(()=>{kn.style.transition="";fi.style.transition="";},260);};
+  kn.addEventListener("pointerdown",e=>{if(!e.isPrimary)return;x0=e.clientX;id=e.pointerId;try{kn.setPointerCapture(id);}catch(_){}e.preventDefault();});
+  kn.addEventListener("pointermove",e=>{if(x0==null||e.pointerId!==id)return;pon(e.clientX-x0);e.preventDefault();});
+  kn.addEventListener("pointerup",suelta);kn.addEventListener("pointercancel",()=>{dx=0;suelta();});
+  // Si entra un segundo dedo (o la tela) mientras arrastras, se cancela
+  o.addEventListener("touchstart",e=>{if(e.touches.length>1&&x0!=null){dx=0;suelta();}},{capture:true});
+  // Botón «atrás» del móvil: no sale del modo
+  history.pushState({bolsillo:1},"");const atras=()=>{if(BOLSI)history.pushState({bolsillo:1},"");};window.addEventListener("popstate",atras);
+  // Texto que se mueve un poco cada minuto (para no marcar la pantalla) y muestra lo andado
+  const pinta=()=>{if(!RUTA){salir();return;}const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const d=here?dist(here,RUTA.car):0;
+    dd.innerHTML=`Grabando · ${fmtDist(rutaLen())}<br>${d>30?`Coche a ${fmtDist(d)} hacia el ${RUTA_DIR(here)}`:"Junto al coche"}`;
+    info.style.transform=`translate(${Math.round(Math.random()*40-20)}px,${Math.round(Math.random()*80-40)}px)`;};
+  pinta();const tm=setInterval(pinta,60000);
+  try{const fs=document.documentElement.requestFullscreen;if(fs)fs.call(document.documentElement,{navigationUI:"hide"}).catch(()=>{});}catch(e){}
+  function salir(){clearInterval(tm);window.removeEventListener("popstate",atras);o.remove();BOLSI=null;
+    try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}
+    if(history.state&&history.state.bolsillo)history.back();drawRuta(false);toast("Desbloqueado");}
+  BOLSI={salir};
+}
 if(RUTA&&RUTA.activa){startWatch();keepAwake();}
 
 /* ---------- Mapas sin conexión ---------- */
