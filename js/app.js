@@ -371,7 +371,6 @@ function render(){
     const kg=all.reduce((a,r)=>a+(r.unidad!=="unidades"&&r.cantidad?+r.cantidad:0),0);
     const nom=(S.miembro.nombre||"").split(" ")[0];
     v.innerHTML=statusNotice()+(all.length?`<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p>
-      <button class="btn orange" id="irMios" style="margin:8px 0 4px">🧺 Ver mis hallazgos (${all.length})</button>
       <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div></section>${extrasAccesos()}
       <div class="section-title" id="misHall"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div><p class="h" style="margin:0 0 8px">Toca uno para verlo entero, <b>editarlo</b> o <b>borrarlo</b>. <button class="btn small ghost" id="expXls">💾 Guardar copia en Excel</button></p>${spFiltroHTML(all)}
       <div class="list">${filtraSp(all).map(r=>card(r,false)).join("")||'<p class="h">No tienes registros de esa seta.</p>'}</div>`:
