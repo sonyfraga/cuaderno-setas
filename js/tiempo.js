@@ -51,12 +51,8 @@ async function abrirTiempo(lat,lon,nombre){
   ov.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-tclose>← Volver</button><h2>🌦️ ${esc(nombre||"El tiempo")}</h2></div></header>
     <div class="wrap det"><p class="h">Previsión para los próximos 14 días${nombre?"":" en este punto"}.</p><div id="t14c"><p class="h">Cargando el tiempo…</p></div></div>`;
   document.body.appendChild(ov);ov.scrollTop=0;
-  const cerrar=()=>{ov.remove();if(history.state&&history.state.t14)history.back();};
-  ov.querySelector("[data-tclose]").onclick=cerrar;
-  // El botón «atrás» del móvil cierra el tiempo en vez de salir de la app
-  try{history.pushState({t14:1},"");}catch(e){}
-  const onPop=()=>{window.removeEventListener("popstate",onPop);const o=document.getElementById("tiempo14");if(o)o.remove();};
-  window.addEventListener("popstate",onPop);
+  // El botón «atrás» del móvil también lo cierra (js/atras.js)
+  ov.querySelector("[data-tclose]").onclick=()=>ov.remove();
   const box=ov.querySelector("#t14c");
   let r;try{r=await tiempoDatos(lat,lon);}catch(e){box.innerHTML=`<p class="h">No se ha podido cargar el tiempo. ¿Hay cobertura? Prueba otra vez en un rato.</p>`;return;}
   const d=r.d,dd=d.daily;if(!dd||!dd.time){box.innerHTML='<p class="h">No hay previsión para este punto.</p>';return;}
