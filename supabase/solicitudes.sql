@@ -79,6 +79,9 @@ select r.id, r.user_id, coalesce(m.nombre, split_part(m.email,'@',1)) as autor, 
 from public.rumores r left join public.miembros m on m.user_id = r.user_id
 where r.compartir and (r.fecha > now() - interval '15 days' or r.no_sale) and public.es_miembro();
 grant select on public.rumores_grupo to authenticated;
+-- Permisos para que la app pueda guardar y leer «Me han dicho» y las solicitudes
+grant select, insert, update, delete on public.rumores to authenticated;
+grant select, delete on public.solicitudes to authenticated;
 
 -- Varias fotos por hallazgo: el grupo también puede ver las fotos extra de lo compartido
 create or replace function public.foto_compartida(p_name text) returns boolean
@@ -87,3 +90,6 @@ language sql stable security definer set search_path = public as $$
     exists (select 1 from public.registros where (foto = p_name or coalesce(extra->'fotos','[]'::jsonb) ? p_name) and compartir)
     or exists (select 1 from public.pernoctas where (foto = p_name or p_name = any(fotos)) and compartir))
 $$;
+
+-- Que la app vea los cambios al momento
+notify pgrst, 'reload schema';
