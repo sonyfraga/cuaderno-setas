@@ -434,7 +434,18 @@ details.zgrupo summary{cursor:pointer;padding:9px 0;font-weight:600}
 details.zgrupo[open]{padding-bottom:10px}
 .netit{margin:0;font-size:1.05rem}
 .nerow>span>span{display:inline}
-.leytog{border:0;background:var(--surface2,#eef2ea);border-radius:999px;padding:4px 10px;font-weight:700;font-size:.78rem;justify-self:end;cursor:pointer}
+.leytog{border:0;background:#eef2ea;color:#1f2b22;border-radius:999px;padding:4px 10px;font-weight:700;font-size:.78rem;justify-self:end;cursor:pointer}
 .leyenda.oculta{padding:0;background:none;box-shadow:none}.leyenda.oculta .leytog{background:#fff;box-shadow:var(--shadow);padding:8px 12px}
 .capasx{position:sticky;top:0;z-index:2;display:block;margin:0 0 8px auto;border:0;background:#1f2b22;color:#fff;border-radius:999px;padding:8px 14px;font-weight:800;font-size:.9rem;cursor:pointer}
 .leyenda{font-size:.72rem;padding:6px 8px;max-width:min(260px,70vw)}
+/* El texto de autoría del mapa, pequeño y en la esquina, para que no tape la leyenda */
+.leaflet-control-attribution{font-size:9px!important;line-height:1.25;max-width:45vw;white-space:normal;opacity:.8}
+.leaflet-bottom.leaflet-left .leyenda{margin-bottom:14px}
+.heatpanel:not([open]){width:46px;height:46px;padding:0;display:flex;align-items:center;justify-content:center}
+.heatpanel summary::-webkit-details-marker{display:none}
+.heatpanel .hico{font-size:1.3rem;display:block;text-align:center;line-height:46px;width:46px}
+.heatpanel[open] .hico{display:none}.heatpanel:not([open]) .htx{display:none}
+.heatpanel .hcl{float:right;font-weight:800;color:#66756a}
+.mapspfil{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.spbtn{position:relative}.spbtn.on::after{content:"";position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#d9772b}
+.mapbtn.spbtn,.mapbtn.spbtn:focus{background:#fff;color:#1f2b22}

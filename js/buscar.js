@@ -27,7 +27,7 @@ let BUS_L=null;
 const BUS_F=Object.assign({r:15,off:0},LS.get("busF",{}));
 function buscarInit(){
   BUS_L=L.layerGroup().addTo(MAP);
-  const C=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn mapbtn-wide");b.innerHTML="🔍 Buscar sitios";b.setAttribute("aria-label","Buscar sitios con setas");
+  const C=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.innerHTML="🔍";b.title="Buscar sitios con setas";b.setAttribute("aria-label","Buscar sitios con setas");
     L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);panelBuscar();});return b;}});
   MAP.addControl(new C());
 }

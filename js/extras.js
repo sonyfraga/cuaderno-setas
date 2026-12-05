@@ -457,7 +457,7 @@ function refreshHeat(){if(!HEAT_L)return;const p=heatPts();HEAT_L.setLatLngs(p);
 function heatPanel(){
   const recs=recsOrigen("todo");const sp=[...new Set(recs.map(r=>r.especie).filter(Boolean))].sort();const an=[...new Set(recs.map(r=>new Date(r.fecha).getFullYear()).filter(x=>!isNaN(x)))].sort().reverse();
   const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,t])=>`<option value="${esc(k)}"${String(k)===String(v)?" selected":""}>${esc(t)}</option>`).join("")}</select>`;
-  return `<summary><b>🔥 Dónde habéis cogido más</b> <span class="h" id="heatn"></span></summary>
+  return `<summary><span class="hico" title="Dónde habéis cogido más">🔥</span><span class="htx"><b>🔥 Dónde habéis cogido más</b> <span class="h" id="heatn"></span> <span class="hcl">✕</span></span></summary>
     <p class="h" style="margin:4px 0">Enseña <b>dónde habéis apuntado más setas</b> (tú y el grupo): 🟥 rojo = muchas, 🟨 amarillo = algunas, 🟩 verde = pocas. Sirve para ver vuestras zonas buenas de otros años. Solo cuenta lo apuntado, no es una previsión.</p>
     ${sel("hf-sp",[["","Todas las setas"],...[...new Set([...Object.keys(PREV.PERFIL).filter(x=>x!=="Otra"&&x!=="Boletus (otro)"),...sp])].sort((a,b)=>(sp.includes(b)?1:0)-(sp.includes(a)?1:0)||a.localeCompare(b,"es")).map(x=>[x,x+(sp.includes(x)?"":" · sin registros")])],HEAT_F.especie)}
     ${sel("hf-an",[["","Todos los años"],...an.map(x=>[x,String(x)])],HEAT_F.ano)}
@@ -468,7 +468,7 @@ function heatPanel(){
 let HEAT_CTRL=null;
 function showHeatPanel(on){
   if(!MAP)return;if(HEAT_CTRL){MAP.removeControl(HEAT_CTRL);HEAT_CTRL=null;}if(!on)return;
-  const C=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("details","heatpanel");d.open=true;d.innerHTML=heatPanel();L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
+  const C=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("details","heatpanel");d.open=false;d.innerHTML=heatPanel();L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);
     const map={"hf-sp":"especie","hf-an":"ano","hf-or":"origen","hf-al":"alt","hf-ori":"ori"};
     Object.entries(map).forEach(([id,k])=>{d.querySelector("#"+id).onchange=e=>{HEAT_F[k]=e.target.value;refreshHeat();};});return d;}});
   HEAT_CTRL=new C();MAP.addControl(HEAT_CTRL);refreshHeat();
@@ -777,7 +777,10 @@ function bindSpFiltro(root){root.querySelectorAll("[data-spfil]").forEach(sel=>s
 let MAPSP_PINT=null;
 function mapaSpFiltro(){
   const C=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div","mapspfil");L.DomEvent.disableClickPropagation(d);
-    const pint=()=>{d.innerHTML=`<select aria-label="Ver solo una seta">${spOpciones([...S.mine,...S.group]).map(([k,t])=>`<option value="${esc(k)}"${k===SPFIL?" selected":""}>${esc(t)}</option>`).join("")}</select>`;d.querySelector("select").onchange=e=>setSpFil(e.target.value);};
+    // Icono pequeño 🍄; al tocarlo se despliega la lista de setas (con punto naranja si hay una elegida)
+    const pint=()=>{d.innerHTML=`<button type="button" class="mapbtn spbtn${SPFIL?" on":""}" aria-label="Elegir qué setas ver" title="Qué setas ver">🍄</button><select aria-label="Ver solo una seta" hidden>${spOpciones([...S.mine,...S.group]).map(([k,t])=>`<option value="${esc(k)}"${k===SPFIL?" selected":""}>${esc(t)}</option>`).join("")}</select>`;
+      const sel=d.querySelector("select"),bt=d.querySelector("button");bt.onclick=()=>{sel.hidden=!sel.hidden;if(!sel.hidden){try{sel.showPicker();}catch(e){sel.focus();}}};
+      sel.onchange=e=>{setSpFil(e.target.value);pint();};};
     pint();MAPSP_PINT=pint;return d;}});
   MAP.addControl(new C());
 }
