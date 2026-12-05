@@ -174,7 +174,7 @@ function senalSitio(s){
   RUMORES.filter(r=>!r.no_sale&&Date.now()-new Date(r.fecha)<7*864e5&&PREV.kmEntre(r,s)<radioRumor(r)).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha)).forEach(r=>{
     const prev=out.especies[r.especie];if(prev&&prev.tipo!=="poco")return;
     const d=Math.floor((Date.now()-new Date(r.fecha))/864e5);const quien=r.user_id&&r.user_id!==S.me?(r.autor||"Alguien del grupo"):"Te";
-    out.especies[r.especie]={tipo:"dicen",dias:d,txt:`${quien==="Te"?"Te han dicho":quien+" dice"} que sale${r.nota?" ("+r.nota+")":""} · ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
+    out.especies[r.especie]={tipo:"dicen",dias:d,enlace:enlaceDe(r.nota),txt:`${quien==="Te"?"Te han dicho":quien+" dice"} que sale${notaTexto(r.nota)?" ("+notaTexto(r.nota)+")":enlaceDe(r.nota)?" (con vídeo)":""} · ${d<1?"hoy":d===1?"ayer":"hace "+d+" días"}`};});
   return out;
 }
 async function fillPrev(){
@@ -266,7 +266,7 @@ async function openSitio(i){
     ${(()=>{const g=p.especies[0]?porQue({...p.especies[0],senal:null},s.w,senalSitio(s)).filter(x=>/^(📋|❄️)/.test(x)):[];return g.length?`<div class="why big">${g.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`:"";})()}
     <h3>Por especie</h3>
     <div class="splist">${p.especies.slice(0,8).map(e=>{const c=PREV.semaforo(e.hoy.prob).c;return `<div class="sprow"><span>${spDot(e.especie)} ${esc(e.especie)}</span><span class="bar"><i class="${c}" style="width:${e.hoy.prob}%"></i></span><b>${e.hoy.prob}%</b>
-      ${e.senal?`<small class="${e.senal.tipo==="poco"?"senno":"senok"}">${e.senal.tipo==="poco"?"📋":"✅"} ${esc(e.senal.txt)}</small>`:""}
+      ${e.senal?`<small class="${e.senal.tipo==="poco"?"senno":"senok"}">${e.senal.tipo==="poco"?"📋":"✅"} ${esc(e.senal.txt)}${e.senal.enlace?` <a href="${esc(e.senal.enlace)}" target="_blank" rel="noopener">▶️ ver vídeo</a>`:""}</small>`:""}
       ${e.mejor.off>0?`<small>Mejor el ${diaNombre(e.mejor.dia,e.mejor.off)} (${e.mejor.prob}%)</small>`:""}
       ${porQue({...e,senal:null},s.w,senalSitio(s)).filter(x=>!/^(📋|❄️)/.test(x)).map(x=>`<small>${esc(x)}</small>`).join("")}</div>`;}).join("")}</div>
     ${(()=>{const pa=parteDe(s);return pa?`<h3>📋 Qué dice el parte oficial</h3><div class="parte"><b>${esc(pa.fuente||"Parte micológico")} · ${new Date(pa.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</b><p>${esc(pa.texto||"")}</p>${pa.url?`<a href="${esc(pa.url)}" target="_blank" rel="noopener">Leer el parte completo</a>`:""}</div>`:"";})()}
@@ -702,13 +702,14 @@ const ZONAS_GRUPOS=[
 ];
 const ZONAS_AMPLIAS=ZONAS_GRUPOS.flatMap(g=>g[1]);
 const radioRumor=r=>{const m=/ · (\d+) km$/.exec(r.zona||"");return m?Math.max(20,+m[1]):20;};
-function openDicen(){
+function openDicen(compartido){
   const sitios=(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s));let sel=null,punto=null;
-  const sh=$("#sheet");
+  const sh=$("#sheet");const enl=compartido?enlaceDe(compartido):null;
   const mios=RUMORES.filter(r=>r.user_id===S.me&&(r.no_sale||Date.now()-new Date(r.fecha)<7*864e5));let noSale=false;
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>👂 Me han dicho</h2></div></header>
   <div class="wrap det">
     <p>Si alguien de confianza (un amigo, una cuenta setera…) dice que ya está saliendo una seta en una zona, apúntalo aquí. <b>No es un hallazgo tuyo</b>: solo sube un poco la probabilidad de esa seta en esa zona durante unos días.<br>Si alguien que conoce la zona te dice que ahí <b>no sale nunca</b> esa seta, apúntalo también: la app la bajará mucho en esa zona.</p>
+    ${compartido?`<div class="finde"><b>📲 Te lo han pasado por ${/instagram/i.test(compartido)?"Instagram":"el móvil"}</b><span>Mira el vídeo y elige abajo qué seta y dónde. El enlace se guarda para que tú y el grupo podáis verlo.</span>${enl?`<a class="btn small" href="${esc(enl)}" target="_blank" rel="noopener">▶️ Ver el vídeo</a>`:""}</div>`:""}
     <span class="fieldlabel">¿Qué te han dicho?</span><div class="chips" id="dtipo"><button type="button" class="chip" data-t="si" aria-pressed="true">✅ Que está saliendo</button><button type="button" class="chip" data-t="no" aria-pressed="false">❌ Que ahí no sale</button></div>
     <span class="fieldlabel">¿Qué seta?</span><div class="chips" id="dsp">${BUSCAR.map(([k,n])=>`<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="false">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
     <span class="fieldlabel">¿Dónde? <small class="h">(vale una zona amplia)</small></span>
@@ -718,10 +719,10 @@ function openDicen(){
     <span class="fieldlabel">…o un punto</span><div class="chips"><button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button><button type="button" class="chip" data-mapa="1" aria-pressed="false">🗺️ Marcar en el mapa</button></div>
     <div id="dbus" style="margin-top:6px"></div>
     <p class="h" id="dgps"></p>
-    <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero"></label>
+    <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero" value="${compartido&&/instagram/i.test(compartido)?"Instagram":""}"></label>
     <div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="true"><span class="k"></span><span class="tx"><b>Avisar también al grupo</b><span>Les subirá la probabilidad a ellos también</span></span></div>
     <p class="err" id="derr"></p><button class="btn primary" id="dok">Guardar</button>
-    ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${r.no_sale?"❌ No sale: ":""}${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc((r.zona||"").replace(/ · (\d+) km$/," (zona amplia)"))}${r.nota?" · "+esc(r.nota):""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
+    ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${r.no_sale?"❌ No sale: ":""}${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc((r.zona||"").replace(/ · (\d+) km$/," (zona amplia)"))}${notaTexto(r.nota)?" · "+esc(notaTexto(r.nota)):""}${enlaceDe(r.nota)?` · <a href="${esc(enlaceDe(r.nota))}" target="_blank" rel="noopener">▶️ vídeo</a>`:""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
   </div>`;
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
   const uno=(box,b)=>{box.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed",x===b));};
@@ -738,12 +739,20 @@ function openDicen(){
   sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const {error}=await S.sb.from("rumores").delete().eq("id",b.dataset.del);if(error){toast("No se pudo quitar");return;}RUMORES=RUMORES.filter(r=>r.id!==b.dataset.del);LS.set("rumores",RUMORES);toast("Quitado");openDicen();fillPrev();});
   $("#dok").onclick=async()=>{const err=$("#derr");err.textContent="";
     if(!sel){err.textContent="Elige qué seta.";return;}if(!punto){err.textContent="Elige dónde.";return;}
-    const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:$("#dnota").value.trim()||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
+    const nt=[$("#dnota").value.trim(),enl].filter(Boolean).join(" ");const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:nt||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
     $("#dok").disabled=true;const {data,error}=await S.sb.from("rumores").insert(rec).select().single();$("#dok").disabled=false;
     if(error){err.textContent=/rumores|no_sale/.test(error.message||"")?"Falta un paso en la base de datos (ejecutar solicitudes.sql).":isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+error.message;return;}
     RUMORES.push(data);LS.set("rumores",RUMORES);closeSheet();toast(noSale?"Apuntado. Esa seta bajará en esa zona":"Apuntado. Ya cuenta en «¿Toca ir?»");fillPrev();guardarAvisosCfg();};
 }
-function extrasDatos(){cargarRumores();refreshHeat();if(MAPSP_PINT)MAPSP_PINT();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
+/* Compartir desde Instagram (u otra app) → «Me han dicho» con el enlace ya puesto */
+(()=>{const q=new URLSearchParams(location.search);if(!q.has("compartir"))return;
+  const tx=[q.get("title"),q.get("text"),q.get("url")].filter(Boolean).join(" ");LS.set("compartido",{tx,at:Date.now()});
+  history.replaceState(null,"",location.pathname);})();
+function abrirCompartido(){const c=LS.get("compartido",null);if(!c||!S.sb||!S.miembro)return;LS.set("compartido",null);if(Date.now()-c.at>36e5)return;
+  try{setTab("diario");}catch(e){}setTimeout(()=>openDicen(c.tx),400);}
+const enlaceDe=s=>{const m=/https?:\/\/\S+/.exec(s||"");return m?m[0]:null;};
+const notaTexto=n=>(n||"").replace(/https?:\/\/\S+/g,"").trim();
+function extrasDatos(){abrirCompartido();cargarRumores();refreshHeat();if(MAPSP_PINT)MAPSP_PINT();if(MAP&&GENTE_L&&MAP.hasLayer(GENTE_L))cargarPosiciones();}
 setTimeout(()=>{comprobarAvisosApp();vigilarSalida();},4000);
 
 /* ====================== Filtro por tipo de seta (diario, grupo y mapa) ====================== */
