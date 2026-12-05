@@ -1,6 +1,6 @@
 "use strict";
 /* Furgo: sitios para dormir con la furgoneta (estilo Park4night, solo para el grupo) */
-const FURGO_TIPOS=["Naturaleza","Parking","Área de autocaravanas","Pueblo","Camping"];
+const FURGO_TIPOS=["Naturaleza","Parking","Área de autocaravanas","Pueblo","Camping"];// «Camping» también tiene su botón propio arriba
 const FURGO_DETALLES=["Tranquilo","Llano","Sombra","Vistas","Junto a río o lago","Cobertura móvil","Sin cobertura"];
 const FURGO_SERV=["Agua potable","Fuente cerca","Vaciado de aguas","Vaciado WC químico","Baños","Duchas","Contenedores","Admite perros","Electricidad"];
 const FURGO_AVISOS=["Nos echaron","Prohibido pernoctar","Se encharca con lluvia","Pasa la policía","Robos en la zona","Ganado suelto","Barrera de noche","Mucha gente","Ruido"];
@@ -71,8 +71,8 @@ function renderFurgo(v){
   const mine=ordenar(mineAll.filter(pasaFiltro)),grp=ordenar(S.furgoGroup.filter(pasaFiltro));
   const nf=FFIL_CHIPS.filter(([k])=>FFIL[k]).length+(FFIL.tipo?1:0);
   const aviso=S.furgoErr==="sintabla"?`<p class="notice">Falta un pasito en la base de datos para guardar sitios de furgo. Sonia: mira el último mensaje de Claude.</p>`:S.furgoErr==="offline"?`<p class="notice">Sin conexión: ves lo último que se cargó.</p>`:"";
-  v.innerHTML=`${aviso}<section class="hero van-hero"><h2>Sitios para dormir 🚐</h2><p>Guarda dónde habéis pasado la noche con la furgo, con fotos, servicios y avisos.</p>
-    <button class="btn orange" data-fnew style="position:relative;z-index:1">＋ Añadir sitio</button></section>
+  v.innerHTML=`${aviso}<section class="hero van-hero"><h2>Sitios para dormir 🚐</h2><p>Guarda dónde habéis pasado la noche con la furgo (sitios libres, áreas y campings), con fotos, servicios y avisos.</p>
+    <div class="btns" style="position:relative;z-index:1;gap:8px"><button class="btn orange" data-fnew>＋ Añadir sitio</button><button class="btn" data-fcamp>🏕️ Añadir camping</button></div></section>
     <div class="filtros">
       <div class="chips fchips">${FFIL_CHIPS.map(([k,t])=>`<button type="button" class="chip" data-ff="${k}" aria-pressed="${!!FFIL[k]}">${t}</button>`).join("")}</div>
       <div class="frow"><select id="fftipo" aria-label="Tipo de sitio"><option value="">Tipo: todos</option>${FURGO_TIPOS.map(t=>`<option${FFIL.tipo===t?" selected":""}>${t}</option>`).join("")}</select>
@@ -84,6 +84,7 @@ function renderFurgo(v){
     ${mine.length?`<div class="list">${mine.map(r=>furgoCard(r,false)).join("")}</div>`:mineAll.length?`<p class="h">Ninguno de tus sitios cumple los filtros.</p>`:`<div class="empty"><div class="ill">🌙</div><h2>Aún no has guardado ningún sitio</h2><p>La próxima vez que paréis a dormir, pulsa "Añadir sitio": la ubicación se coge sola.</p></div>`}`:""}
     ${FFIL.quien!=="mios"&&S.furgoGroup.length?`<div class="section-title"><h2>Del grupo</h2><span>${grp.length}</span></div>${grp.length?`<div class="list">${grp.map(r=>furgoCard(r,true)).join("")}</div>`:`<p class="h">Ninguno cumple los filtros.</p>`}`:""}`;
   v.querySelectorAll("[data-fnew]").forEach(b=>b.onclick=()=>openFurgoForm());
+  v.querySelectorAll("[data-fcamp]").forEach(b=>b.onclick=()=>openFurgoForm({id:uuid(),nombre:"",tipo:"Camping",fecha:new Date().toISOString(),lat:null,lon:null,valoracion:0,detalles:[],notas:"",compartir:false,foto:null,fotos:[],extra:{},_nuevo:true}));
   v.querySelectorAll("[data-fopen]").forEach(b=>b.onclick=()=>openFurgo(b.dataset.fopen,b.dataset.g==="1"));
   const guarda=()=>{LS.set("furgo_filtros",FFIL);renderFurgo(v);};
   v.querySelectorAll("[data-ff]").forEach(b=>b.onclick=()=>{const k=b.dataset.ff;FFIL[k]=k==="estrellas"?(FFIL[k]?0:4):!FFIL[k];guarda();});
@@ -173,12 +174,12 @@ function openFurgoForm(rec){
   // Fotos: las ya subidas (rutas) y las nuevas (imágenes en el móvil)
   G._fotos=rec&&rec._pend?(rec._local?[{data:rec._local}]:[]):fotosDe(G).map(p=>({path:p}));G._borrar=[];
   drawFurgoForm();
-  if(!ed)furgoGPS();
+  if(!G._edit)furgoGPS();
 }
 function drawFurgoForm(){
   const sh=$("#sheet");const x=G._x;
   const thumbs=G._fotos.map((f,i)=>{const u=f.data||fotoUrl(f.path);return `<div class="thumb">${u?`<img src="${esc(u)}" alt="Foto ${i+1}">`:"📷"}<button type="button" data-rmf="${i}" aria-label="Quitar foto">✕</button>${i===0?'<span>Portada</span>':""}</div>`;}).join("");
-  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><h2>${G._edit?"Editar sitio":"Nuevo sitio para dormir"}</h2></div></header>
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><h2>${G._edit?"Editar sitio":G.tipo==="Camping"?"Nuevo camping":"Nuevo sitio para dormir"}</h2></div></header>
   <form class="wrap" id="ffrm" novalidate>
     <fieldset><legend data-i="📷">Fotos</legend>
       ${thumbs?`<div class="thumbs">${thumbs}</div>`:'<div class="photo"><div class="prev">Sin fotos todavía</div></div>'}

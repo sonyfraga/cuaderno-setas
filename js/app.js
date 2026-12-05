@@ -439,7 +439,7 @@ function initMap(){
   if(pref.on.includes("mine"))MINE_L.addTo(MAP);if(pref.on.includes("group"))GROUP_L.addTo(MAP);if(pref.on.includes("furgo")||!pref.furgoSeen)FURGO_L.addTo(MAP);
   Object.values(ovs).forEach(l=>{if(l._key&&pref.on.includes(l._key))l.addTo(MAP);});
   // Las capas que casi no se usan quedan escondidas tras «Más capas» (si estaban encendidas, se quedan)
-  const POCO=["radar","senderos","lidar","geo","pend","gpx","osm_lavan","osm_banos","curvas"];let CTL=null;
+  const POCO=["radar","senderos","lidar","geo","pend","gpx","osm_lavan","osm_banos","osm_camp","curvas"];let CTL=null;
   const montarCapas=abrir=>{if(CTL)MAP.removeControl(CTL);const mas=LS.get("masCapas",false);const o={},b={};let n=0;
     Object.entries(ovs).forEach(([k,l])=>{if(mas||!POCO.includes(l._key)||MAP.hasLayer(l))o[k]=l;else n++;});
     Object.entries(bases).forEach(([k,l])=>{if(mas||!/OpenTopoMap/.test(k)||MAP.hasLayer(l))b[k]=l;else n++;});
