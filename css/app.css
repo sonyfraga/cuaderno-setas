@@ -425,3 +425,6 @@ details.guia[open]{padding-bottom:12px}
 
 .infomapa{position:absolute;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:1000;background:#fff;color:#1f2b22;border-radius:18px;padding:12px 44px 12px 14px;box-shadow:var(--shadow-lg);font-size:.92rem;max-width:520px;margin:0 auto}
 .infomapa .x{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:0;background:var(--surface2);font-weight:800;cursor:pointer}
+details.zgrupo{background:var(--surface);border-radius:14px;padding:2px 12px;margin:6px 0}
+details.zgrupo summary{cursor:pointer;padding:9px 0;font-weight:600}
+details.zgrupo[open]{padding-bottom:10px}

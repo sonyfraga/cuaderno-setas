@@ -63,6 +63,9 @@ function nombreDe(s){const o=LS.get("sitio_nombres",[]).find(x=>PREV.kmEntre(x,s
 function renombrarSitio(s,nombre){let l=LS.get("sitio_nombres",[]).filter(x=>PREV.kmEntre(x,s)>=4);if(nombre)l.push({lat:s.lat,lon:s.lon,nombre});LS.set("sitio_nombres",l);}
 const ocultos=()=>LS.get("sitio_ocultos",[]);
 const estaOculto=s=>ocultos().some(x=>PREV.kmEntre(x,s)<4);
+/* De quién es cada sitio que vigila la app: tuyo (tienes hallazgos ahí), del grupo (solo de otros) o zona de siempre (puesta por la app) */
+const tipoSitio=s=>s.base?"base":[...pendingRecs(),...(S.mine||[])].some(r=>r.lat!=null&&r.lon!=null&&PREV.kmEntre(r,s)<5)?"mio":"grupo";
+const MARCA_SITIO={mio:["📍","Tuyo"],grupo:["👥","De alguien del grupo"],base:["🗺️","Zona general puesta por la app"]};
 async function buscarPueblos(sitios,luego){
   const cache=LS.get("geonom",{});const faltan=sitios.filter(s=>esAuto(s)&&!cache[geoClave(s)]&&!LS.get("sitio_nombres",[]).some(x=>PREV.kmEntre(x,s)<4));
   if(!faltan.length||buscarPueblos._busy||!navigator.onLine)return;buscarPueblos._busy=1;let hay=0;
@@ -252,7 +255,7 @@ async function openSitio(i){
   <div class="wrap det">
     <div class="sitioacc"><button class="btn small ghost" id="sRen">✏️ Cambiar nombre</button><button class="btn small ghost" id="sOcu">🙈 No mostrar este sitio</button></div>
     <div id="sRenBox" class="box" hidden><label class="f">Nombre del sitio<input id="sRenIn" type="text" maxlength="40" value="${esc(nombreDe(s))}"></label><div class="btns"><button class="btn small primary" id="sRenOk">Guardar</button><button class="btn small ghost" id="sRenNo">Cancelar</button></div></div>
-    <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"Zona general (aún no tienes registros aquí).":`${s.n} registro(s) en este sitio.`}</p></div></div>
+    <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"🗺️ Zona general puesta por la app (aún no tienes registros aquí).":`${MARCA_SITIO[tipoSitio(s)][0]} ${MARCA_SITIO[tipoSitio(s)][1]} · ${s.n} registro(s) en este sitio.`}</p></div></div>
     <h3>Lluvia</h3>${barrasLluvia(s.w)}
     <h3>Tiempo</h3><div class="facts"><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
     ${(()=>{const g=p.especies[0]?porQue({...p.especies[0],senal:null},s.w,senalSitio(s)).filter(x=>/^(📋|❄️)/.test(x)):[];return g.length?`<div class="why big">${g.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`:"";})()}
@@ -357,8 +360,8 @@ async function openAvisos(){
     <div id="alList"></div>
     <button class="btn" id="alNew">➕ Nueva alarma</button>
     <div id="alForm" class="box" hidden></div>
-    <h3>Avisos generales de tus sitios</h3>
-    <ul class="plain">${(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>`<li>📍 ${esc(nombreDe(s))}</li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
+    <h3>Avisos generales de los sitios que vigila la app</h3><p class="h">📍 tuyos · 👥 de alguien del grupo · 🗺️ zonas generales que pone la app mientras tengas pocos sitios</p>
+    <ul class="plain">${(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>`<li>${MARCA_SITIO[tipoSitio(s)][0]} ${esc(nombreDe(s))} <small class="h">${MARCA_SITIO[tipoSitio(s)][1].toLowerCase()}</small></li>`).join("")||"<li>Se usarán tus sitios en cuanto haya previsión.</li>"}</ul>
     <p class="h" id="avinfo">${!soporte?"Este navegador no permite avisos.":"Para que funcione con la app cerrada, la app debe estar instalada (icono en la pantalla de inicio). Android decide la hora exacta: normalmente una o dos veces al día cuando el móvil tiene internet. Si no, te avisará al abrir la app."}</p>
     <button class="btn small" id="avtest">Probar un aviso</button>
   </div>`;
@@ -638,7 +641,7 @@ function extrasOverlays(ov){
   ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
   ov["🔥 Dónde habéis cogido más (mapa de calor)"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
-  PINTAN_L=L.layerGroup();ov["🎯 Mis sitios: cómo pintan esta semana"]=PINTAN_L;PINTAN_L._key="pintan";
+  PINTAN_L=L.layerGroup();ov["🎯 Sitios vigilados (tuyos, del grupo y zonas): cómo pintan esta semana"]=PINTAN_L;PINTAN_L._key="pintan";
   RECO_L=L.layerGroup();ov["⭐ Zonas recomendadas (nordeste)"]=RECO_L;RECO_L._key="reco";
   capasPermisos(ov);osmOverlays(ov);
 }
@@ -684,7 +687,15 @@ async function cargarRumores(){if(!S.sb||!S.miembro)return;try{
   if(a.error)a=await S.sb.from("rumores").select("*").gte("fecha",lim); // por si aún no está la columna no_sale
   if(a.error&&b.error)return;RUMORES=[...(a.data||[]),...(b.data||[])];LS.set("rumores",RUMORES);if(S.tab==="diario"&&PREVD)fillPrev();}catch(e){}}
 /* Zonas amplias para «Me han dicho» (casi nunca te dicen el sitio exacto). El radio va guardado en el nombre: «Navarra · 70 km» */
-const ZONAS_AMPLIAS=[["Pirineo aragonés",42.62,-.2,45],["Pirineo navarro",42.95,-1.2,35],["Navarra",42.7,-1.65,70],["Soria",41.75,-2.6,55],["Albarracín y Montes Universales",40.42,-1.6,30],["Teruel",40.65,-1,70],["Maestrazgo",40.5,-.4,35],["Castellón (interior)",40.25,-.35,40],["La Rioja",42.3,-2.5,55],["Huesca",42.2,-.2,70],["Cataluña (Pirineo)",42.3,1.5,60],["País Vasco",43,-2.5,50]];
+/* Agrupadas por región. [nombre, lat, lon, radio km]. Nombres en castellano y catalán. */
+const ZONAS_GRUPOS=[
+ ["Cataluña",[["Montseny",41.77,2.4,20],["Guilleries y Collsacabra",41.95,2.45,20],["Montnegre i Corredor",41.65,2.55,20],["Osona y Lluçanès",41.98,2.15,25],["Garrotxa",42.17,2.5,20],["Ripollès (Camprodon, Ribes)",42.27,2.2,25],["Berguedà (Pedraforca, Queralt)",42.12,1.8,25],["Solsonès (Port del Comte)",42.02,1.5,25],["Cerdanya",42.4,1.85,22],["Alt Urgell",42.25,1.4,25],["Pallars Sobirà i Jussà",42.35,1.05,35],["Alta Ribagorça (Vall de Boí)",42.5,.8,20],["Vall d'Aran (Val d'Aran)",42.74,.8,20],["Montsec y Prepirineo de Lleida (Prepirineu)",42.05,.85,30],["Montserrat y Sant Llorenç del Munt",41.65,1.95,20],["Gavarres y Ardenya (Girona)",41.88,2.98,22],["Albera (Alt Empordà)",42.43,2.95,20],["Prades y Montsant (Priorat)",41.3,.95,22],["Ports de Tortosa-Beseit (Els Ports)",40.8,.3,25],["Pirineo catalán (todo)",42.3,1.5,60]]],
+ ["Aragón",[["Pirineo aragonés (todo)",42.62,-.2,45],["Ansó y Hecho (Jacetania)",42.75,-.75,25],["Valle de Tena",42.75,-.32,20],["Sobrarbe (Ordesa, Bielsa)",42.55,.1,25],["Ribagorza (Benasque, Castejón de Sos)",42.45,.5,25],["Sierra de Guara",42.25,-.15,20],["Prepirineo (Santo Domingo, Loarre)",42.35,-.85,25],["Moncayo",41.78,-1.83,20],["Albarracín y Montes Universales (Bronchales)",40.42,-1.6,30],["Gúdar (Valdelinares, Mosqueruela)",40.35,-.7,25],["Javalambre",40.1,-1,20],["Maestrazgo",40.5,-.4,35],["Matarraña (Beceite)",40.85,.15,20],["Huesca (provincia)",42.2,-.2,70],["Teruel (provincia)",40.65,-1,70]]],
+ ["Navarra y País Vasco",[["Urbasa y Andía (Urdiain, Alsasua)",42.83,-2.1,20],["Aralar",42.97,-2,20],["Irati y Aezkoa",42.98,-1.15,20],["Valle de Roncal",42.85,-.95,20],["Baztán y Bértiz",43.15,-1.5,20],["Pirineo navarro (todo)",42.95,-1.2,35],["Navarra (toda)",42.7,-1.65,70],["País Vasco",43,-2.5,50]]],
+ ["Soria, La Rioja y Burgos",[["Pinares de Urbión (Covaleda, Duruelo, Navaleno)",41.88,-2.85,25],["Sierra Cebollera y Tierras Altas",42.02,-2.6,22],["Pinares de Almazán y Quintana Redonda",41.55,-2.6,25],["Sierra de la Demanda",42.15,-3.05,25],["Soria (toda)",41.75,-2.6,55],["La Rioja",42.3,-2.5,55]]],
+ ["Castellón",[["Penyagolosa y Vistabella",40.23,-.3,20],["Els Ports de Morella",40.62,-.1,20],["Tinença de Benifassà (interior de Vinaròs)",40.65,.18,20],["Castellón interior (todo)",40.25,-.35,40]]]
+];
+const ZONAS_AMPLIAS=ZONAS_GRUPOS.flatMap(g=>g[1]);
 const radioRumor=r=>{const m=/ · (\d+) km$/.exec(r.zona||"");return m?Math.max(20,+m[1]):20;};
 function openDicen(){
   const sitios=(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s));let sel=null,punto=null;
@@ -696,8 +707,10 @@ function openDicen(){
     <span class="fieldlabel">¿Qué te han dicho?</span><div class="chips" id="dtipo"><button type="button" class="chip" data-t="si" aria-pressed="true">✅ Que está saliendo</button><button type="button" class="chip" data-t="no" aria-pressed="false">❌ Que ahí no sale</button></div>
     <span class="fieldlabel">¿Qué seta?</span><div class="chips" id="dsp">${BUSCAR.map(([k,n])=>`<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="false">${spDot(k==="Boletus (todos)"?"Boletus":k)} ${esc(n)}</button>`).join("")}</div>
     <span class="fieldlabel">¿Dónde? <small class="h">(vale una zona amplia)</small></span>
-    <div class="chips" id="dza">${ZONAS_AMPLIAS.map(([n],i)=>`<button type="button" class="chip" data-z="${i}" aria-pressed="false">🗺️ ${esc(n)}</button>`).join("")}</div>
-    <span class="fieldlabel">…o uno de tus sitios</span><div class="chips" id="dzo">${sitios.map((s,i)=>`<button type="button" class="chip" data-i="${i}" aria-pressed="false">📍 ${esc(nombreDe(s))}</button>`).join("")}<button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button><button type="button" class="chip" data-mapa="1" aria-pressed="false">🗺️ Marcar en el mapa</button></div>
+    <div id="dza">${(()=>{let i=0;return ZONAS_GRUPOS.map(([g,l])=>`<details class="zgrupo"><summary>🗺️ ${esc(g)} <small>(${l.length})</small></summary><div class="chips">${l.map(([n])=>`<button type="button" class="chip" data-z="${i++}" aria-pressed="false">${esc(n)}</button>`).join("")}</div></details>`).join("");})()}</div>
+    <div id="dzo">${sitios.some(s=>tipoSitio(s)==="mio")?`<span class="fieldlabel">…o uno de tus sitios</span><div class="chips">${sitios.map((s,i)=>tipoSitio(s)==="mio"?`<button type="button" class="chip" data-i="${i}" aria-pressed="false">📍 ${esc(nombreDe(s))}</button>`:"").join("")}</div>`:""}
+    ${sitios.some(s=>tipoSitio(s)==="grupo")?`<span class="fieldlabel">…o un sitio de alguien del grupo</span><div class="chips">${sitios.map((s,i)=>tipoSitio(s)==="grupo"?`<button type="button" class="chip" data-i="${i}" aria-pressed="false">👥 ${esc(nombreDe(s))}</button>`:"").join("")}</div>`:""}
+    <span class="fieldlabel">…o un punto</span><div class="chips"><button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button><button type="button" class="chip" data-mapa="1" aria-pressed="false">🗺️ Marcar en el mapa</button></div>
     <div id="dbus" style="margin-top:6px"></div>
     <p class="h" id="dgps"></p>
     <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero"></label>
