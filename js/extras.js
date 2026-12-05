@@ -719,6 +719,9 @@ function openDicen(compartido){
     <span class="fieldlabel">…o un punto</span><div class="chips"><button type="button" class="chip" data-gps="1" aria-pressed="false">🎯 Donde estoy ahora</button><button type="button" class="chip" data-mapa="1" aria-pressed="false">🗺️ Marcar en el mapa</button></div>
     <div id="dbus" style="margin-top:6px"></div>
     <p class="h" id="dgps"></p>
+    <label class="f">🔗 Enlace del vídeo o la publicación <span class="h">(opcional: Instagram, Facebook, TikTok…)</span>
+      <span style="display:flex;gap:6px"><input id="denl" type="url" inputmode="url" placeholder="Mantén pulsado aquí y elige «Pegar»" value="${esc(enl||"")}" style="flex:1"><button type="button" class="btn small" id="dpeg">📋 Pegar</button></span></label>
+    <p class="h" style="margin-top:-4px">En Instagram: toca el avioncito ➜ «Copiar enlace». Luego vuelve aquí y dale a «Pegar».</p>
     <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero" value="${compartido&&/instagram/i.test(compartido)?"Instagram":""}"></label>
     <div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="true"><span class="k"></span><span class="tx"><b>Avisar también al grupo</b><span>Les subirá la probabilidad a ellos también</span></span></div>
     <p class="err" id="derr"></p><button class="btn primary" id="dok">Guardar</button>
@@ -735,11 +738,12 @@ function openDicen(compartido){
   const limpia=()=>{uno($("#dzo"),null);uno($("#dza"),null);};
   $("#dza").onclick=e=>{const b=e.target.closest("[data-z]");if(!b)return;limpia();b.setAttribute("aria-pressed","true");const [n0,lat,lon,r]=ZONAS_AMPLIAS[+b.dataset.z];const n=n0.replace(/^⭐ /,"").replace(/, no sé dónde/,"");punto={lat,lon,zona:`${n} · ${r} km`};$("#dgps").textContent=`🗺️ ${n}: contará para todos los sitios de esa zona.`;};
   cajaLugar($("#dbus"),x=>{limpia();const n=x.nombre.split(",")[0];const r=Math.min(90,x.radio||0);punto={lat:x.lat,lon:x.lon,zona:r>20?`${n} · ${r} km`:n};$("#dgps").textContent=r>20?`🗺️ ${n}: contará para toda esa zona (unos ${r} km alrededor).`:"📍 "+n;},"…o escribe un pueblo, comarca o provincia");
+  $("#dpeg").onclick=async()=>{try{const x=await navigator.clipboard.readText();const u=enlaceDe(x)||x.trim();if(!u){toast("No hay nada copiado");return;}$("#denl").value=u;if(/instagram/i.test(u)&&!$("#dnota").value)$("#dnota").value="Instagram";toast("Enlace pegado");}catch(e){$("#denl").focus();toast("Mantén pulsado en la casilla y elige «Pegar»");}};
   $("#dsw").onclick=()=>$("#dsw").setAttribute("aria-checked",$("#dsw").getAttribute("aria-checked")!=="true");
   sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const {error}=await S.sb.from("rumores").delete().eq("id",b.dataset.del);if(error){toast("No se pudo quitar");return;}RUMORES=RUMORES.filter(r=>r.id!==b.dataset.del);LS.set("rumores",RUMORES);toast("Quitado");openDicen();fillPrev();});
   $("#dok").onclick=async()=>{const err=$("#derr");err.textContent="";
     if(!sel){err.textContent="Elige qué seta.";return;}if(!punto){err.textContent="Elige dónde.";return;}
-    const nt=[$("#dnota").value.trim(),enl].filter(Boolean).join(" ");const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:nt||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
+    const en=enlaceDe($("#denl").value.trim())||($("#denl").value.trim()?"https://"+$("#denl").value.trim().replace(/^\/+/,""):null);const nt=[$("#dnota").value.trim(),en].filter(Boolean).join(" ");const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:nt||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
     $("#dok").disabled=true;const {data,error}=await S.sb.from("rumores").insert(rec).select().single();$("#dok").disabled=false;
     if(error){err.textContent=/rumores|no_sale/.test(error.message||"")?"Falta un paso en la base de datos (ejecutar solicitudes.sql).":isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+error.message;return;}
     RUMORES.push(data);LS.set("rumores",RUMORES);closeSheet();toast(noSale?"Apuntado. Esa seta bajará en esa zona":"Apuntado. Ya cuenta en «¿Toca ir?»");fillPrev();guardarAvisosCfg();};
