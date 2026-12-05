@@ -169,7 +169,7 @@ function openFurgoForm(rec){
   if(!S.miembro){toast("Entra primero en tu cuenta");return;}
   const ed=!!rec;
   G=rec?JSON.parse(JSON.stringify(rec)):{id:uuid(),nombre:"",tipo:"",fecha:new Date().toISOString(),lat:null,lon:null,valoracion:0,detalles:[],notas:"",compartir:false,foto:null,fotos:[],extra:{}};
-  G._edit=ed;G._x=fx(G);G.detalles=ambiente(G);
+  G._edit=ed&&!rec._nuevo;delete G._nuevo;G._x=fx(G);G.detalles=ambiente(G);
   // Fotos: las ya subidas (rutas) y las nuevas (imágenes en el móvil)
   G._fotos=rec&&rec._pend?(rec._local?[{data:rec._local}]:[]):fotosDe(G).map(p=>({path:p}));G._borrar=[];
   drawFurgoForm();
@@ -286,6 +286,7 @@ async function saveFurgo(){
 const OSM_CATS=[
   ["agua","💧 Fuentes de agua potable",'node["amenity"="drinking_water"];node["man_made"="water_tap"]["drinking_water"!="no"];',"#2f7fb8"],
   ["gasol","⛽ Gasolineras",'node["amenity"="fuel"];way["amenity"="fuel"];',"#c2412f"],
+  ["camp","🏕️ Campings",'node["tourism"="camp_site"];way["tourism"="camp_site"];',"#2e7d32"],
   ["areas","🚐 Áreas de autocaravanas y vaciado",'node["tourism"="caravan_site"];way["tourism"="caravan_site"];node["amenity"="sanitary_dump_station"];',"#d9772b"],
   ["lavan","🧺 Lavanderías",'node["shop"="laundry"];way["shop"="laundry"];',"#7b3fa0"],
   ["banos","🚻 Baños públicos",'node["amenity"="toilets"];',"#2f5d3a"]];
@@ -310,8 +311,12 @@ async function osmCargar(){
     data.forEach(el=>{const la=el.lat!=null?el.lat:(el.center&&el.center.lat),lo=el.lon!=null?el.lon:(el.center&&el.center.lon);if(la==null)return;const t=el.tags||{};
       const nombre=t.name||t.brand||lab.replace(/^\S+ /,"");
       const extra=[t.opening_hours?"🕒 "+t.opening_hours:"",t.fee==="no"?"Gratis":t.fee==="yes"?"De pago":""].filter(Boolean).join(" · ");
-      L.marker([la,lo],{icon:L.divIcon({className:"",html:`<div class="osmpin" style="border-color:${col}">${emo}</div>`,iconSize:[28,28],iconAnchor:[14,14]})})
-        .bindPopup(`<b>${esc(nombre)}</b>${extra?`<br>${esc(extra)}`:""}<br><a class="btn small primary" style="margin-top:6px;color:#fff" href="${llevame(la,lo)}" target="_blank" rel="noopener">🧭 Llévame</a>`).addTo(l);});
+      const web=t.website||t["contact:website"]||"",tel=t.phone||t["contact:phone"]||"";const guardable=k==="camp"||k==="areas";
+      const m=L.marker([la,lo],{icon:L.divIcon({className:"",html:`<div class="osmpin" style="border-color:${col}">${emo}</div>`,iconSize:[28,28],iconAnchor:[14,14]})})
+        .bindPopup(`<b>${esc(nombre)}</b>${extra?`<br>${esc(extra)}`:""}${tel?`<br>📞 <a href="tel:${esc(tel)}">${esc(tel)}</a>`:""}${/^https?:/.test(web)?`<br><a href="${esc(web)}" target="_blank" rel="noopener">🌐 Web</a>`:""}<div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" style="color:#fff" href="${llevame(la,lo)}" target="_blank" rel="noopener">🧭 Llévame</a>${guardable?'<button class="btn small" data-fguarda>💾 Guardar en Furgo</button>':""}</div>`).addTo(l);
+      // Guardar un camping o área en tus sitios de furgo, con el nombre y el punto ya puestos
+      if(guardable)m.on("popupopen",e=>{const bt=e.popup.getElement().querySelector("[data-fguarda]");if(bt)bt.onclick=()=>{MAP.closePopup();
+        openFurgoForm({id:uuid(),nombre,tipo:k==="camp"?"Camping":"Área de autocaravanas",fecha:new Date().toISOString(),lat:la,lon:lo,valoracion:0,detalles:[],notas:[web,tel].filter(Boolean).join("\n"),compartir:false,foto:null,fotos:[],extra:{},_nuevo:true});};});});
   }
 }
 

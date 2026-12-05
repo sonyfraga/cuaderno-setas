@@ -466,6 +466,10 @@ function initMap(){
   const Ruta=L.Control.extend({options:{position:"bottomright"},onAdd(){const d=L.DomUtil.create("div","routebar");d.id="routebar";L.DomEvent.disableClickPropagation(d);return d;}});
   MAP.addControl(new Ruta());drawRuta(true);
   refreshMapLayers(true);
+  // Al abrir el mapa, se centra donde estás (si el móvil da la ubicación); si no, en tus sitios
+  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{if(SIGUE!=null||(RUTA&&RUTA.activa))return;const ll=[p.coords.latitude,p.coords.longitude];
+    MAP.setView(ll,Math.max(11,Math.min(MAP.getZoom(),13)));ME_L.clearLayers();
+    L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="pin me"></div>',iconSize:[18,18]})}).addTo(ME_L);},()=>{},{enableHighAccuracy:false,timeout:10000,maximumAge:600000});
   capasExtraInit();extrasMapInit();
   MAP.on("overlayadd",e=>{const mz=e.layer.options&&e.layer.options.minZoom;if(mz&&MAP.getZoom()<mz)toast("Capa encendida: se verá cuando te acerques un poco más en el mapa",3500);});
 }
