@@ -514,9 +514,13 @@ function drawRuta(center){
   const mins=Math.round((Date.now()-new Date(RUTA.inicio))/60000);
   const toCar=dCar>30?`El coche está a <b>${fmtDist(dCar)}</b> hacia el <b>${RUTA_DIR(here)}</b>`:"Estás junto al coche";
   bar.innerHTML=`<div class="rinfo">${RUTA.activa?"Grabando":"Ruta terminada"} · ${fmtDist(rutaLen())} · ${mins<60?mins+" min":Math.floor(mins/60)+" h "+(mins%60)+" min"}<br>${toCar}</div>
+    ${!RUTA.activa&&!RUTA.decidido?'<div class="rinfo"><b>¿Guardar esta ruta?</b></div><div class="btns"><button class="btn small primary" id="rSave">💾 Guardar</button><button class="btn small" id="rNo">🗑️ No guardar</button></div>':""}
     <div class="btns"><button class="btn small" id="rCar">Ver el coche</button>${RUTA.activa?'<button class="btn small" id="rStop">Terminar</button>':'<button class="btn small" id="rDel">Borrar ruta</button>'}</div>`;
   $("#rCar").onclick=()=>{const h=LASTPOS?LASTPOS.ll:null;MAP.fitBounds(L.latLngBounds(h?[h,RUTA.car]:[RUTA.car]).pad(0.3),{maxZoom:17});};
-  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;saveRuta();try{guardarSalidaRuta(RUTA);}catch(e){}stopWatch();drawRuta(false);toast("Ruta terminada");};
+  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;RUTA.decidido=false;saveRuta();stopWatch();drawRuta(false);};
+  // Al terminar pregunta si guardarla (se ve luego en «Mis rutas guardadas» y cuenta en Salidas) o no
+  const sv=$("#rSave");if(sv)sv.onclick=()=>{try{guardarSalidaRuta(RUTA);}catch(e){}RUTA.decidido=true;saveRuta();drawRuta(false);toast("Ruta guardada. La verás en las capas, en «🥾 Mis rutas guardadas»",4000);};
+  const no=$("#rNo");if(no)no.onclick=()=>{if(no.dataset.sure!=="1"){no.dataset.sure="1";no.textContent="¿Seguro? Toca otra vez";return;}RUTA=null;saveRuta();drawRuta(false);toast("Ruta borrada sin guardar");};
   const dl=$("#rDel");if(dl)dl.onclick=()=>{if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="¿Borrar?";return;}RUTA=null;saveRuta();drawRuta(false);};
 }
 const RUTA_DIR=here=>RUMBOS[Math.round(rumbo(here,RUTA.car)/45)%8];
