@@ -648,6 +648,7 @@ function extrasOverlays(ov){
   ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
   ov["🔥 Dónde habéis cogido más (mapa de calor)"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
+  RUTAS_G_L=L.layerGroup();ov["🥾 Mis rutas guardadas"]=RUTAS_G_L;RUTAS_G_L._key="rutasg";
   PINTAN_L=L.layerGroup();ov["🎯 Sitios vigilados (tuyos, del grupo y zonas): cómo pintan esta semana"]=PINTAN_L;PINTAN_L._key="pintan";
   RECO_L=L.layerGroup();ov["⭐ Zonas recomendadas (nordeste)"]=RECO_L;RECO_L._key="reco";
   capasPermisos(ov);osmOverlays(ov);
@@ -655,7 +656,8 @@ function extrasOverlays(ov){
 function extrasMapInit(){
   MAP.on("overlayadd",e=>{if(e.layer===HEAT_L)showHeatPanel(true);if(e.layer===GENTE_L)cargarPosiciones();if(e.layer===GPX_L)pintarGPX(true);});
   MAP.on("overlayremove",e=>{if(e.layer===HEAT_L)showHeatPanel(false);});
-  MAP.on("overlayadd",e=>{if(e.layer===RECO_L)pintarReco();if(e.layer===PINTAN_L)pintarPintan();});
+  MAP.on("overlayadd",e=>{if(e.layer===RECO_L)pintarReco();if(e.layer===PINTAN_L)pintarPintan();if(e.layer===RUTAS_G_L)pintarRutasG();});
+  if(MAP.hasLayer(RUTAS_G_L))setTimeout(pintarRutasG,500);
   if(!LS.get("pintanVisto",false)){PINTAN_L.addTo(MAP);LS.set("pintanVisto",true);pintarPintan();}
   // Las zonas del nordeste se vuelven a enseñar una vez (ahora salen por todo el nordeste, también Cataluña)
   if(!LS.get("recoVisto2",false)){if(!MAP.hasLayer(RECO_L))RECO_L.addTo(MAP);LS.set("recoVisto2",true);pintarReco();}

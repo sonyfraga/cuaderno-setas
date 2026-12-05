@@ -28,6 +28,27 @@ function guardarSalidaRuta(r){
   if(!r||!r.inicio||!r.pts||r.pts.length<2)return;let km=0;for(let i=1;i<r.pts.length;i++)km+=dist(r.pts[i-1],r.pts[i])/1000;
   const min=Math.round((Date.now()-new Date(r.inicio))/6e4);const l=LS.get("salidas_rutas",[]).filter(x=>x.inicio!==r.inicio);
   l.push({inicio:r.inicio,dia:localISO(new Date(r.inicio)).slice(0,10),km:Math.round(km*10)/10,min,lat:r.car&&r.car[0],lon:r.car&&r.car[1]});LS.set("salidas_rutas",l.slice(-400));
+  // El dibujo del camino se guarda aparte (en el móvil), aligerado para que ocupe poco
+  let pts=r.pts;const paso=Math.ceil(pts.length/800);if(paso>1)pts=pts.filter((_,i)=>i%paso===0||i===pts.length-1);
+  const g=LS.get("rutas_guardadas",[]).filter(x=>x.inicio!==r.inicio);
+  g.push({inicio:r.inicio,km:Math.round(km*10)/10,min,car:r.car,pts:pts.map(p=>[Math.round(p[0]*1e5)/1e5,Math.round(p[1]*1e5)/1e5])});
+  while(g.length&&!LS.set("rutas_guardadas",g.slice(-60)))g.shift();
+  pintarRutasG();
+}
+/* Capa «Mis rutas guardadas»: solo se ve si la enciendes en las capas */
+let RUTAS_G_L=null;const RUTA_COL=["#1a73e8","#8e24aa","#e53935","#00897b","#f4511e","#3949ab","#6d4c41"];
+function pintarRutasG(){
+  if(!MAP||!RUTAS_G_L||!MAP.hasLayer(RUTAS_G_L))return;RUTAS_G_L.clearLayers();
+  const g=LS.get("rutas_guardadas",[]);if(!g.length){toast("Aún no tienes rutas guardadas. Se guardan al pulsar «Terminar» en 🚗 Coche.",4000);return;}
+  const fh=m=>m<60?m+" min":Math.floor(m/60)+" h"+(m%60?" "+(m%60)+" min":"");
+  g.forEach((r,i)=>{const c=RUTA_COL[i%RUTA_COL.length];
+    const html=`<b>🥾 ${esc(fechaLarga(localISO(new Date(r.inicio)).slice(0,10)))}</b><br><span class="h">${String(r.km).replace(".",",")} km · ${fh(r.min)}</span><div class="btns" style="margin-top:6px;gap:6px"><button class="btn small" data-ver>🔎 Ver entera</button><button class="btn small danger" data-borra>Borrar esta ruta</button></div>`;
+    const abre=()=>infoMapa(html,d=>{d.querySelector("[data-ver]").onclick=()=>MAP.fitBounds(L.latLngBounds(r.pts).pad(.2));
+      const b=d.querySelector("[data-borra]");b.onclick=()=>{if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro? Toca otra vez";return;}
+        LS.set("rutas_guardadas",LS.get("rutas_guardadas",[]).filter(x=>x.inicio!==r.inicio));d.hidden=true;pintarRutasG();toast("Ruta borrada");};});
+    L.polyline(r.pts,{color:c,weight:4,opacity:.85,interactive:false}).addTo(RUTAS_G_L);
+    L.polyline(r.pts,{color:c,weight:22,opacity:0,bubblingMouseEvents:false}).on("click",abre).addTo(RUTAS_G_L); // franja invisible ancha para tocarla con el dedo
+    if(r.car)L.marker(r.car,{icon:L.divIcon({className:"",html:`<div class="carpin" style="font-size:16px">🚗</div>`,iconSize:[24,24],iconAnchor:[12,12]})}).on("click",abre).addTo(RUTAS_G_L);});
 }
 const tempDe=d=>{const y=d.getFullYear();return d.getMonth()>=7?y:y-1;}; // la temporada empieza en agosto
 function salidasPorDia(){
