@@ -415,7 +415,8 @@ function overlayLayers(){
   ov['<span class="lc-title">Registros</span><br>Mis setas']=MINE_L;
   ov["Setas del grupo"]=GROUP_L;
   ov["🚐 Sitios para dormir"]=FURGO_L;
-  ov['<span class="lc-title">Sobre la ortofoto</span><br>Nombres y carreteras (IGN)']=L.tileLayer(ign("ign-base","IGNBaseOrto","image/png"),{maxZoom:19,maxNativeZoom:18});
+  const NOM_K='<span class="lc-title">Sobre la ortofoto</span><br>Nombres y carreteras (IGN)';
+  ov[NOM_K]=L.tileLayer(ign("ign-base","IGNBaseOrto","image/png"),{maxZoom:19,maxNativeZoom:18});ov[NOM_K]._key="nombres";
   BOSQUES.forEach(([n,layer,c],i)=>{
     const lab=`${i===0?'<span class="lc-title">Mapa Forestal (bosques)</span><br>':""}<i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${c};margin-right:4px"></i>${n}`;
     ov[lab]=L.tileLayer.wms("https://iepnb.gob.es/geoserver/foto_fija_mfe/wms",{layers:layer,format:"image/png",transparent:true,version:"1.3.0",opacity:.65,minZoom:8,maxZoom:19,attribution:'Mapa Forestal de España (MITECO)'});
@@ -435,6 +436,8 @@ function initMap(){
   if(pref.base==="Ortofoto PNOA (IGN)")pref.base="🛰️ Satélite (IGN, el más detallado de España)";
   // Sonia quiere el satélite de fondo SIEMPRE al abrir la app (si cambias a otro, vale solo hasta cerrarla)
   pref.base="🛰️ Satélite (IGN, el más detallado de España)";
+  // …y con los nombres de los pueblos encima
+  if(!pref.on.includes("nombres"))pref.on.push("nombres");
   (bases[pref.base]||bases["Mapa topográfico (IGN)"]).addTo(MAP);
   if(pref.on.includes("mine"))MINE_L.addTo(MAP);if(pref.on.includes("group"))GROUP_L.addTo(MAP);if(pref.on.includes("furgo")||!pref.furgoSeen)FURGO_L.addTo(MAP);
   Object.values(ovs).forEach(l=>{if(l._key&&pref.on.includes(l._key))l.addTo(MAP);});
