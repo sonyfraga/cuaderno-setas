@@ -675,8 +675,12 @@ function extrasMapInit(){
     const res=div.querySelector(".popres");
     div.querySelector('[data-a="c"]').onclick=async()=>{res.innerHTML='<p class="h">Consultando…</p>';res.innerHTML=await permisoHTML(lat,lng);pop.update();};
     div.querySelector('[data-a="g"]').onclick=async()=>{res.innerHTML='<p class="h">Consultando…</p>';try{res.innerHTML=await sueloGeologico(lat,lng);}catch(er){res.innerHTML='<p class="h">No se pudo consultar (¿sin conexión?).</p>';}pop.update();};
-    div.querySelector('[data-a="p"]').onclick=async()=>{res.innerHTML='<p class="h">Calculando…</p>';try{const [w]=await withTimeout(PREV.tiempoSitios([{lat,lon:lng}]),15000);const p=PREV.prevision(w,null);
-      res.innerHTML=`<p style="margin:6px 0 2px">🌧️ ${p.lluvia15} mm en 15 días · 🌡️ ${p.tmed!=null?String(p.tmed).replace(".",","):"—"} °C</p>`+p.especies.slice(0,4).map(x=>`<div class="sprow mini"><span>${esc(x.especie.replace(/ \(.*\)/,""))}</span><b class="semtx ${PREV.semaforo(x.hoy.prob).c}">${x.hoy.prob}%</b></div>`).join("");}catch(er){res.innerHTML='<p class="h">Sin conexión.</p>';}pop.update();};
+    div.querySelector('[data-a="p"]').onclick=async()=>{res.innerHTML='<p class="h">Calculando…</p>';try{const pt={lat,lon:lng,especies:[]};
+      // Antes de dar el %, mira qué bosque hay en el punto (sin bosque, las setas de monte no salen)
+      const [[w]]=await Promise.all([withTimeout(PREV.tiempoSitios([pt]),15000),fetchForestal(lat,lng).then(b=>{const c=LS.get("bosque",{});c[lat.toFixed(2)+","+lng.toFixed(2)]={formacion:b.formacion||"",arboles:b.arboles||[]};LS.set("bosque",c);}).catch(()=>{}),withTimeout(tierraPunto(lat,lng),13000).catch(()=>{})]);
+      const sen=senalSitio(pt);sen.cerca=null;const p=PREV.prevision(w,null,sen);const bo=sen.bosque;
+      const nota=bo&&bo.formacion===""?"🌾 Aquí no hay bosque: las setas de monte no salen":bo&&bo.formacion?"🌲 "+esc(String(bo.formacion).toLowerCase()):"";
+      res.innerHTML=`<p style="margin:6px 0 2px">🌧️ ${p.lluvia15} mm en 15 días · 🌡️ ${p.tmed!=null?String(p.tmed).replace(".",","):"—"} °C${w.elev!=null?" · ⛰️ "+Math.round(w.elev)+" m":""}</p>${nota?`<p class="h" style="margin:0 0 4px">${nota}</p>`:""}`+p.especies.slice(0,4).map(x=>`<div class="sprow mini"><span>${esc(x.especie.replace(/ \(.*\)/,""))}</span><b class="semtx ${PREV.semaforo(x.hoy.prob).c}">${x.hoy.prob}%</b></div>`).join("");}catch(er){res.innerHTML='<p class="h">Sin conexión.</p>';}pop.update();};
     const pop=L.popup({maxWidth:260}).setLatLng(e.latlng).setContent(div).openOn(MAP);});
 }
 function extrasAjustes(sh){
