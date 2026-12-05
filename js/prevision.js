@@ -181,7 +181,10 @@ function probDia(w,i,sp){
   let ll=0;for(let k=i-p.d[1];k<=i-p.d[0];k++)if(k>=0)ll+=lluviaUtil(w,k);
   // Lluvia de los últimos días antes de la ventana: ayuda a mantener el suelo húmedo
   let fresca=0;for(let k=i-p.d[0]+1;k<=i;k++)if(k>=0)fresca+=w.lluvia[k]||0;
-  const sLluvia=clamp((ll+fresca*.25)/p.ll,0,1.1);
+  // Muchos días seguidos sin llover: el suelo se va secando y salen menos (en invierno se seca despacio)
+  let seco=0;for(let k=i;k>=0&&k>i-40;k--){if((w.lluvia[k]||0)>=2)break;seco++;}
+  const lento=w.tmed&&w.tmed[i]!=null&&w.tmed[i]<9?.02:.035;
+  const sLluvia=clamp((ll+fresca*.25)/p.ll,0,1.1)*(seco>12?Math.max(.55,1-(seco-12)*lento):1);
   let tm=0,n=0,hel=0;for(let k=i-5;k<=i;k++)if(k>=0&&w.tmed[k]!=null){tm+=w.tmed[k];n++;if(w.tmin[k]!=null&&w.tmin[k]<-2)hel++;}
   tm=n?tm/n:null;
   let sTemp=1;if(tm!=null){if(tm<p.t[0])sTemp=clamp(1-(p.t[0]-tm)/5,0,1);else if(tm>p.t[1])sTemp=clamp(1-(tm-p.t[1])/5,0,1);}
