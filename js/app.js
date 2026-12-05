@@ -558,17 +558,16 @@ function modoBolsillo(){
   kn.addEventListener("pointerup",suelta);kn.addEventListener("pointercancel",()=>{dx=0;suelta();});
   // Si entra un segundo dedo (o la tela) mientras arrastras, se cancela
   o.addEventListener("touchstart",e=>{if(e.touches.length>1&&x0!=null){dx=0;suelta();}},{capture:true});
-  // Botón «atrás» del móvil: no sale del modo
-  history.pushState({bolsillo:1},"");const atras=()=>{if(BOLSI)history.pushState({bolsillo:1},"");};window.addEventListener("popstate",atras);
+  // Botón «atrás» del móvil: no sale del modo (lo gestiona js/atras.js mirando BOLSI)
   // Texto que se mueve un poco cada minuto (para no marcar la pantalla) y muestra lo andado
   const pinta=()=>{if(!RUTA){salir();return;}const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const d=here?dist(here,RUTA.car):0;
     dd.innerHTML=`Grabando · ${fmtDist(rutaLen())}<br>${d>30?`Coche a ${fmtDist(d)} hacia el ${RUTA_DIR(here)}`:"Junto al coche"}`;
     info.style.transform=`translate(${Math.round(Math.random()*40-20)}px,${Math.round(Math.random()*80-40)}px)`;};
   pinta();const tm=setInterval(pinta,60000);
   try{const fs=document.documentElement.requestFullscreen;if(fs)fs.call(document.documentElement,{navigationUI:"hide"}).catch(()=>{});}catch(e){}
-  function salir(){clearInterval(tm);window.removeEventListener("popstate",atras);o.remove();BOLSI=null;
+  function salir(){clearInterval(tm);o.remove();BOLSI=null;
     try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}
-    if(history.state&&history.state.bolsillo)history.back();drawRuta(false);toast("Desbloqueado");}
+    drawRuta(false);toast("Desbloqueado");}
   BOLSI={salir};
 }
 if(RUTA&&RUTA.activa){startWatch();keepAwake();}
