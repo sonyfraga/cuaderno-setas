@@ -41,6 +41,7 @@ const SON = {
   premio: () => [784, 988, 1175, 1568].forEach((f, i) => bip(f, .14, "sine", .15, i * .07)),
   ascensor: () => [392, 523, 659, 784, 1046].forEach((f, i) => bip(f, .22, "triangle", .15, i * .12)),
   paso: () => bip(rnd(300, 360), .03, "sine", .02),
+  apagon: () => { bip(300, .15, "sawtooth", .08); bip(200, .2, "sawtooth", .08, .15); bip(110, .5, "sawtooth", .08, .3); },
   alarma: () => { bip(880, .1, "square", .05); bip(660, .1, "square", .05, .12); },
 };
 
@@ -61,6 +62,8 @@ const TEMAS = [
 ];
 const libreT = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH && mapa[y][x] === 1;
 
+// 4 retos en los pisos 1-3, 5 en 4-6, 6 en 7-9, 7 en el 10
+const numRetos = () => 4 + Math.floor((piso - 1) / 3);
 function generarPiso() {
   for (let intento = 0; intento < 50; intento++) {
     mapa = Array.from({ length: MH }, () => new Array(MW).fill(0));
@@ -86,19 +89,19 @@ function generarPiso() {
     // bordes siempre pared
     for (let i = 0; i < MW; i++) { mapa[0][i] = 0; mapa[MH - 1][i] = 0; }
     for (let j = 0; j < MH; j++) { mapa[j][0] = 0; mapa[j][MW - 1] = 0; }
-    // sala de salida = la de la izquierda; ascensor en la más lejana
+    // se sale del ascensor (sala de la izquierda) y hay que volver a él con los retos hechos
     const inicio = salas[0];
-    const d = bfs(inicio.cx, inicio.cy);
-    const orden = salas.slice(1).sort((a, b) => d[b.cy][b.cx] - d[a.cy][a.cx]);
-    const salaAsc = orden[0];
-    // ascensor pegado a la pared de arriba de su sala
-    ascensor = { x: salaAsc.cx + .5, y: salaAsc.y + .5, abierto: false, tx: salaAsc.cx, ty: salaAsc.y };
-    const resto = orden.slice(1).sort(() => Math.random() - .5);
-    const asigs = Object.keys(ASIGNATURAS).sort(() => Math.random() - .5).slice(0, 4);
-    pizarras = resto.slice(0, 4).map((s, i) => {
-      let tx = s.x + rnd(1, s.w - 2), ty = s.y + rnd(1, s.h - 2);
-      return { x: tx + .5, y: ty + .5, asig: asigs[i], hecha: false, espera: 0 };
-    });
+    ascensor = { x: inicio.cx + .5, y: inicio.y + .5, abierto: false, tx: inicio.cx, ty: inicio.y };
+    const n = numRetos();
+    const resto = salas.slice(1).sort(() => Math.random() - .5);
+    const asigs = Object.keys(ASIGNATURAS).sort(() => Math.random() - .5).slice(0, n);
+    pizarras = [];
+    for (let i = 0; i < n; i++) {
+      const s = resto[i % resto.length];
+      let tx, ty, t = 0;
+      do { tx = s.x + rnd(1, s.w - 2); ty = s.y + rnd(1, s.h - 2); } while (t++ < 30 && pizarras.some(p => Math.abs(p.x - tx - .5) < 2 && Math.abs(p.y - ty - .5) < 2));
+      pizarras.push({ x: tx + .5, y: ty + .5, asig: asigs[i], hecha: false, espera: 0, encima: 0 });
+    }
     premiosSuelo = [];
     const nPremios = 2 + (piso >= 5 ? 1 : 0);
     for (let k = 0; k < nPremios; k++) {
@@ -140,18 +143,21 @@ function casillaLibreAleatoria() {
 }
 
 // ---------- personajes ----------
-const AMIGOS = [
-  { nombre: "Chispa", tipo: "bombilla", color: "#fde047" },
-  { nombre: "Punta", tipo: "lapiz", color: "#fb923c" },
-  { nombre: "Gota", tipo: "gota", color: "#38bdf8" },
+const PERSONAJES = [
+  { nombre: "Tele", tipo: "tele" },
+  { nombre: "Chispa", tipo: "bombilla" },
+  { nombre: "Punta", tipo: "lapiz" },
+  { nombre: "Gota", tipo: "gota" },
+  { nombre: "Goma", tipo: "goma" },
 ];
+let apagon = { nivel: 0, activo: false, fin: 0, siguiente: 0 };
 const MONSTRUOS = {
-  borron: { nombre: "Borrón", color: "#312e81", vel: 2.2, vista: 5, tam: 1 },
-  chicle: { nombre: "Chicle", color: "#ec4899", vel: 1.9, vista: 7.5, tam: 1 },
-  rayajo: { nombre: "Rayajo", color: "#ea580c", vel: 2.9, vista: 4, tam: .95 },
-  pelusa: { nombre: "Pelusa", color: "#6b7280", vel: 2.5, vista: 5.5, tam: 1.05 },
-  rey:    { nombre: "Rey Borrón", color: "#111827", vel: 2.3, vista: 6.5, tam: 1.5, jefe: "corona" },
-  reina:  { nombre: "Reina Tachón", color: "#b91c1c", vel: 2.5, vista: 6, tam: 1.45, jefe: "tiara" },
+  borron: { nombre: "Borrón", color: "#8b5cf6", vel: 2.2, vista: 5, tam: 1 },
+  chicle: { nombre: "Chicle", color: "#f472b6", vel: 1.9, vista: 7.5, tam: 1 },
+  rayajo: { nombre: "Rayajo", color: "#fb923c", vel: 2.9, vista: 4, tam: .95 },
+  pelusa: { nombre: "Pelusa", color: "#a3b1c6", vel: 2.5, vista: 5.5, tam: 1.05 },
+  rey:    { nombre: "Rey Borrón", color: "#475569", vel: 2.3, vista: 6.5, tam: 1.5, jefe: "corona" },
+  reina:  { nombre: "Reina Tachón", color: "#f87171", vel: 2.5, vista: 6, tam: 1.45, jefe: "tiara" },
 };
 const PISOS = [
   null,
@@ -170,13 +176,14 @@ const PISOS = [
 let piso = 1, heroe, amigos, monstruos, retosHechos, estado = "portada", reloj = 0, inicioPiso = 0, retoActual = null, ultimoAviso = 0;
 
 function nuevoHeroe() {
-  return { x: 0, y: 0, vidas: 3, energia: 100, energiaMax: 100, efectos: { vel: 0, sig: 0, inv: 0 }, invul: 0, dir: 1, andando: false, fase: 0, nombre: LS.get("nombre", "") || "Tele" };
+  return { x: 0, y: 0, vidas: 3, energia: 100, energiaMax: 100, efectos: { vel: 0, sig: 0, inv: 0 }, invul: 0, dir: 1, andando: false, fase: 0, nombre: LS.get("nombre", "") || PERSONAJES.find(p => p.tipo === LS.get("tipo", "tele")).nombre, tipo: LS.get("tipo", "tele") };
 }
 function empezarPiso() {
   const inicio = generarPiso();
-  heroe.x = inicio.cx + .5; heroe.y = inicio.cy + .5; heroe.invul = 0;
-  amigos = AMIGOS.map((a, i) => ({ ...a, x: inicio.cx + .5 + [-1, 1, 0][i], y: inicio.cy + .5 + [0, 0, 1][i], vidas: 3, invul: 0, fuera: false, meta: null, paso: null, pensar: 0, dir: 1, fase: Math.random() * 6 }));
-  amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y; } });
+  heroe.x = ascensor.x; heroe.y = ascensor.y + .15; heroe.invul = 0;
+  amigos = PERSONAJES.filter(a => a.tipo !== heroe.tipo).slice(0, 3).map((a, i) => ({ ...a, x: ascensor.x + [-1, 1, 0][i], y: ascensor.y + [1, 1, 1.8][i], vidas: 3, invul: 0, fuera: false, meta: null, paso: null, pensar: 0, dir: 1, fase: Math.random() * 6 }));
+  amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y + .5; } });
+  apagon = { nivel: 0, activo: false, fin: 0, siguiente: reloj + rnd(15, 30) };
   monstruos = [];
   const cfg = PISOS[piso];
   const dIni = bfs(inicio.cx, inicio.cy);
@@ -211,12 +218,16 @@ addEventListener("pointermove", e => {
 const soltar = e => { if (e.pointerId === joy.id) { joy.activo = false; joy.dx = joy.dy = 0; joy.id = null; } };
 addEventListener("pointerup", soltar); addEventListener("pointercancel", soltar);
 const bC = $("bCorrer");
-bC.addEventListener("pointerdown", e => { e.stopPropagation(); correr = true; });
-["pointerup", "pointerleave", "pointercancel"].forEach(t => bC.addEventListener(t, () => correr = false));
+bC.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); ponerCorrer(!correr); });
+function ponerCorrer(si) { correr = si; bC.classList.toggle("on", si); }
 $("bReto").addEventListener("pointerdown", e => { e.stopPropagation(); abrirReto(); });
 addEventListener("keydown", e => {
   teclas[e.key.toLowerCase()] = true;
-  if (estado === "jugando" && (e.key === " " || e.key.toLowerCase() === "e")) abrirReto();
+  const k = e.key.toLowerCase();
+  if (estado === "jugando" && (k === " " || k === "e" || k === "enter")) { e.preventDefault(); abrirReto(); }
+  if (estado === "jugando" && (k === "c" || k === "control")) ponerCorrer(!correr);
+  if (estado === "reto" && retoActual && !retoActual.resuelto && /^[1-4]$/.test(e.key)) { const b = $("rOps").children[+e.key - 1]; if (b) b.click(); }
+  if (estado === "reto" && k === "escape") cerrarReto();
   if (e.key === "Escape" && estado === "jugando") pausar();
 });
 addEventListener("keyup", e => { teclas[e.key.toLowerCase()] = false; });
@@ -268,6 +279,7 @@ function actualizar(dt) {
   if (teclas.arrowup || teclas.w) vy = -1; if (teclas.arrowdown || teclas.s) vy = 1;
   const l = Math.hypot(vx, vy);
   if (l > 1) { vx /= l; vy /= l; }
+  if (correr && h.energia <= 1) ponerCorrer(false);
   const corriendo = (correr || teclas.shift) && h.energia > 1 && l > .2 && !enReto;
   let v = 3.2 * (h.efectos.vel > 0 ? 1.4 : 1) * (corriendo ? 1.6 : 1);
   if (corriendo) h.energia = Math.max(0, h.energia - 28 * dt);
@@ -281,7 +293,18 @@ function actualizar(dt) {
   // botón de reto
   const cerca = pizarras.find(p => !p.hecha && p.espera <= 0 && dist(p, h) < 1.3);
   $("bReto").style.display = cerca && !enReto ? "flex" : "none";
-  pizarras.forEach(p => p.espera = Math.max(0, p.espera - dt));
+  pizarras.forEach(p => {
+    p.espera = Math.max(0, p.espera - dt);
+    // si te quedas encima de la pizarra, el reto se abre solo
+    p.encima = !p.hecha && p.espera <= 0 && dist(p, h) < .75 ? p.encima + dt : 0;
+    if (p.encima > .45 && estado === "jugando") abrirReto();
+  });
+  // apagones a partir del piso 4
+  if (piso >= 4) {
+    if (!apagon.activo && reloj > apagon.siguiente) { apagon.activo = true; apagon.fin = reloj + rnd(12, 20); avisar("💡 ¡APAGÓN! Se ha ido la luz…", 2200); SON.apagon(); }
+    if (apagon.activo && reloj > apagon.fin) { apagon.activo = false; apagon.siguiente = reloj + rnd(25, 50); avisar("💡 ¡Ha vuelto la luz!", 1500); }
+  }
+  apagon.nivel = Math.max(0, Math.min(1, apagon.nivel + (apagon.activo ? dt * 1.5 : -dt * 1.2)));
 
   // --- amigos (se mueven solos)
   amigos.forEach(a => {
@@ -376,7 +399,7 @@ function darPremio(antes) {
 // ---------- retos ----------
 function abrirReto() {
   if (estado !== "jugando") return;
-  const p = pizarras.find(p => !p.hecha && p.espera <= 0 && dist(p, heroe) < 1.3);
+  const p = pizarras.filter(p => !p.hecha && p.espera <= 0 && dist(p, heroe) < 1.3).sort((a, b) => dist(a, heroe) - dist(b, heroe))[0];
   if (!p) return;
   retoActual = { piz: p, preg: sacarPregunta(p.asig), resuelto: false };
   estado = "reto";
@@ -392,7 +415,7 @@ function pintarReto() {
   const ops = $("rOps"); ops.innerHTML = "";
   ops.style.gridTemplateColumns = preg.opciones.length <= 2 ? "1fr 1fr" : "1fr 1fr";
   preg.opciones.forEach(o => {
-    const b = document.createElement("button"); b.textContent = o;
+    const b = document.createElement("button"); b.textContent = o; b.dataset.n = ops.children.length + 1;
     b.onclick = () => responder(b, o);
     ops.appendChild(b);
   });
@@ -407,8 +430,8 @@ function responder(b, o) {
     piz.hecha = true; retosHechos++;
     setTimeout(() => {
       cerrarReto();
-      if (retosHechos >= 4) { ascensor.abierto = true; SON.ascensor(); avisar("🛗 ¡El ascensor está abierto! Corre hacia él", 3000); }
-      else darPremio(`⭐ Reto ${retosHechos} de 4`);
+      if (retosHechos >= pizarras.length) { ascensor.abierto = true; SON.ascensor(); avisar("🛗 ¡El ascensor está abierto! Vuelve corriendo a él", 3000); }
+      else darPremio(`⭐ Reto ${retosHechos} de ${pizarras.length}`);
     }, 1100);
   } else {
     b.classList.add("mal"); botones.find(x => x.textContent === preg.bien).classList.add("bien");
@@ -423,7 +446,7 @@ function cerrarReto() {
   estado = "jugando"; heroe.invul = Math.max(heroe.invul, 1.5);
   try { speechSynthesis.cancel(); } catch (e) {}
 }
-$("rSalir").onclick = cerrarReto;
+$("rSalir").onclick = () => { if (retoActual && !retoActual.resuelto) retoActual.piz.espera = 3; cerrarReto(); };
 $("rLeer").onclick = () => {
   try {
     const { preg } = retoActual, a = ASIGNATURAS[preg.asig];
@@ -455,7 +478,7 @@ function ganar() {
   $("fin").classList.add("ver"); mostrarBotones(false);
   confeti = Array.from({ length: 160 }, () => ({ x: Math.random() * W, y: -Math.random() * H, v: 60 + Math.random() * 120, c: elegir(["#fde047", "#f472b6", "#60a5fa", "#4ade80", "#fb923c"]), r: Math.random() * 6 }));
 }
-let confeti = [];
+let confeti = [], oscuro = null;
 
 // ---------- avisos ----------
 let avisoT = null;
@@ -526,7 +549,8 @@ function dibujarAmigo(x, y, s, a, t) {
     ctx.globalAlpha = 1; return;
   }
   sombra(x, y, s);
-  const andando = !!a.paso;
+  if (a.tipo === "tele") return dibujarTele(x, y, s, a, t);
+  const andando = a.andando !== undefined ? a.andando : !!a.paso;
   piernas(x, y, s, a.fase, andando, "#6366f1");
   const bote = andando ? Math.abs(Math.sin(a.fase)) * s * .05 : 0; y -= bote;
   if (a.tipo === "bombilla") {
@@ -542,6 +566,12 @@ function dibujarAmigo(x, y, s, a, t) {
     ctx.fillStyle = "#fde68a"; ctx.beginPath(); ctx.moveTo(x - s * .16, y + s * .15); ctx.lineTo(x + s * .16, y + s * .15); ctx.lineTo(x, y + s * .32); ctx.fill();
     ctx.fillStyle = "#374151"; ctx.beginPath(); ctx.moveTo(x - s * .05, y + s * .26); ctx.lineTo(x + s * .05, y + s * .26); ctx.lineTo(x, y + s * .32); ctx.fill();
     ojosFeliz(x, y - s * .1, s, t + 2);
+  } else if (a.tipo === "goma") {
+    ctx.fillStyle = "#f9a8d4"; ctx.strokeStyle = "#be185d"; ctx.lineWidth = s * .03;
+    rrect(x - s * .3, y - s * .3, s * .6, s * .5, s * .08); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#60a5fa"; rrect(x - s * .3, y - s * .05, s * .6, s * .25, s * .06); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = `bold ${s * .1}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("GOMA", x, y + s * .12);
+    ojosFeliz(x, y - s * .15, s, t + 4);
   } else {
     ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#0369a1"; ctx.lineWidth = s * .03;
     ctx.beginPath(); ctx.moveTo(x, y - s * .45); ctx.bezierCurveTo(x + s * .1, y - s * .25, x + s * .3, y - s * .05, x + s * .3, y + s * .08);
@@ -551,53 +581,87 @@ function dibujarAmigo(x, y, s, a, t) {
   }
   if (a.invul > 0 && Math.floor(t * 10) % 2) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.arc(x, y - s * .1, s * .4, 0, 7); ctx.fill(); }
 }
-// Garabatos: los malos, manchas de tinta con ojos
+// Garabatos: los malos. Muñecos de colores "estropeados" por tinta negra que gotea, con ojos rojos
 function dibujarMonstruo(x, y, s0, m, t) {
   const s = s0 * m.tam;
   sombra(x, y + s0 * (m.tam - 1) * .4, s);
-  const n = 14, r = s * .36, cyy = y - s * .05;
-  // cuerpo garabateado
+  const r = s * .36, cyy = y - s * .05, enfado = !!m.presa;
+  const b = Math.sin(m.fase * 3) * s * .05;
+  // patas negras de tinta
+  ctx.fillStyle = "#0b0b12";
+  ctx.beginPath(); ctx.ellipse(x - s * .15, y + s * .33 + b, s * .09, s * .06, 0, 0, 7); ctx.ellipse(x + s * .15, y + s * .33 - b, s * .09, s * .06, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .07; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x - s * .13, cyy + r * .7); ctx.lineTo(x - s * .15, y + s * .3 + b); ctx.moveTo(x + s * .13, cyy + r * .7); ctx.lineTo(x + s * .15, y + s * .3 - b); ctx.stroke();
+  // brazos largos con garras
+  const br = Math.sin(m.fase * 3) * s * .06;
+  ctx.lineWidth = s * .05;
+  ctx.beginPath(); ctx.moveTo(x - r * .85, cyy); ctx.quadraticCurveTo(x - r * 1.35, cyy + s * .05, x - r * 1.25, cyy + s * .22 + br);
+  ctx.moveTo(x + r * .85, cyy); ctx.quadraticCurveTo(x + r * 1.35, cyy + s * .05, x + r * 1.25, cyy + s * .22 - br); ctx.stroke();
+  ctx.lineWidth = s * .025;
+  [-1, 1].forEach(lado => { const hx = x + lado * r * 1.25, hy = cyy + s * .22 + (lado < 0 ? br : -br); ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(hx, hy); ctx.lineTo(hx + lado * s * .03 + k * s * .04, hy + s * .08); } ctx.stroke(); });
+  // cuerpo de color (cada tipo con su forma)
   ctx.fillStyle = m.color;
   ctx.beginPath();
+  const n = 24;
   for (let i = 0; i <= n; i++) {
-    const a = i / n * Math.PI * 2, pico = m.tipo === "rayajo" || m.tipo === "reina" ? (i % 2 ? .75 : 1.12) : 1;
-    const rr = r * pico * (1 + Math.sin(a * 3 + m.fase * 2) * .07 + (m.tipo === "pelusa" ? Math.sin(a * 9 + t * 8) * .06 : 0));
-    ctx.lineTo(x + Math.cos(a) * rr, cyy + Math.sin(a) * rr * .95);
+    const a = i / n * Math.PI * 2;
+    let rr = r;
+    if (m.tipo === "rayajo" || m.tipo === "reina") rr *= i % 2 ? .82 : 1.1;
+    if (m.tipo === "pelusa") rr *= 1 + Math.sin(a * 11 + t * 6) * .07;
+    if (m.tipo === "chicle") rr *= 1 + Math.sin(a * 2 + t * 2) * .06;
+    rr *= 1 + Math.sin(a * 3 + m.fase) * .03;
+    const ry = m.tipo === "borron" || m.tipo === "rey" ? 1.05 : .95;
+    ctx.lineTo(x + Math.cos(a) * rr, cyy + Math.sin(a) * rr * ry);
   }
   ctx.closePath(); ctx.fill();
-  // rayitas de garabato
-  ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = s * .025;
-  ctx.beginPath();
-  for (let i = 0; i < 5; i++) { const yy = cyy - r * .5 + i * r * .25; ctx.moveTo(x - r * .6, yy); ctx.quadraticCurveTo(x, yy + Math.sin(t * 5 + i) * r * .2, x + r * .6, yy - r * .1); }
-  ctx.stroke();
-  // patitas
-  ctx.fillStyle = m.color;
-  const b = Math.sin(m.fase * 3) * s * .05;
-  ctx.beginPath(); ctx.ellipse(x - s * .16, y + s * .32 + b, s * .1, s * .06, 0, 0, 7); ctx.ellipse(x + s * .16, y + s * .32 - b, s * .1, s * .06, 0, 0, 7); ctx.fill();
-  // ojos
-  const enfado = !!m.presa;
+  ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .025; ctx.stroke();
+  // tinta negra que cubre la cabeza y gotea
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = "#0b0b12";
+  ctx.beginPath(); ctx.moveTo(x - r * 1.3, cyy - r * 1.3);
+  for (let i = 0; i <= 8; i++) {
+    const gx = x - r * 1.1 + i * r * .275, largo = (i % 3 === 0 ? .55 : i % 2 ? .1 : .3) + Math.sin(t * 2 + i + m.fase * .3) * .06;
+    ctx.lineTo(gx, cyy - r * .45); ctx.quadraticCurveTo(gx + r * .07, cyy - r * .45 + r * largo * 2, gx + r * .14, cyy - r * .45);
+  }
+  ctx.lineTo(x + r * 1.3, cyy - r * 1.3); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // gotas que caen
+  const g = (t * 1.3 + m.fase) % 1;
+  ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(x + r * .55, cyy + r * .6 + g * s * .3, s * .025, s * .04, 0, 0, 7); ctx.fill();
+  // ojos: agujeros negros con luz roja
+  const mira = m.presa ? Math.atan2(m.presa.y - m.y, m.presa.x - m.x) : Math.sin(t) * .5;
+  [-1, 1].forEach(lado => {
+    const ex = x + lado * s * .12, ey = cyy - s * .05;
+    ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(ex, ey, s * .1, s * (lado === 1 && m.tipo === "pelusa" ? .08 : .11), 0, 0, 7); ctx.fill();
+    ctx.fillStyle = enfado ? "#ff2d2d" : "#b91c1c";
+    ctx.shadowColor = "#ff0000"; ctx.shadowBlur = enfado ? s * .25 : s * .08;
+    ctx.beginPath(); ctx.arc(ex + Math.cos(mira) * s * .025, ey + Math.sin(mira) * s * .025, s * .065, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex + Math.cos(mira) * s * .035, ey + Math.sin(mira) * s * .035, s * .022, 0, 7); ctx.fill();
+  });
+  // sonrisa grande de dientes afilados
+  const ancho = enfado ? s * .2 : s * .16, alto = enfado ? s * .1 : s * .06, my = cyy + s * .14;
+  ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.moveTo(x - ancho, my - alto * .3); ctx.quadraticCurveTo(x, my + alto * 2, x + ancho, my - alto * .3); ctx.quadraticCurveTo(x, my + alto * .4, x - ancho, my - alto * .3); ctx.fill();
   ctx.fillStyle = "#fff";
-  ctx.beginPath(); ctx.arc(x - s * .12, cyy - s * .04, s * .09, 0, 7); ctx.arc(x + s * .12, cyy - s * .04, s * .09, 0, 7); ctx.fill();
-  const mira = m.presa ? Math.atan2(m.presa.y - m.y, m.presa.x - m.x) : t;
-  ctx.fillStyle = enfado ? "#dc2626" : "#111";
-  ctx.beginPath(); ctx.arc(x - s * .12 + Math.cos(mira) * s * .03, cyy - s * .04 + Math.sin(mira) * s * .03, s * .045, 0, 7); ctx.arc(x + s * .12 + Math.cos(mira) * s * .03, cyy - s * .04 + Math.sin(mira) * s * .03, s * .045, 0, 7); ctx.fill();
-  // cejas
-  ctx.strokeStyle = m.tipo === "rey" ? "#9ca3af" : "#111"; ctx.lineWidth = s * .035;
-  ctx.beginPath(); ctx.moveTo(x - s * .22, cyy - s * .16 - (enfado ? 0 : s * .03)); ctx.lineTo(x - s * .05, cyy - s * .11); ctx.moveTo(x + s * .22, cyy - s * .16 - (enfado ? 0 : s * .03)); ctx.lineTo(x + s * .05, cyy - s * .11); ctx.stroke();
-  // boca con dientes
-  ctx.fillStyle = "#111"; ctx.beginPath(); ctx.ellipse(x, cyy + s * .13, s * .14, enfado ? s * .07 : s * .035, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = "#fff";
-  for (let i = 0; i < 4; i++) { ctx.beginPath(); const tx = x - s * .1 + i * s * .065; ctx.moveTo(tx, cyy + s * .1); ctx.lineTo(tx + s * .03, cyy + s * .15); ctx.lineTo(tx + s * .06, cyy + s * .1); ctx.fill(); }
-  // corona o tiara
+  const nd = 6;
+  for (let i = 0; i < nd; i++) { const tx = x - ancho * .8 + i * ancho * 1.6 / nd, ty = my - alto * .1 + Math.sin(i / (nd - 1) * Math.PI) * alto * .35; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + ancho * .13, ty + alto * .55); ctx.lineTo(tx + ancho * .26, ty); ctx.fill(); }
+  // corona o tiara de los reyes
   if (m.jefe === "corona") {
     ctx.fillStyle = "#facc15"; ctx.beginPath();
-    const cy0 = cyy - r * .85; ctx.moveTo(x - s * .2, cy0); ctx.lineTo(x - s * .2, cy0 - s * .16); ctx.lineTo(x - s * .1, cy0 - s * .07); ctx.lineTo(x, cy0 - s * .2); ctx.lineTo(x + s * .1, cy0 - s * .07); ctx.lineTo(x + s * .2, cy0 - s * .16); ctx.lineTo(x + s * .2, cy0); ctx.fill();
+    const cy0 = cyy - r * .9; ctx.moveTo(x - s * .2, cy0); ctx.lineTo(x - s * .2, cy0 - s * .16); ctx.lineTo(x - s * .1, cy0 - s * .07); ctx.lineTo(x, cy0 - s * .2); ctx.lineTo(x + s * .1, cy0 - s * .07); ctx.lineTo(x + s * .2, cy0 - s * .16); ctx.lineTo(x + s * .2, cy0); ctx.fill();
     ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(x, cy0 - s * .05, s * .03, 0, 7); ctx.fill();
   } else if (m.jefe === "tiara") {
-    ctx.strokeStyle = "#f9a8d4"; ctx.lineWidth = s * .04; ctx.beginPath(); ctx.arc(x, cyy - r * .55, s * .2, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-    estrella(x, cyy - r * .55 - s * .22, s * .07, "#f9a8d4", 0);
+    ctx.strokeStyle = "#f9a8d4"; ctx.lineWidth = s * .04; ctx.beginPath(); ctx.arc(x, cyy - r * .6, s * .2, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    estrella(x, cyy - r * .6 - s * .22, s * .07, "#f9a8d4", 0);
   }
-  if (m.para > 0) { ctx.fillStyle = "#fff"; ctx.font = `bold ${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("😵", x, cyy - r - s * .1); }
+  if (m.para > 0) { ctx.font = `bold ${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("😵", x, cyy - r - s * .15); }
+}
+// solo los ojos rojos, para que se vean en los apagones
+function ojosEnLaOscuridad(x, y, s0, m) {
+  const s = s0 * m.tam, cyy = y - s * .05;
+  ctx.fillStyle = "#ff2d2d"; ctx.shadowColor = "#ff0000"; ctx.shadowBlur = s * .3;
+  ctx.beginPath(); ctx.arc(x - s * .12, cyy - s * .05, s * .06, 0, 7); ctx.arc(x + s * .12, cyy - s * .05, s * .06, 0, 7); ctx.fill();
+  ctx.shadowBlur = 0;
 }
 function dibujarPizarra(x, y, s, p, t) {
   const a = ASIGNATURAS[p.asig];
@@ -619,7 +683,7 @@ function dibujarAscensor(x, y, s, t) {
   else { ctx.fillStyle = "#cbd5e1"; ctx.fillRect(x - s * .4, y - s * .45, s * .39, s * .85); ctx.fillRect(x + s * .01, y - s * .45, s * .39, s * .85); }
   ctx.fillStyle = ab ? "#22c55e" : "#ef4444"; ctx.beginPath(); ctx.arc(x, y - s * .53, s * .05, 0, 7); ctx.fill();
   ctx.font = `bold ${s * .2}px sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
-  ctx.fillText(ab ? "▲ SUBIR" : `${retosHechos}/4 ⭐`, x, y + s * .62);
+  ctx.fillText(ab ? "▲ SUBIR" : `${retosHechos}/${pizarras.length} ⭐`, x, y + s * .62);
 }
 function dibujarRegalo(x, y, s, p, t) {
   const b = Math.sin(t * 3 + p.f) * s * .06;
@@ -652,16 +716,46 @@ function dibujar(t) {
   cosas.push([ascensor.y, () => dibujarAscensor(sx(ascensor.x), sy(ascensor.y), TS * 1.1, t)]);
   premiosSuelo.forEach(p => cosas.push([p.y, () => dibujarRegalo(sx(p.x), sy(p.y), TS, p, t)]));
   amigos.forEach(a => cosas.push([a.y, () => { dibujarAmigo(sx(a.x), sy(a.y), TS * .95, a, t); etiqueta(a.nombre, sx(a.x), sy(a.y) - TS * .62, "#e0e7ff"); }]));
-  monstruos.forEach(m => cosas.push([m.y, () => dibujarMonstruo(sx(m.x), sy(m.y), TS, m, t)]));
+  monstruos.forEach(m => cosas.push([m.y, () => dibujarMonstruo(sx(m.x), sy(m.y), TS * 1.2, m, t)]));
   cosas.push([h.y, () => {
     const parp = h.invul > 0 && Math.floor(t * 10) % 2;
     ctx.globalAlpha = h.efectos.inv > 0 ? .35 : parp ? .4 : 1;
     if (h.efectos.vel > 0 && h.andando) { ctx.fillStyle = "rgba(250,204,21,.35)"; ctx.beginPath(); ctx.ellipse(sx(h.x) - h.dir * TS * .35, sy(h.y), TS * .3, TS * .2, 0, 0, 7); ctx.fill(); }
-    dibujarTele(sx(h.x), sy(h.y), TS * 1.05, h, t);
+    dibujarAmigo(sx(h.x), sy(h.y), TS * 1.05, h, t);
     ctx.globalAlpha = 1;
     etiqueta(h.nombre, sx(h.x), sy(h.y) - TS * .75, "#fde047");
   }]);
   cosas.sort((a, b) => a[0] - b[0]).forEach(c => c[1]());
+  // apagón: todo a oscuras salvo una lucecita alrededor de cada personaje
+  if (apagon.nivel > 0) {
+    if (!oscuro) oscuro = document.createElement("canvas");
+    if (oscuro.width !== cv.width || oscuro.height !== cv.height) { oscuro.width = cv.width; oscuro.height = cv.height; }
+    const o = oscuro.getContext("2d");
+    o.setTransform(DPR, 0, 0, DPR, 0, 0);
+    o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, W, H);
+    o.fillStyle = `rgba(3,3,12,${.95 * apagon.nivel})`; o.fillRect(0, 0, W, H);
+    o.globalCompositeOperation = "destination-out";
+    const luz = (x, y, r, fuerza = 1) => {
+      const parp = 1 + Math.sin(t * 9 + x) * .03;
+      const g = o.createRadialGradient(x, y, 0, x, y, r * parp);
+      g.addColorStop(0, `rgba(0,0,0,${fuerza})`); g.addColorStop(.55, `rgba(0,0,0,${fuerza * .75})`); g.addColorStop(1, "rgba(0,0,0,0)");
+      o.fillStyle = g; o.beginPath(); o.arc(x, y, r * parp, 0, 7); o.fill();
+    };
+    luz(sx(h.x), sy(h.y) - TS * .2, TS * 2.6);
+    amigos.forEach(a => { if (!a.fuera) luz(sx(a.x), sy(a.y) - TS * .2, TS * 1.7, .9); });
+    pizarras.forEach(p => { if (!p.hecha) luz(sx(p.x), sy(p.y), TS * .7, .6); });
+    luz(sx(ascensor.x), sy(ascensor.y), TS * (ascensor.abierto ? 1.4 : .7), .6);
+    ctx.drawImage(oscuro, 0, 0, W, H);
+    // tono anaranjado de antorcha
+    ctx.globalCompositeOperation = "lighter";
+    const ga = ctx.createRadialGradient(sx(h.x), sy(h.y), 0, sx(h.x), sy(h.y), TS * 2.4);
+    ga.addColorStop(0, `rgba(255,150,40,${.18 * apagon.nivel})`); ga.addColorStop(1, "rgba(255,150,40,0)");
+    ctx.fillStyle = ga; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = apagon.nivel;
+    monstruos.forEach(m => ojosEnLaOscuridad(sx(m.x), sy(m.y), TS, m));
+    ctx.globalAlpha = 1;
+  }
   // la vista de los monstruos se nota oscureciendo los bordes (más tensión)
   const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75);
   g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, piso === 10 ? "rgba(60,0,0,.55)" : "rgba(0,0,0,.4)");
@@ -696,7 +790,7 @@ function flecha(x, y, color, icono, peligro) {
 }
 function hud(t) {
   const h = heroe;
-  ctx.fillStyle = "rgba(15,12,51,.6)"; rrect(10, 10, 300, 92, 16); ctx.fill();
+  ctx.fillStyle = "rgba(15,12,51,.6)"; rrect(10, 10, 330, 92, 16); ctx.fill();
   ctx.font = "24px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
   let corazones = ""; for (let i = 0; i < Math.max(3, h.vidas); i++) corazones += i < h.vidas ? "❤️" : "🤍";
   ctx.fillText(corazones, 20, 32);
@@ -706,10 +800,10 @@ function hud(t) {
   ctx.fillStyle = h.energia < 25 ? "#f87171" : "#facc15"; rrect(20, 52, 180 * h.energia / 200, 14, 7); ctx.fill();
   ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(20 + 180 * h.energiaMax / 200, 49); ctx.lineTo(20 + 180 * h.energiaMax / 200, 69); ctx.stroke();
   ctx.font = "14px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText("🔋", 206, 59);
-  ctx.font = "20px sans-serif"; let estrellas = ""; for (let i = 0; i < 4; i++) estrellas += i < retosHechos ? "⭐" : "☆";
+  ctx.font = "20px sans-serif"; let estrellas = ""; for (let i = 0; i < pizarras.length; i++) estrellas += i < retosHechos ? "⭐" : "☆";
   ctx.fillText(estrellas, 20, 86);
   // efectos activos
-  let ex = 150;
+  let ex = 40 + pizarras.length * 22;
   [["vel", "⚡"], ["sig", "🤫"], ["inv", "👻"]].forEach(([k, ic]) => { if (h.efectos[k] > 0) { ctx.font = "18px sans-serif"; ctx.fillText(`${ic}${Math.ceil(h.efectos[k])}`, ex, 86); ex += 52; } });
   ctx.textBaseline = "alphabetic";
   if (confeti.length) confeti.forEach(c => { ctx.fillStyle = c.c; ctx.fillRect(c.x, c.y, 8, 12); });
@@ -757,20 +851,30 @@ $("bSonido").textContent = "🔊 Sonido: " + (sonido ? "sí" : "no");
 document.addEventListener("visibilitychange", () => { if (document.hidden) pausar(); });
 
 function irPortada() {
-  estado = "portada"; mostrarBotones(false);
+  estado = "portada"; mostrarBotones(false); ponerCorrer(false);
   $("portada").classList.add("ver");
   $("nombre").value = LS.get("nombre", "");
   const p = LS.get("piso", 1);
   $("bSeguir").style.display = p > 1 ? "inline-block" : "none";
   $("bSeguir").textContent = `Seguir en el piso ${p}`;
-  // dibujo del protagonista en la portada
+  // botones para elegir personaje
+  const cont = $("elegir"); cont.innerHTML = "";
+  const minis = [];
+  PERSONAJES.forEach(pj => {
+    const b = document.createElement("button"); b.title = pj.nombre;
+    const c = document.createElement("canvas"); c.width = c.height = 168; b.appendChild(c);
+    if (LS.get("tipo", "tele") === pj.tipo) b.classList.add("sel");
+    b.onclick = () => { LS.set("tipo", pj.tipo); [...cont.children].forEach(x => x.classList.remove("sel")); b.classList.add("sel"); };
+    cont.appendChild(b); minis.push([c, pj]);
+  });
   const hc = $("heroe"), hx = hc.getContext("2d");
   const pinta = () => {
     if (estado !== "portada") return;
-    const t = performance.now() / 1000;
-    hx.setTransform(1, 0, 0, 1, 0, 0); hx.clearRect(0, 0, 360, 360);
-    const viejo = ctx; ctx = hx;
-    dibujarTele(180, 200, 300, { andando: true, fase: t * 6, dir: 1 }, t);
+    const t = performance.now() / 1000, viejo = ctx;
+    const tipo = LS.get("tipo", "tele");
+    ctx = hx; hx.setTransform(1, 0, 0, 1, 0, 0); hx.clearRect(0, 0, 360, 360);
+    dibujarAmigo(180, 200, 300, { tipo, andando: true, fase: t * 6, dir: 1 }, t);
+    minis.forEach(([c, pj]) => { ctx = c.getContext("2d"); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 168, 168); dibujarAmigo(84, 92, 120, { tipo: pj.tipo, andando: false, fase: 0, dir: 1 }, t + pj.nombre.length); });
     ctx = viejo;
     requestAnimationFrame(pinta);
   };

@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1e1b4b;font-family:"C
 .capa{position:fixed;top:0;left:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px;z-index:5}
 .capa.ver{display:flex}
 #portada{background:radial-gradient(circle at 50% 30%,#4338ca,#1e1b4b 70%)}
-h1{font-size:clamp(34px,7vw,76px);margin:0 0 6px;letter-spacing:1px;text-shadow:0 4px 0 #0f0c33,0 0 30px #a5b4fc;line-height:1.05}
+h1{font-size:clamp(30px,6vw,66px);margin:0 0 6px;letter-spacing:1px;text-shadow:0 4px 0 #0f0c33,0 0 30px #a5b4fc;line-height:1.05}
 h1 .l{color:#fde047}
 .sub{font-size:clamp(16px,2.6vw,24px);opacity:.9;margin-bottom:14px}
 .boton{font:inherit;font-size:clamp(20px,3.2vw,32px);font-weight:bold;border:0;border-radius:22px;padding:14px 34px;margin:8px;color:#1e1b4b;background:#fde047;box-shadow:0 6px 0 #a16207;cursor:pointer}
@@ -22,8 +22,15 @@ h1 .l{color:#fde047}
 .boton.verde{background:#86efac;box-shadow:0 6px 0 #15803d}
 .boton.gris{background:#c7d2fe;box-shadow:0 6px 0 #4338ca}
 .nombre{font:inherit;font-size:24px;padding:10px 16px;border-radius:14px;border:3px solid #a5b4fc;text-align:center;width:min(320px,80vw);margin:6px;user-select:text;-webkit-user-select:text}
-#heroe{width:min(180px,26vh);height:min(180px,26vh)}
-.ayuda{font-size:clamp(14px,2vw,18px);opacity:.85;max-width:720px;line-height:1.4;margin-top:8px}
+#heroe{width:min(150px,22vh);height:min(150px,22vh)}
+#elegir{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:4px}
+#elegir button{width:min(84px,13vh);height:min(84px,13vh);border-radius:18px;border:4px solid transparent;background:rgba(255,255,255,.12);padding:0;cursor:pointer}
+#elegir button.sel{border-color:#fde047;background:rgba(253,224,71,.25)}
+#elegir canvas{width:100%;height:100%}
+.redondo.on{background:rgba(234,88,12,.9);border-color:#fde047}
+.ops button{position:relative}
+.ops button::before{content:attr(data-n);position:absolute;left:10px;top:6px;font-size:14px;opacity:.45}
+.ayuda{font-size:clamp(13px,1.8vw,17px);opacity:.85;max-width:720px;line-height:1.4;margin-top:8px}
 /* reto */
 #reto{background:rgba(15,12,51,.82)}
 .tarjeta{background:#fff;color:#1e1b4b;border-radius:28px;padding:22px 24px;width:min(760px,94vw);max-height:94vh;overflow:auto;box-shadow:0 10px 0 rgba(0,0,0,.25);border:8px solid var(--c,#3b82f6)}
@@ -56,12 +63,14 @@ h1 .l{color:#fde047}
   <canvas id="heroe" width="360" height="360"></canvas>
   <h1>Lucas's <span class="l">Monster</span> School</h1>
   <div class="sub">¡Supera los retos, huye de los Garabatos y sube hasta el piso 10!</div>
-  <input id="nombre" class="nombre" maxlength="14" placeholder="Nombre de tu tele">
+  <div class="sub" style="margin:0 0 4px">Elige tu personaje:</div>
+  <div id="elegir"></div>
+  <input id="nombre" class="nombre" maxlength="14" placeholder="Ponle nombre">
   <div>
     <button id="bJugar" class="boton">▶ Jugar</button>
     <button id="bSeguir" class="boton verde" style="display:none">Seguir</button>
   </div>
-  <div class="ayuda">🕹️ Arrastra el dedo por la pantalla para moverte · 🏃 «Correr» gasta energía · ⭐ Acércate a las pizarras y pulsa «Reto» · Con 4 retos se abre el 🛗 ascensor.<br>Si un Garabato te pilla pierdes 1 ❤️. ¡Los reyes 👑 te quitan las 3!</div>
+  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Shift</b> o <b>C</b> para correr, <b>Espacio</b> para el reto y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un Garabato te pilla pierdes 1 ❤️. ¡Los reyes 👑 te quitan las 3!</div>
 </div>
 
 <div id="reto" class="capa">
