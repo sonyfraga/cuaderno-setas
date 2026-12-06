@@ -152,12 +152,12 @@ const PERSONAJES = [
 ];
 let apagon = { nivel: 0, activo: false, fin: 0, siguiente: 0 };
 const MONSTRUOS = {
-  borron: { nombre: "Borrón", color: "#8b5cf6", vel: 2.2, vista: 5, tam: 1 },
-  chicle: { nombre: "Chicle", color: "#f472b6", vel: 1.9, vista: 7.5, tam: 1 },
-  rayajo: { nombre: "Rayajo", color: "#fb923c", vel: 2.9, vista: 4, tam: .95 },
-  pelusa: { nombre: "Pelusa", color: "#a3b1c6", vel: 2.5, vista: 5.5, tam: 1.05 },
-  rey:    { nombre: "Rey Borrón", color: "#475569", vel: 2.3, vista: 6.5, tam: 1.5, jefe: "corona" },
-  reina:  { nombre: "Reina Tachón", color: "#f87171", vel: 2.5, vista: 6, tam: 1.45, jefe: "tiara" },
+  borron: { nombre: "Mochilón", color: "#8b5cf6", vel: 2.2, vista: 5, tam: 1 },
+  chicle: { nombre: "Pegamento", color: "#f5f5f4", vel: 1.9, vista: 7.5, tam: 1 },
+  rayajo: { nombre: "Sacapuntas", color: "#fb923c", vel: 2.9, vista: 4, tam: .95 },
+  pelusa: { nombre: "Tic-Tac", color: "#e2e8f0", vel: 2.5, vista: 5.5, tam: 1.05 },
+  rey:    { nombre: "Rey Tintero", color: "#3b82f6", vel: 2.3, vista: 6.5, tam: 1.5, jefe: "corona" },
+  reina:  { nombre: "Reina Libreta", color: "#ef4444", vel: 2.5, vista: 6, tam: 1.45, jefe: "tiara" },
 };
 const PISOS = [
   null,
@@ -581,84 +581,101 @@ function dibujarAmigo(x, y, s, a, t) {
   }
   if (a.invul > 0 && Math.floor(t * 10) % 2) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.arc(x, y - s * .1, s * .4, 0, 7); ctx.fill(); }
 }
-// Garabatos: los malos. Muñecos de colores "estropeados" por tinta negra que gotea, con ojos rojos
+// Los malos: cosas del cole "estropeadas" por tinta negra que gotea, con ojos rojos y dientes
+function cuerpoMonstruo(m, x, cy, s, t) {
+  ctx.beginPath();
+  switch (m.tipo) {
+    case "borron": // mochila
+      rrect(x - s * .32, cy - s * .36, s * .64, s * .72, s * .16); break;
+    case "chicle": // bote de pegamento
+      rrect(x - s * .24, cy - s * .22, s * .48, s * .6, s * .1); ctx.rect(x - s * .1, cy - s * .38, s * .2, s * .18); break;
+    case "rayajo": // sacapuntas
+      rrect(x - s * .3, cy - s * .26, s * .6, s * .56, s * .05); break;
+    case "pelusa": // reloj de pared
+      ctx.arc(x, cy, s * .34, 0, 7); break;
+    case "rey": // tintero
+      ctx.moveTo(x - s * .12, cy - s * .38); ctx.lineTo(x + s * .12, cy - s * .38); ctx.lineTo(x + s * .12, cy - s * .26);
+      ctx.quadraticCurveTo(x + s * .36, cy - s * .22, x + s * .36, cy + s * .05); ctx.lineTo(x + s * .36, cy + s * .3);
+      ctx.quadraticCurveTo(x + s * .36, cy + s * .38, x + s * .28, cy + s * .38); ctx.lineTo(x - s * .28, cy + s * .38);
+      ctx.quadraticCurveTo(x - s * .36, cy + s * .38, x - s * .36, cy + s * .3); ctx.lineTo(x - s * .36, cy + s * .05);
+      ctx.quadraticCurveTo(x - s * .36, cy - s * .22, x - s * .12, cy - s * .26); ctx.closePath(); break;
+    case "reina": // libreta
+      rrect(x - s * .3, cy - s * .38, s * .6, s * .74, s * .05); break;
+  }
+}
+function detallesMonstruo(m, x, cy, s, t) {
+  ctx.lineWidth = s * .025; ctx.strokeStyle = "#0b0b12";
+  if (m.tipo === "borron") { ctx.fillStyle = "rgba(0,0,0,.2)"; rrect(x - s * .2, cy + s * .08, s * .4, s * .22, s * .06); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - s * .2, cy + s * .15); ctx.lineTo(x + s * .2, cy + s * .15); ctx.stroke(); ctx.fillStyle = "#facc15"; ctx.fillRect(x - s * .02, cy + s * .13, s * .04, s * .05); }
+  if (m.tipo === "chicle") { ctx.fillStyle = "#f472b6"; ctx.fillRect(x - s * .1, cy - s * .38, s * .2, s * .18); ctx.fillStyle = "#fff"; ctx.fillRect(x - s * .2, cy + s * .14, s * .4, s * .14); ctx.fillStyle = "#0b0b12"; ctx.font = `bold ${s * .08}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("COLA", x, cy + s * .24); }
+  if (m.tipo === "rayajo") { ctx.fillStyle = "#9ca3af"; ctx.fillRect(x - s * .3, cy + s * .14, s * .6, s * .08); ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.arc(x + s * .3, cy + s * .02, s * .07, -Math.PI / 2, Math.PI / 2); ctx.fill(); }
+  if (m.tipo === "pelusa") { ctx.strokeStyle = "#475569"; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * s * .28, cy + Math.sin(a) * s * .28); ctx.lineTo(x + Math.cos(a) * s * .32, cy + Math.sin(a) * s * .32); ctx.stroke(); }
+    ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .03; ctx.beginPath(); ctx.moveTo(x, cy + s * .14); ctx.lineTo(x + Math.cos(t * 3) * s * .1, cy + s * .14 + Math.sin(t * 3) * s * .1); ctx.stroke(); }
+  if (m.tipo === "rey") { ctx.fillStyle = "#1e3a8a"; ctx.fillRect(x - s * .12, cy - s * .38, s * .24, s * .1); ctx.fillStyle = "#fff"; rrect(x - s * .2, cy + s * .14, s * .4, s * .14, s * .03); ctx.fill(); ctx.fillStyle = "#0b0b12"; ctx.font = `bold ${s * .08}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("TINTA", x, cy + s * .24); }
+  if (m.tipo === "reina") { ctx.fillStyle = "#e5e7eb"; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(x - s * .3, cy - s * .3 + i * s * .13, s * .04, 0, 7); ctx.fill(); ctx.stroke(); } ctx.fillStyle = "#fff"; ctx.fillRect(x - s * .12, cy + s * .14, s * .32, s * .1); }
+}
 function dibujarMonstruo(x, y, s0, m, t) {
   const s = s0 * m.tam;
   sombra(x, y + s0 * (m.tam - 1) * .4, s);
-  const r = s * .36, cyy = y - s * .05, enfado = !!m.presa;
+  const cyy = y - s * .08, enfado = !!m.presa;
   const b = Math.sin(m.fase * 3) * s * .05;
-  // patas negras de tinta
-  ctx.fillStyle = "#0b0b12";
-  ctx.beginPath(); ctx.ellipse(x - s * .15, y + s * .33 + b, s * .09, s * .06, 0, 0, 7); ctx.ellipse(x + s * .15, y + s * .33 - b, s * .09, s * .06, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .07; ctx.lineCap = "round";
-  ctx.beginPath(); ctx.moveTo(x - s * .13, cyy + r * .7); ctx.lineTo(x - s * .15, y + s * .3 + b); ctx.moveTo(x + s * .13, cyy + r * .7); ctx.lineTo(x + s * .15, y + s * .3 - b); ctx.stroke();
-  // brazos largos con garras
-  const br = Math.sin(m.fase * 3) * s * .06;
+  // patas y brazos de tinta con garras
+  ctx.strokeStyle = "#0b0b12"; ctx.fillStyle = "#0b0b12"; ctx.lineCap = "round";
+  ctx.lineWidth = s * .06;
+  ctx.beginPath(); ctx.moveTo(x - s * .13, cyy + s * .3); ctx.lineTo(x - s * .15, y + s * .34 + b); ctx.moveTo(x + s * .13, cyy + s * .3); ctx.lineTo(x + s * .15, y + s * .34 - b); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(x - s * .16, y + s * .36 + b, s * .09, s * .05, 0, 0, 7); ctx.ellipse(x + s * .16, y + s * .36 - b, s * .09, s * .05, 0, 0, 7); ctx.fill();
+  const br = Math.sin(m.fase * 3) * s * .06, ax = s * .32;
   ctx.lineWidth = s * .05;
-  ctx.beginPath(); ctx.moveTo(x - r * .85, cyy); ctx.quadraticCurveTo(x - r * 1.35, cyy + s * .05, x - r * 1.25, cyy + s * .22 + br);
-  ctx.moveTo(x + r * .85, cyy); ctx.quadraticCurveTo(x + r * 1.35, cyy + s * .05, x + r * 1.25, cyy + s * .22 - br); ctx.stroke();
-  ctx.lineWidth = s * .025;
-  [-1, 1].forEach(lado => { const hx = x + lado * r * 1.25, hy = cyy + s * .22 + (lado < 0 ? br : -br); ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(hx, hy); ctx.lineTo(hx + lado * s * .03 + k * s * .04, hy + s * .08); } ctx.stroke(); });
-  // cuerpo de color (cada tipo con su forma)
-  ctx.fillStyle = m.color;
-  ctx.beginPath();
-  const n = 24;
-  for (let i = 0; i <= n; i++) {
-    const a = i / n * Math.PI * 2;
-    let rr = r;
-    if (m.tipo === "rayajo" || m.tipo === "reina") rr *= i % 2 ? .82 : 1.1;
-    if (m.tipo === "pelusa") rr *= 1 + Math.sin(a * 11 + t * 6) * .07;
-    if (m.tipo === "chicle") rr *= 1 + Math.sin(a * 2 + t * 2) * .06;
-    rr *= 1 + Math.sin(a * 3 + m.fase) * .03;
-    const ry = m.tipo === "borron" || m.tipo === "rey" ? 1.05 : .95;
-    ctx.lineTo(x + Math.cos(a) * rr, cyy + Math.sin(a) * rr * ry);
-  }
-  ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .025; ctx.stroke();
-  // tinta negra que cubre la cabeza y gotea
-  ctx.save(); ctx.clip();
+  ctx.beginPath(); ctx.moveTo(x - ax, cyy); ctx.quadraticCurveTo(x - ax - s * .16, cyy + s * .05, x - ax - s * .1, cyy + s * .24 + br);
+  ctx.moveTo(x + ax, cyy); ctx.quadraticCurveTo(x + ax + s * .16, cyy + s * .05, x + ax + s * .1, cyy + s * .24 - br); ctx.stroke();
+  ctx.lineWidth = s * .022;
+  [-1, 1].forEach(lado => { const hx = x + lado * (ax + s * .1), hy = cyy + s * .24 + (lado < 0 ? br : -br); ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(hx, hy); ctx.lineTo(hx + lado * s * .02 + k * s * .04, hy + s * .08); } ctx.stroke(); });
+  // cuerpo de color
+  ctx.fillStyle = m.color; cuerpoMonstruo(m, x, cyy, s, t); ctx.fill();
+  ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .03; ctx.stroke();
+  detallesMonstruo(m, x, cyy, s, t);
+  // tinta negra que le cae por la cabeza
+  ctx.save(); cuerpoMonstruo(m, x, cyy, s, t); ctx.clip();
   ctx.fillStyle = "#0b0b12";
-  ctx.beginPath(); ctx.moveTo(x - r * 1.3, cyy - r * 1.3);
+  ctx.beginPath(); ctx.moveTo(x - s * .5, cyy - s * .6);
   for (let i = 0; i <= 8; i++) {
-    const gx = x - r * 1.1 + i * r * .275, largo = (i % 3 === 0 ? .55 : i % 2 ? .1 : .3) + Math.sin(t * 2 + i + m.fase * .3) * .06;
-    ctx.lineTo(gx, cyy - r * .45); ctx.quadraticCurveTo(gx + r * .07, cyy - r * .45 + r * largo * 2, gx + r * .14, cyy - r * .45);
+    const gx = x - s * .42 + i * s * .1, largo = (i % 3 === 0 ? .2 : i % 2 ? .04 : .11) + Math.sin(t * 2 + i + m.fase * .3) * .02;
+    ctx.lineTo(gx, cyy - s * .2); ctx.quadraticCurveTo(gx + s * .025, cyy - s * .2 + s * largo * 2, gx + s * .05, cyy - s * .2);
   }
-  ctx.lineTo(x + r * 1.3, cyy - r * 1.3); ctx.closePath(); ctx.fill();
+  ctx.lineTo(x + s * .5, cyy - s * .6); ctx.closePath(); ctx.fill();
   ctx.restore();
-  // gotas que caen
   const g = (t * 1.3 + m.fase) % 1;
-  ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(x + r * .55, cyy + r * .6 + g * s * .3, s * .025, s * .04, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(x + s * .2, cyy + s * .3 + g * s * .2, s * .022, s * .035, 0, 0, 7); ctx.fill();
   // ojos: agujeros negros con luz roja
   const mira = m.presa ? Math.atan2(m.presa.y - m.y, m.presa.x - m.x) : Math.sin(t) * .5;
+  const ey = cyy - s * .08;
   [-1, 1].forEach(lado => {
-    const ex = x + lado * s * .12, ey = cyy - s * .05;
-    ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(ex, ey, s * .1, s * (lado === 1 && m.tipo === "pelusa" ? .08 : .11), 0, 0, 7); ctx.fill();
-    ctx.fillStyle = enfado ? "#ff2d2d" : "#b91c1c";
+    const ex = x + lado * s * .12;
+    ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(ex, ey, s * .09, s * .1, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = enfado ? "#ff2d2d" : "#c81e1e";
     ctx.shadowColor = "#ff0000"; ctx.shadowBlur = enfado ? s * .25 : s * .08;
-    ctx.beginPath(); ctx.arc(ex + Math.cos(mira) * s * .025, ey + Math.sin(mira) * s * .025, s * .065, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex + Math.cos(mira) * s * .02, ey + Math.sin(mira) * s * .02, s * .058, 0, 7); ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex + Math.cos(mira) * s * .035, ey + Math.sin(mira) * s * .035, s * .022, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex + Math.cos(mira) * s * .03, ey + Math.sin(mira) * s * .03, s * .02, 0, 7); ctx.fill();
   });
-  // sonrisa grande de dientes afilados
-  const ancho = enfado ? s * .2 : s * .16, alto = enfado ? s * .1 : s * .06, my = cyy + s * .14;
+  // sonrisa de dientes afilados
+  const ancho = enfado ? s * .17 : s * .14, alto = enfado ? s * .09 : s * .055, my = cyy + s * .05;
   ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.moveTo(x - ancho, my - alto * .3); ctx.quadraticCurveTo(x, my + alto * 2, x + ancho, my - alto * .3); ctx.quadraticCurveTo(x, my + alto * .4, x - ancho, my - alto * .3); ctx.fill();
   ctx.fillStyle = "#fff";
-  const nd = 6;
-  for (let i = 0; i < nd; i++) { const tx = x - ancho * .8 + i * ancho * 1.6 / nd, ty = my - alto * .1 + Math.sin(i / (nd - 1) * Math.PI) * alto * .35; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + ancho * .13, ty + alto * .55); ctx.lineTo(tx + ancho * .26, ty); ctx.fill(); }
+  for (let i = 0; i < 6; i++) { const tx = x - ancho * .8 + i * ancho * 1.6 / 6, ty = my - alto * .1 + Math.sin(i / 5 * Math.PI) * alto * .35; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + ancho * .13, ty + alto * .55); ctx.lineTo(tx + ancho * .26, ty); ctx.fill(); }
   // corona o tiara de los reyes
   if (m.jefe === "corona") {
     ctx.fillStyle = "#facc15"; ctx.beginPath();
-    const cy0 = cyy - r * .9; ctx.moveTo(x - s * .2, cy0); ctx.lineTo(x - s * .2, cy0 - s * .16); ctx.lineTo(x - s * .1, cy0 - s * .07); ctx.lineTo(x, cy0 - s * .2); ctx.lineTo(x + s * .1, cy0 - s * .07); ctx.lineTo(x + s * .2, cy0 - s * .16); ctx.lineTo(x + s * .2, cy0); ctx.fill();
+    const cy0 = cyy - s * .38; ctx.moveTo(x - s * .16, cy0); ctx.lineTo(x - s * .16, cy0 - s * .16); ctx.lineTo(x - s * .08, cy0 - s * .07); ctx.lineTo(x, cy0 - s * .2); ctx.lineTo(x + s * .08, cy0 - s * .07); ctx.lineTo(x + s * .16, cy0 - s * .16); ctx.lineTo(x + s * .16, cy0); ctx.fill();
     ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(x, cy0 - s * .05, s * .03, 0, 7); ctx.fill();
   } else if (m.jefe === "tiara") {
-    ctx.strokeStyle = "#f9a8d4"; ctx.lineWidth = s * .04; ctx.beginPath(); ctx.arc(x, cyy - r * .6, s * .2, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-    estrella(x, cyy - r * .6 - s * .22, s * .07, "#f9a8d4", 0);
+    ctx.strokeStyle = "#f9a8d4"; ctx.lineWidth = s * .04; ctx.beginPath(); ctx.arc(x, cyy - s * .3, s * .2, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    estrella(x, cyy - s * .52, s * .07, "#f9a8d4", 0);
   }
-  if (m.para > 0) { ctx.font = `bold ${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("😵", x, cyy - r - s * .15); }
+  if (m.para > 0) { ctx.font = `bold ${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("😵", x, cyy - s * .5); }
 }
 // solo los ojos rojos, para que se vean en los apagones
 function ojosEnLaOscuridad(x, y, s0, m) {
-  const s = s0 * m.tam, cyy = y - s * .05;
+  const s = s0 * m.tam, cyy = y - s * .11;
   ctx.fillStyle = "#ff2d2d"; ctx.shadowColor = "#ff0000"; ctx.shadowBlur = s * .3;
   ctx.beginPath(); ctx.arc(x - s * .12, cyy - s * .05, s * .06, 0, 7); ctx.arc(x + s * .12, cyy - s * .05, s * .06, 0, 7); ctx.fill();
   ctx.shadowBlur = 0;
