@@ -13,6 +13,22 @@ const ASIGNATURAS = {
 
 const PREGUNTAS = {
   lengua: [
+    ["¿Qué palabra es sinónimo de «bonito»?", "Precioso", "Feo", "Grande", "Rápido"],
+    ["¿Qué palabra es sinónimo de «empezar»?", "Comenzar", "Terminar", "Parar", "Salir"],
+    ["¿Qué palabra es sinónimo de «enorme»?", "Gigante", "Diminuto", "Corto", "Bajo"],
+    ["¿Qué palabra es sinónimo de «rápido»?", "Veloz", "Lento", "Tranquilo", "Pesado"],
+    ["¿Qué palabra es sinónimo de «cara»?", "Rostro", "Mano", "Pelo", "Pie"],
+    ["¿Qué palabra es sinónimo de «hablar»?", "Charlar", "Callar", "Escuchar", "Dormir"],
+    ["¿Qué palabra es sinónimo de «cansado»?", "Agotado", "Descansado", "Contento", "Despierto"],
+    ["«Feliz» y «alegre» son…", "Sinónimos", "Antónimos", "Verbos", "Onomatopeyas"],
+    ["«Frío» y «caliente» son…", "Antónimos", "Sinónimos", "Sujetos", "Onomatopeyas"],
+    ["¿Cuál es el antónimo de «día»?", "Noche", "Tarde", "Sol", "Mañana"],
+    ["¿Cuál es el antónimo de «lleno»?", "Vacío", "Completo", "Grande", "Mucho"],
+    ["¿Cuál es el antónimo de «limpio»?", "Sucio", "Lavado", "Blanco", "Nuevo"],
+    ["¿Cuál es el antónimo de «ganar»?", "Perder", "Jugar", "Vencer", "Correr"],
+    ["¿Cuál es el antónimo de «encender»?", "Apagar", "Prender", "Abrir", "Subir"],
+    ["¿Cuál es el antónimo de «rápido»?", "Lento", "Veloz", "Ligero", "Fuerte"],
+    ["¿Cuál es el antónimo de «duro»?", "Blando", "Fuerte", "Pesado", "Firme"],
     ["¿Qué palabra es una onomatopeya?", "¡Guau!", "Perro", "Correr", "Bonito"],
     ["«Tic-tac» es la onomatopeya de…", "Un reloj", "Un gato", "La lluvia", "Un coche"],
     ["«¡Miau!» es la onomatopeya de…", "Un gato", "Un perro", "Una vaca", "Un pato"],
@@ -60,7 +76,6 @@ const PREGUNTAS = {
     ["¿Qué palabra es un verbo?", "Cantar", "Canción", "Cantante", "Bonita"],
     ["¿Cómo se escribe bien?", "Guitarra", "Gitarra", "Gütarra", "Jitarra"],
     ["¿Cómo se escribe bien?", "Pingüino", "Pinguino", "Pinjüino", "Pingüíno"],
-    ["Antes de «p» y «b» se escribe…", "m", "n", "ñ", "r"],
   ],
   cuerpo: [
     ["¿Qué órgano bombea la sangre?", "El corazón", "El estómago", "Los pulmones", "El cerebro"],
@@ -289,8 +304,16 @@ function preguntaMates() {
     while (s.size < 4 && i++ < 50) { const d = r(1, cerca) * (Math.random() < .5 ? -1 : 1); if (bien + d >= 0) s.add(bien + d); }
     return [...s].map(String);
   };
-  // las sumas y restas llevando salen más a menudo
-  const tipo = elegirTipo();
+  return preguntaMatesTipo(elegirTipo());
+}
+function preguntaMatesTipo(tipo) {
+  const r = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const opciones = (bien, cerca) => {
+    const s = new Set([bien]);
+    let i = 0;
+    while (s.size < 4 && i++ < 50) { const d = r(1, cerca) * (Math.random() < .5 ? -1 : 1); if (bien + d >= 0) s.add(bien + d); }
+    return [...s].map(String);
+  };
   let q, bien;
   switch (tipo) {
     case 0: { // suma llevando
@@ -317,12 +340,14 @@ function preguntaMates() {
     case 10: { const ops = [["Media hora", "30 minutos", ["15 minutos", "60 minutos", "50 minutos"]], ["Una hora", "60 minutos", ["30 minutos", "100 minutos", "24 minutos"]], ["Un cuarto de hora", "15 minutos", ["25 minutos", "30 minutos", "4 minutos"]], ["Un metro", "100 centímetros", ["10 centímetros", "1000 centímetros", "50 centímetros"]], ["Un kilo", "1000 gramos", ["100 gramos", "10 gramos", "500 gramos"]], ["Un euro", "100 céntimos", ["10 céntimos", "50 céntimos", "1000 céntimos"]]]; const [a, b, m] = ops[r(0, ops.length - 1)]; return [`${a} son…`, b, ...m]; }
     case 16: case 17: return preguntaReloj("es");
     case 18: case 19: return preguntaEuros();
+    case 20: case 21: return problemaLargo();
     default: { const a = r(10, 99), b = r(10, 99); if (a === b) return preguntaMates(); return [`¿Qué número es mayor?`, String(Math.max(a, b)), String(Math.min(a, b))]; }
   }
 }
 
 function elegirTipo() {
-  const bolsa = [0, 0, 1, 1, 12, 13, 14, 15, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 16, 17, 18, 18, 19];
+  // sin divisiones (4 y 7): aún no las han dado
+  const bolsa = [0, 0, 1, 1, 12, 13, 14, 15, 2, 3, 5, 6, 8, 9, 10, 11, 16, 16, 17, 18, 18, 19, 20, 21];
   return bolsa[Math.floor(Math.random() * bolsa.length)];
 }
 // respuestas incorrectas típicas: olvidarse de lo que se lleva
@@ -382,6 +407,74 @@ function preguntaEuros() {
     case 3: { const p = r(2, 9) * 50, n = r(2, 4); return [`Un cromo cuesta ${eur(p)}. ¿Cuánto cuestan ${n} cromos?`, ...opc(p * n, 50)]; }
     default: { const b = [5, 10, 20][r(0, 2)]; return [`¿Cuántos céntimos hay en ${b} euros?`, String(b * 100), String(b * 10), String(b * 1000), String(b + 100)]; }
   }
+}
+
+// ---- problemas de dos pasos ----
+function problemaLargo() {
+  const r = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const nombres = ["Pedro", "Lucía", "Lucas", "Martina", "Hugo", "Sara", "Leo", "Vera"], n = nombres[r(0, 7)];
+  const t = r(0, 5);
+  let q, bien;
+  if (t === 0) { const a = r(4, 12), b = r(3, 10), c = r(1, a - 1); bien = a + b - c; q = `${n} tiene ${a} manzanas y ${b} peras. Si se le pudren ${c} manzanas, ¿cuántas piezas de fruta le quedan?`; }
+  else if (t === 1) { const a = r(10, 30), b = r(5, 15), c = r(3, 12); bien = a - b + c; q = `En el autobús van ${a} personas. En una parada bajan ${b} y suben ${c}. ¿Cuántas personas van ahora?`; }
+  else if (t === 2) { const c = r(3, 6), p = r(4, 8), d = r(2, 9); bien = c * p - d; q = `${n} compra ${c} paquetes de ${p} cromos y regala ${d}. ¿Cuántos cromos le quedan?`; }
+  else if (t === 3) { const a = r(12, 40), b = r(5, 20); bien = a + a + b; q = `${n} lee ${a} páginas el lunes, las mismas el martes, y ${b} el miércoles. ¿Cuántas páginas ha leído en total?`; }
+  else if (t === 4) { const e = r(3, 6), g = r(2, 5), x = r(1, e * g - 1); bien = e * g - x; q = `En clase hay ${e} mesas con ${g} niños en cada una. Hoy faltan ${x}. ¿Cuántos niños hay hoy en clase?`; }
+  else { const a = r(20, 50), b = r(2, 5); bien = a * b + r(0, 0); const q2 = r(5, 15); bien = a * b - q2; q = `Una caja tiene ${a} galletas. Compramos ${b} cajas y nos comemos ${q2}. ¿Cuántas galletas quedan?`; }
+  const s = new Set([bien]); let k = 1; while (s.size < 4) { const v = bien + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * r(1, 3); if (v >= 0) s.add(v); k++; }
+  return [q, ...[...s].map(String)];
+}
+// ---- ejercicio de 5 cuentas: sumas y restas llevando y problemas largos ----
+function sacarCuenta() {
+  const tipos = [0, 1, 12, 13, 2, 3];
+  let p;
+  if (Math.random() < .25) p = problemaLargo();
+  else { const t = tipos[Math.floor(Math.random() * tipos.length)]; p = preguntaMatesTipo(t); }
+  const [texto, bien, ...malas] = p;
+  return { asig: "mates", texto, opciones: [bien, ...malas].sort(() => Math.random() - .5), bien };
+}
+// ---- unir parejas ----
+const UNIR = {
+  lengua: [
+    { titulo: "Une cada palabra con su contrario (antónimo)", pares: [["alto", "bajo"], ["grande", "pequeño"], ["frío", "caliente"], ["día", "noche"], ["abrir", "cerrar"], ["rápido", "lento"], ["alegre", "triste"], ["lleno", "vacío"], ["limpio", "sucio"], ["encender", "apagar"], ["entrar", "salir"], ["mucho", "poco"], ["duro", "blando"], ["ganar", "perder"]] },
+    { titulo: "Une cada palabra con su sinónimo (significa lo mismo)", pares: [["contento", "alegre"], ["rápido", "veloz"], ["bonito", "precioso"], ["empezar", "comenzar"], ["cara", "rostro"], ["enorme", "gigante"], ["coger", "agarrar"], ["hablar", "charlar"], ["mirar", "observar"], ["cansado", "agotado"]] },
+    { titulo: "Une cada animal con su onomatopeya", pares: [["perro", "guau"], ["gato", "miau"], ["vaca", "muuu"], ["pato", "cuac"], ["gallo", "quiquiriquí"], ["oveja", "beee"], ["rana", "croac"], ["pollito", "pío pío"]] },
+  ],
+  ingles: [
+    { titulo: "Match the English word with its meaning", pares: [["dog", "perro"], ["cat", "gato"], ["red", "rojo"], ["happy", "feliz"], ["sad", "triste"], ["hand", "mano"], ["head", "cabeza"], ["book", "libro"], ["apple", "manzana"], ["school", "escuela"], ["under", "debajo"], ["on", "encima"], ["in", "dentro"], ["angry", "enfadado"], ["tired", "cansado"]] },
+    { titulo: "Match the days and months", pares: [["Monday", "lunes"], ["Tuesday", "martes"], ["Wednesday", "miércoles"], ["Thursday", "jueves"], ["Friday", "viernes"], ["Saturday", "sábado"], ["Sunday", "domingo"], ["January", "enero"], ["March", "marzo"], ["July", "julio"], ["October", "octubre"]] },
+  ],
+  catalan: [
+    { titulo: "Uneix cada paraula catalana amb el castellà", pares: [["gos", "perro"], ["gat", "gato"], ["poma", "manzana"], ["taula", "mesa"], ["cadira", "silla"], ["vermell", "rojo"], ["groc", "amarillo"], ["dilluns", "lunes"], ["ocell", "pájaro"], ["aigua", "agua"], ["mà", "mano"], ["cap", "cabeza"], ["hivern", "invierno"], ["estiu", "verano"]] },
+  ],
+  cuerpo: [
+    { titulo: "Une cada órgano con lo que hace", pares: [["corazón", "bombea la sangre"], ["pulmones", "respirar"], ["estómago", "digerir la comida"], ["cerebro", "pensar y mandar"], ["ojos", "ver"], ["oídos", "oír"], ["nariz", "oler"], ["lengua", "saborear"], ["músculos", "mover el cuerpo"], ["riñones", "limpiar la sangre"]] },
+  ],
+  naturales: [
+    { titulo: "Une cada animal con su grupo", grupos: [["mamífero", ["perro", "delfín", "caballo", "murciélago"]], ["ave", ["águila", "gallina", "pingüino", "loro"]], ["anfibio", ["rana", "sapo", "salamandra"]], ["reptil", ["lagartija", "serpiente", "tortuga", "cocodrilo"]], ["pez", ["trucha", "tiburón", "sardina", "salmón"]]] },
+    { titulo: "Une cada parte con su aparato", grupos: [["aparato digestivo", ["estómago", "intestino", "esófago"]], ["aparato respiratorio", ["pulmones", "tráquea"]], ["aparato circulatorio", ["corazón", "venas", "arterias"]], ["aparato locomotor", ["huesos", "músculos"]], ["aparato excretor", ["riñones", "vejiga"]]] },
+  ],
+  musica: [
+    { titulo: "Une cada nota con la que va después", pares: [["do", "re"], ["re", "mi"], ["mi", "fa"], ["fa", "sol"], ["sol", "la"], ["la", "si"]] },
+    { titulo: "Une cada figura con lo que dura", pares: [["redonda", "4 tiempos"], ["blanca", "2 tiempos"], ["negra", "1 tiempo"], ["corchea", "medio tiempo"]] },
+  ],
+  sociales: [
+    { titulo: "Une cada cosa con lo que es", pares: [["Zaragoza", "capital de Aragón"], ["Ebro", "río"], ["Aneto", "montaña"], ["Sol", "estrella"], ["Luna", "satélite"], ["brújula", "marca el norte"], ["alcalde", "dirige el ayuntamiento"], ["Huesca", "provincia"], ["mapa", "dibujo visto desde arriba"]] },
+  ],
+  mates: [{ titulo: "Une cada multiplicación con su resultado", mates: true }],
+};
+function sacarUnir(asig) {
+  const lista = UNIR[asig], u = lista[Math.floor(Math.random() * lista.length)];
+  let pares;
+  if (u.grupos) pares = u.grupos.map(([g, animales]) => [animales[Math.floor(Math.random() * animales.length)], g]);
+  else if (u.mates) {
+    const usados = new Set(); pares = [];
+    while (pares.length < 5) { const a = 2 + Math.floor(Math.random() * 9), b = 2 + Math.floor(Math.random() * 9); if (usados.has(a * b)) continue; usados.add(a * b); pares.push([`${a} × ${b}`, String(a * b)]); }
+  } else {
+    const derechas = new Set(); pares = [];
+    for (const p of u.pares.slice().sort(() => Math.random() - .5)) { if (pares.length >= 5) break; if (derechas.has(p[1])) continue; derechas.add(p[1]); pares.push(p); }
+  }
+  return { titulo: u.titulo, pares: pares.sort(() => Math.random() - .5).slice(0, 5) };
 }
 
 // Devuelve {asig, texto, opciones:[...], bien:"..."}

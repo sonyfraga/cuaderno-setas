@@ -181,6 +181,7 @@ function nuevoHeroe() {
 function empezarPiso() {
   const inicio = generarPiso();
   heroe.x = ascensor.x; heroe.y = ascensor.y + .15; heroe.invul = 0;
+  heroe.vidas = Math.max(3, heroe.vidas);
   amigos = PERSONAJES.filter(a => a.tipo !== heroe.tipo).slice(0, 3).map((a, i) => ({ ...a, x: ascensor.x + [-1, 1, 0][i], y: ascensor.y + [1, 1, 1.8][i], vidas: 3, invul: 0, fuera: false, meta: null, paso: null, pensar: 0, dir: 1, fase: Math.random() * 6 }));
   amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y + .5; } });
   apagon = { nivel: 0, activo: false, fin: 0, siguiente: reloj + rnd(15, 30) };
@@ -401,9 +402,21 @@ function abrirReto() {
   if (estado !== "jugando") return;
   const p = pizarras.filter(p => !p.hecha && p.espera <= 0 && dist(p, heroe) < 1.3).sort((a, b) => dist(a, heroe) - dist(b, heroe))[0];
   if (!p) return;
-  retoActual = { piz: p, preg: sacarPregunta(p.asig), resuelto: false };
+  // tipo de reto: pregunta, ejercicio de varias seguidas, o unir parejas
+  const tirada = Math.random();
   estado = "reto";
-  pintarReto();
+  if (tirada < .3 && UNIR[p.asig]) {
+    retoActual = { piz: p, unir: sacarUnir(p.asig), resuelto: false, sel: null, errores: 0, hechas: 0 };
+    retoActual.preg = { asig: p.asig, texto: retoActual.unir.titulo, opciones: retoActual.unir.pares.map(x => x[0] + ", " + x[1]), bien: "" };
+    pintarUnir();
+  } else if (tirada < .6) {
+    const total = p.asig === "mates" ? 5 : 3;
+    retoActual = { piz: p, serie: { n: 0, total, bien: 0, necesita: total - 1 }, resuelto: false };
+    siguienteSerie();
+  } else {
+    retoActual = { piz: p, preg: sacarPregunta(p.asig), resuelto: false };
+    pintarReto();
+  }
   $("reto").classList.add("ver");
   $("bReto").style.display = "none";
 }
@@ -434,21 +447,76 @@ function responder(b, o) {
   if (retoActual.resuelto) return;
   retoActual.resuelto = true;
   if (retoActual.examen) return responderExamen(b, o);
-  const { preg, piz } = retoActual;
+  const { preg } = retoActual;
   const botones = [...$("rOps").children];
-  if (o === preg.bien) {
-    b.classList.add("bien"); $("rMsg").textContent = "¡Muy bien! 🎉"; $("rMsg").style.color = "#16a34a"; SON.bien();
-    piz.hecha = true; retosHechos++;
-    setTimeout(() => {
-      cerrarReto();
-      if (retosHechos >= pizarras.length) { ascensor.abierto = true; SON.ascensor(); avisar("🛗 ¡El ascensor está abierto! Vuelve corriendo a él", 3000); }
-      else darPremio(`⭐ Reto ${retosHechos} de ${pizarras.length}`);
-    }, 1100);
+  const bien = o === preg.bien;
+  if (bien) { b.classList.add("bien"); $("rMsg").textContent = "¡Muy bien! 🎉"; $("rMsg").style.color = "#16a34a"; SON.bien(); }
+  else { b.classList.add("mal"); botones.find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); }
+  if (retoActual.serie) {
+    const se = retoActual.serie; se.n++; if (bien) se.bien++;
+    return setTimeout(() => {
+      if (se.n < se.total) return siguienteSerie();
+      if (se.bien >= se.necesita) retoSuperado(`¡Ejercicio superado! ${se.bien} de ${se.total} ✅`);
+      else retoFallado(`Has acertado ${se.bien} de ${se.total}. Necesitas ${se.necesita}.`);
+    }, bien ? 800 : 1900);
+  }
+  if (bien) retoSuperado(); else retoFallado();
+}
+function retoSuperado(txt) {
+  const { piz } = retoActual;
+  piz.hecha = true; retosHechos++;
+  if (txt) { $("rMsg").textContent = txt; $("rMsg").style.color = "#16a34a"; SON.bien(); }
+  setTimeout(() => {
+    cerrarReto();
+    if (retosHechos >= pizarras.length) { ascensor.abierto = true; SON.ascensor(); avisar("🛗 ¡El ascensor está abierto! Vuelve corriendo a él", 3000); }
+    else darPremio(`⭐ Reto ${retosHechos} de ${pizarras.length}`);
+  }, txt ? 1600 : 1100);
+}
+function retoFallado(txt) {
+  retoActual.piz.espera = 4;
+  if (txt) { $("rMsg").textContent = txt; $("rMsg").style.color = "#dc2626"; SON.mal(); }
+  setTimeout(() => { cerrarReto(); avisar("Prueba otra vez dentro de un momento ⏳", 1800); }, txt ? 2300 : 2300);
+}
+// ejercicio: varias preguntas seguidas
+function siguienteSerie() {
+  const se = retoActual.serie, asig = retoActual.piz.asig;
+  retoActual.preg = asig === "mates" ? sacarCuenta() : sacarPregunta(asig);
+  retoActual.resuelto = false;
+  pintarReto();
+  $("rAsig").textContent = `${ASIGNATURAS[asig].nombre} · Ejercicio ${se.n + 1} de ${se.total} · ✅ ${se.bien}`;
+}
+// unir con flechas: tocar una palabra de la izquierda y luego su pareja de la derecha
+function pintarUnir() {
+  const u = retoActual.unir, a = ASIGNATURAS[retoActual.piz.asig];
+  $("tarjeta").style.setProperty("--c", a.color);
+  $("rIc").textContent = a.icono; $("rAsig").textContent = a.nombre + " · Une las parejas";
+  $("rTexto").textContent = u.titulo; $("rMsg").textContent = "Toca una de la izquierda y luego su pareja"; $("rMsg").style.color = "#6b7280";
+  const ops = $("rOps"); ops.innerHTML = "";
+  const izq = u.pares.map(x => x[0]).sort(() => Math.random() - .5), der = u.pares.map(x => x[1]).sort(() => Math.random() - .5);
+  for (let i = 0; i < izq.length; i++) {
+    [[izq[i], "i"], [der[i], "d"]].forEach(([txt, lado]) => {
+      const b = document.createElement("button"); b.textContent = txt; b.dataset.lado = lado; b.style.minHeight = "54px"; b.style.padding = "8px";
+      b.onclick = () => tocarUnir(b);
+      ops.appendChild(b);
+    });
+  }
+}
+function tocarUnir(b) {
+  const r = retoActual;
+  if (r.resuelto || b.disabled) return;
+  if (b.dataset.lado === "i") { [...$("rOps").children].forEach(x => x.style.outline = ""); r.sel = b; b.style.outline = "4px solid #6366f1"; return; }
+  if (!r.sel) { $("rMsg").textContent = "Primero toca una palabra de la izquierda 👈"; return; }
+  const par = r.unir.pares.find(x => x[0] === r.sel.textContent);
+  if (par[1] === b.textContent) {
+    [r.sel, b].forEach(x => { x.classList.add("bien"); x.disabled = true; x.style.outline = ""; });
+    const color = ["#fde68a", "#bfdbfe", "#fbcfe8", "#ddd6fe", "#bbf7d0"][r.hechas % 5];
+    r.sel.style.background = b.style.background = color;
+    r.hechas++; r.sel = null; bip(660 + r.hechas * 80, .12, "triangle", .15);
+    if (r.hechas === r.unir.pares.length) { r.resuelto = true; if (r.errores <= 2) retoSuperado(`¡Todas unidas! ${r.errores ? "Fallos: " + r.errores : "¡Sin fallos!"} 🎉`); else retoFallado(`Las has unido, pero con ${r.errores} fallos. Puedes tener 2 como mucho.`); }
   } else {
-    b.classList.add("mal"); botones.find(x => x.textContent === preg.bien).classList.add("bien");
-    $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal();
-    piz.espera = 4;
-    setTimeout(() => { cerrarReto(); avisar("Prueba otra vez dentro de un momento ⏳", 1800); }, 2300);
+    r.errores++; b.classList.add("mal"); SON.mal();
+    $("rMsg").textContent = `¡Esa no es! Fallos: ${r.errores}`; $("rMsg").style.color = "#dc2626";
+    setTimeout(() => b.classList.remove("mal"), 600);
   }
 }
 // ---------- examen de conocimientos cada 5 pisos: si se aprueba, punto de control ----------
