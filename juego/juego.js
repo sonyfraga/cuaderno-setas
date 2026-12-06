@@ -288,7 +288,7 @@ function actualizar(dt) {
   h.andando = l > .15 && !enReto;
   if (h.andando) { mover(h, vx * v, vy * v, dt); if (Math.abs(vx) > .1) h.dir = Math.sign(vx); h.fase += dt * v * 4; }
   // premios del suelo
-  premiosSuelo = premiosSuelo.filter(p => { if (dist(p, h) < .7) { darPremio("¡Has encontrado un regalo!"); return false; } return true; });
+  premiosSuelo = premiosSuelo.filter(p => { if (dist(p, h) < .7) { sumar(25); darPremio("¡Has encontrado un regalo!"); return false; } return true; });
   // ascensor
   if (ascensor.abierto && !enReto && dist(h, ascensor) < .8) { subirAscensor(); return; }
   // botón de reto
@@ -465,6 +465,7 @@ function responder(b, o) {
 function retoSuperado(txt) {
   const { piz } = retoActual;
   piz.hecha = true; retosHechos++;
+  sumar(retoActual.serie || retoActual.unir ? 200 : 100);
   if (txt) { $("rMsg").textContent = txt; $("rMsg").style.color = "#16a34a"; SON.bien(); }
   setTimeout(() => {
     cerrarReto();
@@ -546,7 +547,7 @@ function responderExamen(b, o) {
 }
 function finExamen() {
   const aprobado = examen.bien >= EX_APROBAR, siguiente = piso + 1;
-  if (aprobado) { LS.set("control", siguiente); SON.ascensor(); }
+  if (aprobado) { LS.set("control", siguiente); SON.ascensor(); sumar(500); }
   $("tarjeta").style.setProperty("--c", aprobado ? "#22c55e" : "#f59e0b");
   $("rIc").textContent = aprobado ? "🏅" : "📝"; $("rAsig").textContent = "Examen de conocimientos";
   $("rTexto").innerHTML = aprobado
@@ -581,7 +582,7 @@ function subirAscensor() {
   if (piso >= 10) return ganar();
   if (piso % 5 === 0 && !examen) return empezarExamen();
   examen = null;
-  piso++;
+  piso++; sumar(300);
   heroe.invul = 0;
   empezarPiso();
 }
@@ -593,15 +594,51 @@ function perder(m) {
   $("bOtra").textContent = control > 1 ? `Volver al piso ${control} 🚩` : "Volver a empezar";
   const mejor = Math.max(LS.get("mejor", 0), piso); LS.set("mejor", mejor);
   $("fin").classList.add("ver"); mostrarBotones(false);
+  pedirRecord();
 }
 function ganar() {
   estado = "fin"; estadoFin = "ganar"; LS.set("control", 1); $("bOtra").textContent = "Volver a empezar";
   LS.set("piso", 1); LS.set("vidas", 3); LS.set("mejor", 10); LS.set("ganado", LS.get("ganado", 0) + 1);
+  sumar(2000);
   $("finTexto").innerHTML = `<h1>🏆 ¡HAS GANADO! 🏆</h1><div class="sub">¡${heroe.nombre} ha superado los 10 pisos y ha escapado de los Garabatos!<br>¡Eres un campeón de los retos! 🎉</div>`;
   $("fin").classList.add("ver"); mostrarBotones(false);
+  pedirRecord();
   confeti = Array.from({ length: 160 }, () => ({ x: Math.random() * W, y: -Math.random() * H, v: 60 + Math.random() * 120, c: elegir(["#fde047", "#f472b6", "#60a5fa", "#4ade80", "#fb923c"]), r: Math.random() * 6 }));
 }
 let confeti = [], oscuro = null;
+
+// ---------- récords (se guardan en este aparato) ----------
+let puntos = 0;
+function sumar(n) { puntos += n; }
+const records = () => LS.get("records", []);
+function tablaRecords(resaltar) {
+  const r = records();
+  if (!r.length) return `<div class="tabla" style="text-align:center">Todavía no hay récords. ¡Sé el primero! 🚀</div>`;
+  return `<div class="tabla">` + r.map((x, i) => `<div class="f${i === resaltar ? " yo" : ""}"><span>${["🥇", "🥈", "🥉"][i] || (i + 1) + "."}</span><b>${x.ini}</b><span>Piso ${x.piso}${x.gano ? " 🏆" : ""}</span><span style="text-align:right"><b>${x.pts}</b></span></div>`).join("") + `</div>`;
+}
+function pedirRecord() {
+  $("aviso").style.display = "none"; clearTimeout(avisoT);
+  const r = records(), cabe = puntos > 0 && (r.length < 10 || puntos > r[r.length - 1].pts);
+  const zona = $("finRecord");
+  if (!cabe) { zona.innerHTML = `<div class="sub">Puntos: <b>${puntos}</b></div>` + tablaRecords(-1); return; }
+  zona.innerHTML = `<div class="sub" style="margin-top:6px">🌟 ¡NUEVO RÉCORD! <b>${puntos}</b> puntos<br>Escribe tus iniciales:</div>
+    <input id="ini" class="iniciales" maxlength="3" autocomplete="off"> <button id="bGuardarRec" class="boton verde" style="font-size:22px;padding:10px 22px">Guardar</button>`;
+  $("bOtra").style.display = "none";
+  const ini = $("ini"); ini.value = (LS.get("ultIni", "") || "").slice(0, 3);
+  setTimeout(() => ini.focus(), 100);
+  const guardar = () => {
+    const txt = (ini.value || "???").toUpperCase().replace(/[^A-ZÑÇ0-9]/g, "").padEnd(3, "·").slice(0, 3);
+    LS.set("ultIni", txt);
+    const lista = records().concat([{ ini: txt, pts: puntos, piso, gano: estadoFin === "ganar", fecha: Date.now() }]).sort((a, b) => b.pts - a.pts).slice(0, 10);
+    LS.set("records", lista);
+    const yo = lista.findIndex(x => x.ini === txt && x.pts === puntos);
+    zona.innerHTML = tablaRecords(yo);
+    $("bOtra").style.display = "inline-block";
+    SON.premio();
+  };
+  $("bGuardarRec").onclick = guardar;
+  ini.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") guardar(); });
+}
 
 // ---------- avisos ----------
 let avisoT = null;
@@ -935,6 +972,7 @@ function hud(t) {
   let corazones = ""; for (let i = 0; i < Math.max(3, h.vidas); i++) corazones += i < h.vidas ? "❤️" : "🤍";
   ctx.fillText(corazones, 20, 32);
   ctx.font = "bold 20px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(`Piso ${piso}/10`, 200, 32);
+  ctx.font = "bold 16px sans-serif"; ctx.fillStyle = "#fde047"; ctx.fillText(`${puntos} pts`, 232, 59);
   // energía
   ctx.fillStyle = "#334155"; rrect(20, 52, 180, 14, 7); ctx.fill();
   ctx.fillStyle = h.energia < 25 ? "#f87171" : "#facc15"; rrect(20, 52, 180 * h.energia / 200, 14, 7); ctx.fill();
@@ -972,7 +1010,7 @@ function jugar(desde) {
   const n = $("nombre").value.trim(); if (n) LS.set("nombre", n);
   examen = null; $("rSalir").style.visibility = "visible";
   heroe = nuevoHeroe();
-  piso = desde || 1;
+  piso = desde || 1; puntos = 0; $("finRecord").innerHTML = ""; $("bOtra").style.display = "inline-block";
   if (desde) heroe.vidas = Math.max(1, LS.get("vidas", 3));
   confeti = [];
   $("portada").classList.remove("ver"); $("fin").classList.remove("ver");
@@ -983,6 +1021,8 @@ function jugar(desde) {
 function pausar() { if (estado !== "jugando") return; estado = "pausa"; $("pausa").classList.add("ver"); }
 $("bJugar").onclick = () => { LS.set("control", 1); jugar(0); };
 $("bSeguir").onclick = () => jugar(LS.get("piso", 1));
+$("bRecords").onclick = () => { $("tablaRecords").innerHTML = tablaRecords(-1); $("records").classList.add("ver"); };
+$("bVolverRec").onclick = () => $("records").classList.remove("ver");
 $("bOtra").onclick = () => jugar(LS.get("control", 1) > 1 && estadoFin === "perder" ? LS.get("control", 1) : 0);
 $("bPausa").onclick = pausar;
 $("bContinuar").onclick = () => { $("pausa").classList.remove("ver"); estado = "jugando"; antes = performance.now(); };
