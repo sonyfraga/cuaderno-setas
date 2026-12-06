@@ -13,6 +13,26 @@ const ASIGNATURAS = {
 
 const PREGUNTAS = {
   lengua: [
+    ["¿Qué palabra es una onomatopeya?", "¡Guau!", "Perro", "Correr", "Bonito"],
+    ["«Tic-tac» es la onomatopeya de…", "Un reloj", "Un gato", "La lluvia", "Un coche"],
+    ["«¡Miau!» es la onomatopeya de…", "Un gato", "Un perro", "Una vaca", "Un pato"],
+    ["«¡Muuu!» es la onomatopeya de…", "Una vaca", "Una oveja", "Un caballo", "Un cerdo"],
+    ["«¡Ring, ring!» suena como…", "Un teléfono o un timbre", "Un perro", "El viento", "Una gallina"],
+    ["«¡Achís!» es el ruido de…", "Un estornudo", "Una puerta", "Un tambor", "Un pájaro"],
+    ["En «Mi hermana canta», ¿quién es el sujeto?", "Mi hermana", "Canta", "Mi", "Ninguno"],
+    ["En «Los niños juegan en el parque», ¿cuál es el sujeto?", "Los niños", "Juegan", "En el parque", "El parque"],
+    ["En «El gato duerme en el sofá», ¿cuál es el sujeto?", "El gato", "Duerme", "En el sofá", "El sofá"],
+    ["El sujeto de una oración es…", "Quien hace la acción", "La acción", "El lugar", "Un adjetivo"],
+    ["En «Lucas come una manzana», ¿cuál es el verbo?", "Come", "Lucas", "Manzana", "Una"],
+    ["«Ayer jugué al fútbol». ¿En qué tiempo está el verbo?", "Pasado", "Presente", "Futuro", "No tiene verbo"],
+    ["«Mañana iré a la piscina». ¿En qué tiempo está el verbo?", "Futuro", "Pasado", "Presente", "No tiene verbo"],
+    ["«Ahora leo un cuento». ¿En qué tiempo está el verbo?", "Presente", "Pasado", "Futuro", "No tiene verbo"],
+    ["¿Cuál es el verbo en pasado?", "Saltó", "Salta", "Saltará", "Saltar"],
+    ["¿Cuál de estas palabras es un adjetivo?", "Valiente", "Valentía", "Correr", "Casa"],
+    ["En «Un perro grande y peludo», ¿cuántos adjetivos hay?", "2", "1", "3", "0"],
+    ["¿Qué adjetivo va bien con «la sopa»?", "Caliente", "Caliento", "Calentar", "Calor"],
+    ["El adjetivo sirve para…", "Decir cómo es algo", "Decir una acción", "Decir un nombre", "Preguntar"],
+    ["«Corremos», ¿quién lo hace?", "Nosotros", "Yo", "Ellos", "Tú"],
     ["¿Qué palabra es un sinónimo de «contento»?", "Alegre", "Triste", "Cansado", "Enfadado"],
     ["¿Qué palabra es lo contrario (antónimo) de «alto»?", "Bajo", "Grande", "Largo", "Gordo"],
     ["¿Qué palabra es lo contrario de «abrir»?", "Cerrar", "Entrar", "Subir", "Correr"],
@@ -199,6 +219,37 @@ const PREGUNTAS = {
     ["Com es diu «mamá» en català?", "Mare", "Pare", "Avi", "Germà"],
   ],
   ingles: [
+    ["I ___ eight years old.", "am", "is", "are", "be"],
+    ["She ___ my sister.", "is", "am", "are", "be"],
+    ["They ___ happy.", "are", "is", "am", "be"],
+    ["We ___ at school.", "are", "is", "am", "be"],
+    ["The dog ___ big.", "is", "are", "am", "be"],
+    ["A fish ___ swim. (Un pez sabe nadar)", "can", "can't", "has", "is"],
+    ["A dog ___ fly. (Un perro no puede volar)", "can't", "can", "has", "are"],
+    ["Birds ___ fly.", "can", "can't", "is", "am"],
+    ["I ___ got a brother.", "have", "has", "is", "am"],
+    ["He ___ got a red bike.", "has", "have", "are", "am"],
+    ["My cat ___ got green eyes.", "has", "have", "are", "can"],
+    ["What day comes after Monday?", "Tuesday", "Wednesday", "Sunday", "Friday"],
+    ["What day comes before Friday?", "Thursday", "Saturday", "Monday", "Tuesday"],
+    ["What month comes after March?", "April", "May", "February", "June"],
+    ["What month comes before December?", "November", "January", "October", "September"],
+    ["¿Cómo se dice «enero» en inglés?", "January", "June", "July", "Monday"],
+    ["¿Cómo se dice «agosto» en inglés?", "August", "April", "October", "Autumn"],
+    ["How do you say «pie» in English?", "Foot", "Leg", "Hand", "Knee"],
+    ["How do you say «rodilla» in English?", "Knee", "Neck", "Nose", "Ear"],
+    ["How do you say «hombro» in English?", "Shoulder", "Elbow", "Mouth", "Toe"],
+    ["How do you say «ojos» in English?", "Eyes", "Ears", "Teeth", "Hair"],
+    ["«Sad» significa…", "Triste", "Contento", "Enfadado", "Asustado"],
+    ["«Angry» significa…", "Enfadado", "Cansado", "Feliz", "Sorprendido"],
+    ["«Scared» significa…", "Asustado", "Aburrido", "Feliz", "Hambriento"],
+    ["«Tired» significa…", "Cansado", "Triste", "Enfadado", "Contento"],
+    ["How do you say «sorprendido» in English?", "Surprised", "Scared", "Sad", "Sleepy"],
+    ["The ball is ___ the box. (dentro)", "in", "on", "under", "after"],
+    ["The cat is ___ the table. (encima)", "on", "in", "under", "before"],
+    ["The shoes are ___ the bed. (debajo)", "under", "on", "in", "after"],
+    ["«Before» significa…", "Antes", "Después", "Debajo", "Encima"],
+    ["«After» significa…", "Después", "Antes", "Dentro", "Encima"],
     ["How do you say «perro» in English?", "Dog", "Cat", "Bird", "Fish"],
     ["How do you say «gato» in English?", "Cat", "Dog", "Cow", "Pig"],
     ["What colour is «red»?", "Rojo", "Azul", "Verde", "Amarillo"],
@@ -264,12 +315,14 @@ function preguntaMates() {
     case 8: { const n = r(1000, 9999); const c = Math.floor(n / 100) % 10; q = `En el número ${n}, ¿qué cifra está en las centenas?`; const s = new Set([c]); String(n).split("").forEach(x => s.add(+x)); let v = 0; while (s.size < 4) s.add(v++); return [q, ...[...s].slice(0, 4).map(String)]; }
     case 9: { const ops = [["un triángulo", 3], ["un cuadrado", 4], ["un pentágono", 5], ["un hexágono", 6]]; const [f, l] = ops[r(0, 3)]; return [`¿Cuántos lados tiene ${f}?`, String(l), ...[3, 4, 5, 6, 8].filter(x => x !== l).slice(0, 3).map(String)]; }
     case 10: { const ops = [["Media hora", "30 minutos", ["15 minutos", "60 minutos", "50 minutos"]], ["Una hora", "60 minutos", ["30 minutos", "100 minutos", "24 minutos"]], ["Un cuarto de hora", "15 minutos", ["25 minutos", "30 minutos", "4 minutos"]], ["Un metro", "100 centímetros", ["10 centímetros", "1000 centímetros", "50 centímetros"]], ["Un kilo", "1000 gramos", ["100 gramos", "10 gramos", "500 gramos"]], ["Un euro", "100 céntimos", ["10 céntimos", "50 céntimos", "1000 céntimos"]]]; const [a, b, m] = ops[r(0, ops.length - 1)]; return [`${a} son…`, b, ...m]; }
+    case 16: case 17: return preguntaReloj("es");
+    case 18: case 19: return preguntaEuros();
     default: { const a = r(10, 99), b = r(10, 99); if (a === b) return preguntaMates(); return [`¿Qué número es mayor?`, String(Math.max(a, b)), String(Math.min(a, b))]; }
   }
 }
 
 function elegirTipo() {
-  const bolsa = [0, 0, 1, 1, 12, 13, 14, 15, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const bolsa = [0, 0, 1, 1, 12, 13, 14, 15, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 16, 17, 18, 18, 19];
   return bolsa[Math.floor(Math.random() * bolsa.length)];
 }
 // respuestas incorrectas típicas: olvidarse de lo que se lleva
@@ -282,11 +335,61 @@ function opcionesLlevando(bien, a, b, op) {
   return [...s].filter(x => x >= 0).slice(0, 4).map(String);
 }
 
+// ---- horas en el reloj de agujas ----
+const NUM_ES = ["doce", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce"];
+const NUM_EN = ["twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const MIN_ES = { 5: "cinco", 10: "diez", 20: "veinte", 25: "veinticinco" };
+function horaES(h, m) {
+  const art = x => (x % 12 === 1 ? "La " : "Las ") + NUM_ES[x % 12];
+  if (m === 0) return art(h) + " en punto";
+  if (m === 15) return art(h) + " y cuarto";
+  if (m === 30) return art(h) + " y media";
+  if (m === 45) return art(h + 1) + " menos cuarto";
+  if (m < 30) return art(h) + " y " + MIN_ES[m];
+  return art(h + 1) + " menos " + MIN_ES[60 - m];
+}
+function horaEN(h, m) {
+  const n = x => NUM_EN[x % 12];
+  if (m === 0) return `It's ${n(h)} o'clock`;
+  if (m === 15) return `It's quarter past ${n(h)}`;
+  if (m === 30) return `It's half past ${n(h)}`;
+  return `It's quarter to ${n(h + 1)}`;
+}
+function preguntaReloj(idioma) {
+  const r = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const h = r(1, 12);
+  const m = idioma === "en" ? [0, 15, 30, 45][r(0, 3)] : (Math.random() < .7 ? [0, 15, 30, 45][r(0, 3)] : [5, 10, 20, 25, 35, 40, 50, 55][r(0, 7)]);
+  const f = idioma === "en" ? horaEN : horaES;
+  const bien = f(h, m), s = new Set([bien]);
+  const otros = [[h, (m + 30) % 60], [h % 12 + 1, m], [(h + 10) % 12 + 1, m], [h, m === 15 ? 45 : m === 45 ? 15 : (m + 15) % 60]];
+  // confundir las agujas: leer la corta como minutos
+  if (m % 5 === 0 && m > 0) otros.unshift([m / 5 || 12, (h % 12) * 5]);
+  for (const [a, b] of otros) { if (s.size >= 4) break; if (idioma === "en" && b % 15) continue; s.add(f(a, b)); }
+  const p = [idioma === "en" ? "What time is it?" : "¿Qué hora marca el reloj?", ...s];
+  p.reloj = { h, m };
+  return p;
+}
+// ---- euros ----
+const eur = c => (c % 100 === 0 ? String(c / 100) : (c / 100).toFixed(2).replace(".", ",")) + " €";
+function preguntaEuros() {
+  const r = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const cosas = ["un bocadillo", "un cuaderno", "un zumo", "un balón", "un libro", "unas pinturas", "un helado", "un yoyó"];
+  const opc = (bien, paso) => { const s = new Set([bien]); let k = 1; while (s.size < 4) { const v = bien + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * paso; if (v > 0) s.add(v); k++; } return [...s].map(eur); };
+  switch (r(0, 4)) {
+    case 0: { const tengo = r(2, 10) * 100, precio = r(5, tengo / 10 - 1) * 10; return [`Tengo ${eur(tengo)} y compro ${cosas[r(0, 7)]} que cuesta ${eur(precio)}. ¿Cuánto me sobra?`, ...opc(tengo - precio, 50)]; }
+    case 1: { const a = r(3, 25) * 10, b = r(3, 25) * 10; return [`${cosas[r(0, 7)][0].toUpperCase() + cosas[r(0, 7)].slice(1)} cuesta ${eur(a)} y ${cosas[r(0, 7)]} ${eur(b)}. ¿Cuánto cuesta todo junto?`, ...opc(a + b, 50)]; }
+    case 2: { const mon = [[50, "50 céntimos"], [20, "20 céntimos"], [10, "10 céntimos"], [200, "2 euros"]][r(0, 3)], total = mon[0] * r(2, 10); return [`¿Cuántas monedas de ${mon[1]} necesito para tener ${eur(total)}?`, ...[total / mon[0], total / mon[0] + 1, total / mon[0] - 1, total / mon[0] + 2].map(String)]; }
+    case 3: { const p = r(2, 9) * 50, n = r(2, 4); return [`Un cromo cuesta ${eur(p)}. ¿Cuánto cuestan ${n} cromos?`, ...opc(p * n, 50)]; }
+    default: { const b = [5, 10, 20][r(0, 2)]; return [`¿Cuántos céntimos hay en ${b} euros?`, String(b * 100), String(b * 10), String(b * 1000), String(b + 100)]; }
+  }
+}
+
 // Devuelve {asig, texto, opciones:[...], bien:"..."}
 const usadas = {};
 function sacarPregunta(asig) {
   let p;
   if (asig === "mates") p = preguntaMates();
+  else if (asig === "ingles" && Math.random() < .2) p = preguntaReloj("en");
   else {
     const lista = PREGUNTAS[asig];
     usadas[asig] = usadas[asig] || [];
@@ -298,5 +401,5 @@ function sacarPregunta(asig) {
   }
   const [texto, bien, ...malas] = p;
   const opciones = [bien, ...malas].sort(() => Math.random() - .5);
-  return { asig, texto, opciones, bien };
+  return { asig, texto, opciones, bien, reloj: p.reloj };
 }

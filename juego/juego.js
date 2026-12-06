@@ -226,7 +226,7 @@ addEventListener("keydown", e => {
   const k = e.key.toLowerCase();
   if (estado === "jugando" && (k === " " || k === "e" || k === "enter")) { e.preventDefault(); abrirReto(); }
   if (estado === "jugando" && (k === "c" || k === "control")) ponerCorrer(!correr);
-  if (estado === "reto" && retoActual && !retoActual.resuelto && /^[1-4]$/.test(e.key)) { const b = $("rOps").children[+e.key - 1]; if (b) b.click(); }
+  if ((estado === "reto" || estado === "examen") && retoActual && !retoActual.resuelto && /^[1-4]$/.test(e.key)) { const b = $("rOps").children[+e.key - 1]; if (b) b.click(); }
   if (estado === "reto" && k === "escape") cerrarReto();
   if (e.key === "Escape" && estado === "jugando") pausar();
 });
@@ -412,6 +412,7 @@ function pintarReto() {
   $("tarjeta").style.setProperty("--c", a.color);
   $("rIc").textContent = a.icono; $("rAsig").textContent = a.nombre;
   $("rTexto").textContent = preg.texto; $("rMsg").textContent = "";
+  if (preg.reloj) $("rTexto").insertAdjacentHTML("beforeend", "<br>" + relojSVG(preg.reloj.h, preg.reloj.m));
   const ops = $("rOps"); ops.innerHTML = "";
   ops.style.gridTemplateColumns = preg.opciones.length <= 2 ? "1fr 1fr" : "1fr 1fr";
   preg.opciones.forEach(o => {
@@ -420,9 +421,19 @@ function pintarReto() {
     ops.appendChild(b);
   });
 }
+function relojSVG(h, m) {
+  let marcas = "";
+  for (let i = 1; i <= 12; i++) { const a = i / 12 * Math.PI * 2; marcas += `<text x="${50 + Math.sin(a) * 37}" y="${50 - Math.cos(a) * 37 + 4}" font-size="11" text-anchor="middle" font-weight="bold" fill="#1e1b4b">${i}</text>`; }
+  for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2, l = i % 5 ? 2 : 4; marcas += `<line x1="${50 + Math.sin(a) * 46}" y1="${50 - Math.cos(a) * 46}" x2="${50 + Math.sin(a) * (46 - l)}" y2="${50 - Math.cos(a) * (46 - l)}" stroke="#1e1b4b" stroke-width="${i % 5 ? .6 : 1.4}"/>`; }
+  const am = m / 60 * Math.PI * 2, ah = ((h % 12) + m / 60) / 12 * Math.PI * 2;
+  return `<svg viewBox="0 0 100 100" style="width:min(170px,26vh);height:min(170px,26vh);margin-top:6px"><circle cx="50" cy="50" r="48" fill="#fff" stroke="#1e1b4b" stroke-width="3"/>${marcas}
+  <line x1="50" y1="50" x2="${50 + Math.sin(ah) * 22}" y2="${50 - Math.cos(ah) * 22}" stroke="#dc2626" stroke-width="5" stroke-linecap="round"/>
+  <line x1="50" y1="50" x2="${50 + Math.sin(am) * 36}" y2="${50 - Math.cos(am) * 36}" stroke="#2563eb" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="50" r="3.5" fill="#1e1b4b"/></svg>`;
+}
 function responder(b, o) {
   if (retoActual.resuelto) return;
   retoActual.resuelto = true;
+  if (retoActual.examen) return responderExamen(b, o);
   const { preg, piz } = retoActual;
   const botones = [...$("rOps").children];
   if (o === preg.bien) {
@@ -439,6 +450,46 @@ function responder(b, o) {
     piz.espera = 4;
     setTimeout(() => { cerrarReto(); avisar("Prueba otra vez dentro de un momento ⏳", 1800); }, 2300);
   }
+}
+// ---------- examen de conocimientos cada 5 pisos: si se aprueba, punto de control ----------
+let examen = null, estadoFin = "";
+const EX_PREG = 8, EX_APROBAR = 6;
+function empezarExamen() {
+  estado = "examen"; mostrarBotones(false); $("bReto").style.display = "none";
+  const asigs = Object.keys(ASIGNATURAS).sort(() => Math.random() - .5);
+  examen = { n: 0, bien: 0, asigs };
+  $("rSalir").style.visibility = "hidden";
+  $("reto").classList.add("ver");
+  avisar(`📝 ¡EXAMEN DE CONOCIMIENTOS! Acierta ${EX_APROBAR} de ${EX_PREG} y consigues un punto de control 🚩`, 4000);
+  siguienteExamen();
+}
+function siguienteExamen() {
+  if (examen.n >= EX_PREG) return finExamen();
+  retoActual = { preg: sacarPregunta(examen.asigs[examen.n % examen.asigs.length]), resuelto: false, examen: true };
+  pintarReto();
+  $("rAsig").textContent = `Examen · pregunta ${examen.n + 1} de ${EX_PREG} · ✅ ${examen.bien}`;
+}
+function responderExamen(b, o) {
+  const { preg } = retoActual;
+  examen.n++;
+  if (o === preg.bien) { examen.bien++; b.classList.add("bien"); $("rMsg").textContent = "¡Bien! ✅"; $("rMsg").style.color = "#16a34a"; SON.bien(); }
+  else { b.classList.add("mal"); [...$("rOps").children].find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); }
+  setTimeout(siguienteExamen, o === preg.bien ? 900 : 1900);
+}
+function finExamen() {
+  const aprobado = examen.bien >= EX_APROBAR, siguiente = piso + 1;
+  if (aprobado) { LS.set("control", siguiente); SON.ascensor(); }
+  $("tarjeta").style.setProperty("--c", aprobado ? "#22c55e" : "#f59e0b");
+  $("rIc").textContent = aprobado ? "🏅" : "📝"; $("rAsig").textContent = "Examen de conocimientos";
+  $("rTexto").innerHTML = aprobado
+    ? `¡APROBADO! 🎉<br>Has acertado <b>${examen.bien} de ${EX_PREG}</b>.<br>🚩 Punto de control en el piso ${siguiente}: si te pillan, vuelves aquí.`
+    : `Has acertado <b>${examen.bien} de ${EX_PREG}</b>. Necesitabas ${EX_APROBAR}.<br>Esta vez no hay punto de control, ¡pero sigues jugando!`;
+  $("rMsg").textContent = "";
+  const ops = $("rOps"); ops.innerHTML = "";
+  const bt = document.createElement("button"); bt.textContent = "Seguir ▶"; bt.style.gridColumn = "1 / 3";
+  bt.onclick = () => { $("reto").classList.remove("ver"); $("rSalir").style.visibility = "visible"; estado = "jugando"; mostrarBotones(true); subirAscensor(); };
+  ops.appendChild(bt);
+  retoActual = { resuelto: true, preg: { asig: "mates", texto: "", opciones: [], bien: "" } };
 }
 function cerrarReto() {
   if (estado !== "reto") return;
@@ -460,19 +511,23 @@ $("rLeer").onclick = () => {
 function subirAscensor() {
   SON.ascensor();
   if (piso >= 10) return ganar();
+  if (piso % 5 === 0 && !examen) return empezarExamen();
+  examen = null;
   piso++;
   heroe.invul = 0;
   empezarPiso();
 }
 function perder(m) {
-  estado = "fin";
-  LS.set("piso", 1); LS.set("vidas", 3);
-  $("finTexto").innerHTML = `<h1 style="font-size:48px">¡Oh, no! 😱</h1><div class="sub">${m.nombre} te ha pillado y te has quedado sin vidas.<br>Has llegado al <b>piso ${piso}</b>. ¡Vuelves al piso 1!</div>`;
+  estado = "fin"; estadoFin = "perder";
+  const control = LS.get("control", 1);
+  LS.set("piso", control); LS.set("vidas", 3);
+  $("finTexto").innerHTML = `<h1 style="font-size:48px">¡Oh, no! 😱</h1><div class="sub">${m.nombre} te ha pillado y te has quedado sin vidas.<br>Has llegado al <b>piso ${piso}</b>. ${control > 1 ? `¡Pero tienes el punto de control 🚩! Vuelves al <b>piso ${control}</b>.` : "¡Vuelves al piso 1!"}</div>`;
+  $("bOtra").textContent = control > 1 ? `Volver al piso ${control} 🚩` : "Volver a empezar";
   const mejor = Math.max(LS.get("mejor", 0), piso); LS.set("mejor", mejor);
   $("fin").classList.add("ver"); mostrarBotones(false);
 }
 function ganar() {
-  estado = "fin";
+  estado = "fin"; estadoFin = "ganar"; LS.set("control", 1); $("bOtra").textContent = "Volver a empezar";
   LS.set("piso", 1); LS.set("vidas", 3); LS.set("mejor", 10); LS.set("ganado", LS.get("ganado", 0) + 1);
   $("finTexto").innerHTML = `<h1>🏆 ¡HAS GANADO! 🏆</h1><div class="sub">¡${heroe.nombre} ha superado los 10 pisos y ha escapado de los Garabatos!<br>¡Eres un campeón de los retos! 🎉</div>`;
   $("fin").classList.add("ver"); mostrarBotones(false);
@@ -847,6 +902,7 @@ function pantallaCompleta() {
 }
 function jugar(desde) {
   const n = $("nombre").value.trim(); if (n) LS.set("nombre", n);
+  examen = null; $("rSalir").style.visibility = "visible";
   heroe = nuevoHeroe();
   piso = desde || 1;
   if (desde) heroe.vidas = Math.max(1, LS.get("vidas", 3));
@@ -857,9 +913,9 @@ function jugar(desde) {
   empezarPiso();
 }
 function pausar() { if (estado !== "jugando") return; estado = "pausa"; $("pausa").classList.add("ver"); }
-$("bJugar").onclick = () => jugar(0);
+$("bJugar").onclick = () => { LS.set("control", 1); jugar(0); };
 $("bSeguir").onclick = () => jugar(LS.get("piso", 1));
-$("bOtra").onclick = () => jugar(0);
+$("bOtra").onclick = () => jugar(LS.get("control", 1) > 1 && estadoFin === "perder" ? LS.get("control", 1) : 0);
 $("bPausa").onclick = pausar;
 $("bContinuar").onclick = () => { $("pausa").classList.remove("ver"); estado = "jugando"; antes = performance.now(); };
 $("bSonido").onclick = () => { sonido = !sonido; LS.set("sonido", sonido); $("bSonido").textContent = "🔊 Sonido: " + (sonido ? "sí" : "no"); };
