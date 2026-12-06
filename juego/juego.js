@@ -451,7 +451,7 @@ function responder(b, o) {
   const botones = [...$("rOps").children];
   const bien = o === preg.bien;
   if (bien) { b.classList.add("bien"); $("rMsg").textContent = "¡Muy bien! 🎉"; $("rMsg").style.color = "#16a34a"; SON.bien(); }
-  else { b.classList.add("mal"); botones.find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); }
+  else { b.classList.add("mal"); botones.find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); apuntarFallo(preg); }
   if (retoActual.serie) {
     const se = retoActual.serie; se.n++; if (bien) se.bien++;
     return setTimeout(() => {
@@ -520,43 +520,73 @@ function tocarUnir(b) {
     setTimeout(() => b.classList.remove("mal"), 600);
   }
 }
-// ---------- examen de conocimientos cada 5 pisos: si se aprueba, punto de control ----------
+// ---------- examen de conocimientos cada 3 pisos (punto de control) y examen final en el piso 10 ----------
 let examen = null, estadoFin = "";
-const EX_PREG = 8, EX_APROBAR = 6;
-function empezarExamen() {
+// preguntas falladas en la partida: salen en el examen final
+let fallos = LS.get("fallos", []);
+function apuntarFallo(preg) {
+  if (!preg || !preg.texto || preg.reloj) { if (preg && preg.reloj) fallos.push({ ...preg, opciones: preg.opciones.slice() }); else return; }
+  else if (!fallos.some(f => f.texto === preg.texto)) fallos.push({ asig: preg.asig, texto: preg.texto, opciones: preg.opciones.slice(), bien: preg.bien });
+  if (fallos.length > 30) fallos = fallos.slice(-30);
+  LS.set("fallos", fallos);
+}
+function empezarExamen(final) {
   estado = "examen"; mostrarBotones(false); $("bReto").style.display = "none";
   const asigs = Object.keys(ASIGNATURAS).sort(() => Math.random() - .5);
-  examen = { n: 0, bien: 0, asigs };
+  let lista = null, total = 8, necesita = 6;
+  if (final) {
+    // las falladas + otras hasta llegar a 12; hay que acertar 10
+    lista = fallos.slice().sort(() => Math.random() - .5).slice(0, 15).map(f => ({ ...f, opciones: f.opciones.slice().sort(() => Math.random() - .5) }));
+    while (lista.length < 12) lista.push(lista.length % 3 === 0 ? sacarCuenta() : sacarPregunta(asigs[lista.length % asigs.length]));
+    total = lista.length; necesita = Math.ceil(total * .8);
+  }
+  examen = { n: 0, bien: 0, asigs, lista, total, necesita, final: !!final, nuevosFallos: [] };
   $("rSalir").style.visibility = "hidden";
   $("reto").classList.add("ver");
-  avisar(`📝 ¡EXAMEN DE CONOCIMIENTOS! Acierta ${EX_APROBAR} de ${EX_PREG} y consigues un punto de control 🚩`, 4000);
+  avisar(final ? `🎓 ¡EXAMEN FINAL! Con las preguntas que has fallado. Acierta ${necesita} de ${total} para ganar` : `📝 ¡EXAMEN! Acierta ${necesita} de ${total} y consigues un punto de control 🚩`, 4500);
   siguienteExamen();
 }
 function siguienteExamen() {
-  if (examen.n >= EX_PREG) return finExamen();
-  retoActual = { preg: sacarPregunta(examen.asigs[examen.n % examen.asigs.length]), resuelto: false, examen: true };
+  if (examen.n >= examen.total) return finExamen();
+  const preg = examen.lista ? examen.lista[examen.n] : sacarPregunta(examen.asigs[examen.n % examen.asigs.length]);
+  retoActual = { preg, resuelto: false, examen: true };
   pintarReto();
-  $("rAsig").textContent = `Examen · pregunta ${examen.n + 1} de ${EX_PREG} · ✅ ${examen.bien}`;
+  $("rAsig").textContent = `${examen.final ? "Examen final" : "Examen"} · ${examen.n + 1} de ${examen.total} · ✅ ${examen.bien}`;
 }
 function responderExamen(b, o) {
   const { preg } = retoActual;
   examen.n++;
   if (o === preg.bien) { examen.bien++; b.classList.add("bien"); $("rMsg").textContent = "¡Bien! ✅"; $("rMsg").style.color = "#16a34a"; SON.bien(); }
-  else { b.classList.add("mal"); [...$("rOps").children].find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); }
+  else { b.classList.add("mal"); [...$("rOps").children].find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); if (!examen.final) apuntarFallo(preg); }
   setTimeout(siguienteExamen, o === preg.bien ? 900 : 1900);
 }
 function finExamen() {
-  const aprobado = examen.bien >= EX_APROBAR, siguiente = piso + 1;
-  if (aprobado) { LS.set("control", siguiente); SON.ascensor(); sumar(500); }
+  const aprobado = examen.bien >= examen.necesita, siguiente = piso + 1;
   $("tarjeta").style.setProperty("--c", aprobado ? "#22c55e" : "#f59e0b");
-  $("rIc").textContent = aprobado ? "🏅" : "📝"; $("rAsig").textContent = "Examen de conocimientos";
-  $("rTexto").innerHTML = aprobado
-    ? `¡APROBADO! 🎉<br>Has acertado <b>${examen.bien} de ${EX_PREG}</b>.<br>🚩 Punto de control en el piso ${siguiente}: si te pillan, vuelves aquí.`
-    : `Has acertado <b>${examen.bien} de ${EX_PREG}</b>. Necesitabas ${EX_APROBAR}.<br>Esta vez no hay punto de control, ¡pero sigues jugando!`;
+  $("rIc").textContent = aprobado ? "🏅" : "📝"; $("rAsig").textContent = examen.final ? "Examen final" : "Examen de conocimientos";
   $("rMsg").textContent = "";
   const ops = $("rOps"); ops.innerHTML = "";
-  const bt = document.createElement("button"); bt.textContent = "Seguir ▶"; bt.style.gridColumn = "1 / 3";
-  bt.onclick = () => { $("reto").classList.remove("ver"); $("rSalir").style.visibility = "visible"; estado = "jugando"; mostrarBotones(true); subirAscensor(); };
+  const bt = document.createElement("button"); bt.style.gridColumn = "1 / 3";
+  if (examen.final) {
+    if (aprobado) {
+      SON.ascensor(); sumar(1000); fallos = []; LS.set("fallos", []);
+      $("rTexto").innerHTML = `🎓 ¡EXAMEN FINAL APROBADO! 🎉<br>Has acertado <b>${examen.bien} de ${examen.total}</b>.`;
+      bt.textContent = "¡Ver el final! 🏆";
+      bt.onclick = () => { $("reto").classList.remove("ver"); $("rSalir").style.visibility = "visible"; ganar(); };
+    } else {
+      $("rTexto").innerHTML = `Has acertado <b>${examen.bien} de ${examen.total}</b>. Necesitas ${examen.necesita}.<br>¡Ya has visto las respuestas buenas, seguro que ahora te salen! 💪`;
+      bt.textContent = "Repetir el examen final 🔁";
+      const lista = examen.lista;
+      bt.onclick = () => { examen = { ...examen, n: 0, bien: 0, lista: lista.map(p => ({ ...p, opciones: p.opciones.slice().sort(() => Math.random() - .5) })) }; siguienteExamen(); };
+    }
+  } else {
+    if (aprobado) { LS.set("control", siguiente); SON.ascensor(); sumar(500); }
+    $("rTexto").innerHTML = aprobado
+      ? `¡APROBADO! 🎉<br>Has acertado <b>${examen.bien} de ${examen.total}</b>.<br>🚩 Punto de control en el piso ${siguiente}.`
+      : `Has acertado <b>${examen.bien} de ${examen.total}</b>. Necesitabas ${examen.necesita}.<br>Esta vez no hay punto de control, ¡pero sigues jugando!`;
+    bt.textContent = "Seguir ▶";
+    bt.onclick = () => { $("reto").classList.remove("ver"); $("rSalir").style.visibility = "visible"; estado = "jugando"; mostrarBotones(true); subirAscensor(); };
+  }
   ops.appendChild(bt);
   retoActual = { resuelto: true, preg: { asig: "mates", texto: "", opciones: [], bien: "" } };
 }
@@ -579,8 +609,8 @@ $("rLeer").onclick = () => {
 // ---------- pisos, ganar y perder ----------
 function subirAscensor() {
   SON.ascensor();
-  if (piso >= 10) return ganar();
-  if (piso % 5 === 0 && !examen) return empezarExamen();
+  if (piso >= 10) return empezarExamen(true);
+  if (piso % 3 === 0 && !examen) return empezarExamen();
   examen = null;
   piso++; sumar(300);
   heroe.invul = 0;
@@ -590,14 +620,15 @@ function perder(m) {
   estado = "fin"; estadoFin = "perder";
   const control = LS.get("control", 1);
   LS.set("piso", control); LS.set("vidas", 3);
-  $("finTexto").innerHTML = `<h1 style="font-size:48px">¡Oh, no! 😱</h1><div class="sub">${m.nombre} te ha pillado y te has quedado sin vidas.<br>Has llegado al <b>piso ${piso}</b>. ${control > 1 ? `¡Pero tienes el punto de control 🚩! Vuelves al <b>piso ${control}</b>.` : "¡Vuelves al piso 1!"}</div>`;
-  $("bOtra").textContent = control > 1 ? `Volver al piso ${control} 🚩` : "Volver a empezar";
+  $("finTexto").innerHTML = `<h1 style="font-size:48px">¡Oh, no! 😱</h1><div class="sub">${m.nombre} te ha pillado y te has quedado sin vidas.<br>Has llegado al <b>piso ${piso}</b>. ${control > 1 ? `¡Tienes un punto de control 🚩 en el <b>piso ${control}</b>! ¿Adónde quieres ir?` : "¡Vuelves al piso 1!"}</div>`;
+  $("bOtra").textContent = control > 1 ? `Ir al punto de control: piso ${control} 🚩` : "Volver a empezar";
+  $("bInicio").style.display = control > 1 ? "inline-block" : "none";
   const mejor = Math.max(LS.get("mejor", 0), piso); LS.set("mejor", mejor);
   $("fin").classList.add("ver"); mostrarBotones(false);
   pedirRecord();
 }
 function ganar() {
-  estado = "fin"; estadoFin = "ganar"; LS.set("control", 1); $("bOtra").textContent = "Volver a empezar";
+  estado = "fin"; estadoFin = "ganar"; LS.set("control", 1); $("bOtra").textContent = "Volver a empezar"; $("bInicio").style.display = "none";
   LS.set("piso", 1); LS.set("vidas", 3); LS.set("mejor", 10); LS.set("ganado", LS.get("ganado", 0) + 1);
   sumar(2000);
   $("finTexto").innerHTML = `<h1>🏆 ¡HAS GANADO! 🏆</h1><div class="sub">¡${heroe.nombre} ha superado los 10 pisos y ha escapado de los Garabatos!<br>¡Eres un campeón de los retos! 🎉</div>`;
@@ -623,7 +654,7 @@ function pedirRecord() {
   if (!cabe) { zona.innerHTML = `<div class="sub">Puntos: <b>${puntos}</b></div>` + tablaRecords(-1); return; }
   zona.innerHTML = `<div class="sub" style="margin-top:6px">🌟 ¡NUEVO RÉCORD! <b>${puntos}</b> puntos<br>Escribe tus iniciales:</div>
     <input id="ini" class="iniciales" maxlength="3" autocomplete="off"> <button id="bGuardarRec" class="boton verde" style="font-size:22px;padding:10px 22px">Guardar</button>`;
-  $("bOtra").style.display = "none";
+  $("bOtra").style.display = "none"; $("bInicio").dataset.ver = $("bInicio").style.display; $("bInicio").style.display = "none";
   const ini = $("ini"); ini.value = (LS.get("ultIni", "") || "").slice(0, 3);
   setTimeout(() => ini.focus(), 100);
   const guardar = () => {
@@ -633,7 +664,7 @@ function pedirRecord() {
     LS.set("records", lista);
     const yo = lista.findIndex(x => x.ini === txt && x.pts === puntos);
     zona.innerHTML = tablaRecords(yo);
-    $("bOtra").style.display = "inline-block";
+    $("bOtra").style.display = "inline-block"; $("bInicio").style.display = $("bInicio").dataset.ver || "none";
     SON.premio();
   };
   $("bGuardarRec").onclick = guardar;
@@ -1019,10 +1050,11 @@ function jugar(desde) {
   empezarPiso();
 }
 function pausar() { if (estado !== "jugando") return; estado = "pausa"; $("pausa").classList.add("ver"); }
-$("bJugar").onclick = () => { LS.set("control", 1); jugar(0); };
+$("bJugar").onclick = () => { LS.set("control", 1); fallos = []; LS.set("fallos", []); jugar(0); };
 $("bSeguir").onclick = () => jugar(LS.get("piso", 1));
 $("bRecords").onclick = () => { $("tablaRecords").innerHTML = tablaRecords(-1); $("records").classList.add("ver"); };
 $("bVolverRec").onclick = () => $("records").classList.remove("ver");
+$("bInicio").onclick = () => { LS.set("control", 1); fallos = []; LS.set("fallos", []); jugar(0); };
 $("bOtra").onclick = () => jugar(LS.get("control", 1) > 1 && estadoFin === "perder" ? LS.get("control", 1) : 0);
 $("bPausa").onclick = pausar;
 $("bContinuar").onclick = () => { $("pausa").classList.remove("ver"); estado = "jugando"; antes = performance.now(); };
