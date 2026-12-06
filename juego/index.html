@@ -52,6 +52,11 @@ h1 .l{color:#fde047}
 #bReto{background:rgba(234,179,8,.9);color:#1e1b4b;display:none;animation:lat 0.8s infinite alternate}
 @keyframes lat{to{transform:scale(1.08)}}
 #bPausa{position:fixed;top:12px;right:14px;z-index:4;display:none;font:inherit;font-size:26px;width:54px;height:54px;border-radius:16px;border:0;background:rgba(255,255,255,.2);color:#fff}
+.tabla{background:#fff;color:#1e1b4b;border-radius:18px;padding:10px 18px;min-width:min(440px,90vw);margin:8px auto;font-size:clamp(16px,2.4vh,22px)}
+.tabla .f{display:grid;grid-template-columns:40px 80px 1fr 90px;gap:8px;padding:4px 0;border-bottom:1px solid #e0e7ff;text-align:left}
+.tabla .f.yo{background:#fef9c3;border-radius:8px}
+.tabla .f b{font-family:monospace;font-size:1.2em;letter-spacing:2px}
+.iniciales{font:inherit;font-size:34px;width:150px;text-align:center;text-transform:uppercase;letter-spacing:8px;padding:6px;border-radius:14px;border:4px solid #fde047;user-select:text;-webkit-user-select:text}
 #girar{display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:20;background:#1e1b4b;align-items:center;justify-content:center;font-size:26px;text-align:center;padding:30px}
 @media (orientation:portrait) and (max-width:900px){#girar.activo{display:flex}}
 </style>
@@ -69,6 +74,7 @@ h1 .l{color:#fde047}
   <div>
     <button id="bJugar" class="boton">▶ Jugar</button>
     <button id="bSeguir" class="boton verde" style="display:none">Seguir</button>
+    <button id="bRecords" class="boton gris">🏆 Récords</button>
   </div>
   <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Shift</b> o <b>C</b> para correr, <b>Espacio</b> para el reto y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un Garabato te pilla pierdes 1 ❤️. ¡Los reyes 👑 te quitan las 3! · 📝 En el piso 5 hay examen: si apruebas, punto de control 🚩</div>
 </div>
@@ -84,7 +90,14 @@ h1 .l{color:#fde047}
 
 <div id="fin" class="capa" style="background:rgba(15,12,51,.9)">
   <div id="finTexto"></div>
+  <div id="finRecord"></div>
   <button id="bOtra" class="boton">Volver a empezar</button>
+</div>
+
+<div id="records" class="capa" style="background:rgba(15,12,51,.92)">
+  <h1 style="font-size:44px">🏆 Récords</h1>
+  <div id="tablaRecords"></div>
+  <button id="bVolverRec" class="boton">Volver</button>
 </div>
 
 <div id="pausa" class="capa" style="background:rgba(15,12,51,.85)">
