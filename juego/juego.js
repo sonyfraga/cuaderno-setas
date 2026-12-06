@@ -1,0 +1,779 @@
+// Lucas's Monster School — juego para tablet, funciona sin internet.
+"use strict";
+const $ = id => document.getElementById(id);
+const cv = $("c");
+let ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, TS = 48;
+function medir() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+  TS = Math.max(40, Math.floor(Math.min(H, W * .75) / 9.5));
+}
+addEventListener("resize", medir); medir();
+
+// ---------- utilidades ----------
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const elegir = a => a[Math.floor(Math.random() * a.length)];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const LS = {
+  get: (k, d) => { try { const v = localStorage.getItem("lms_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: (k, v) => { try { localStorage.setItem("lms_" + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+// ---------- sonido (se genera, no hace falta internet) ----------
+let AC = null, sonido = LS.get("sonido", true);
+function bip(f, dur = .12, tipo = "sine", vol = .15, cuando = 0) {
+  if (!sonido) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const t = AC.currentTime + cuando, o = AC.createOscillator(), g = AC.createGain();
+    o.type = tipo; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02);
+  } catch (e) {}
+}
+const SON = {
+  bien: () => [523, 659, 784, 1046].forEach((f, i) => bip(f, .18, "triangle", .18, i * .09)),
+  mal: () => { bip(220, .25, "sawtooth", .08); bip(170, .35, "sawtooth", .08, .2); },
+  golpe: () => { bip(140, .3, "square", .12); bip(90, .4, "square", .1, .12); },
+  premio: () => [784, 988, 1175, 1568].forEach((f, i) => bip(f, .14, "sine", .15, i * .07)),
+  ascensor: () => [392, 523, 659, 784, 1046].forEach((f, i) => bip(f, .22, "triangle", .15, i * .12)),
+  paso: () => bip(rnd(300, 360), .03, "sine", .02),
+  alarma: () => { bip(880, .1, "square", .05); bip(660, .1, "square", .05, .12); },
+};
+
+// ---------- mapa del piso ----------
+const MW = 34, MH = 22;
+let mapa, salas, pizarras, ascensor, premiosSuelo, tema;
+const TEMAS = [
+  { suelo: "#fef3c7", suelo2: "#fde68a", pared: "#7c2d12", frente: "#9a3412" },
+  { suelo: "#dbeafe", suelo2: "#bfdbfe", pared: "#1e3a8a", frente: "#1d4ed8" },
+  { suelo: "#dcfce7", suelo2: "#bbf7d0", pared: "#14532d", frente: "#15803d" },
+  { suelo: "#fce7f3", suelo2: "#fbcfe8", pared: "#831843", frente: "#be185d" },
+  { suelo: "#ede9fe", suelo2: "#ddd6fe", pared: "#3b0764", frente: "#6d28d9" },
+  { suelo: "#e0f2fe", suelo2: "#bae6fd", pared: "#0c4a6e", frente: "#0369a1" },
+  { suelo: "#ffedd5", suelo2: "#fed7aa", pared: "#431407", frente: "#c2410c" },
+  { suelo: "#f1f5f9", suelo2: "#e2e8f0", pared: "#1e293b", frente: "#475569" },
+  { suelo: "#ecfccb", suelo2: "#d9f99d", pared: "#1a2e05", frente: "#4d7c0f" },
+  { suelo: "#fee2e2", suelo2: "#fecaca", pared: "#2a0a0a", frente: "#7f1d1d" },
+];
+const libreT = (x, y) => x >= 0 && y >= 0 && x < MW && y < MH && mapa[y][x] === 1;
+
+function generarPiso() {
+  for (let intento = 0; intento < 50; intento++) {
+    mapa = Array.from({ length: MH }, () => new Array(MW).fill(0));
+    salas = [];
+    for (let t = 0; t < 400 && salas.length < 10; t++) {
+      const w = rnd(5, 8), h = rnd(4, 6), x = rnd(1, MW - w - 1), y = rnd(1, MH - h - 1);
+      if (salas.some(s => x < s.x + s.w + 2 && x + w + 2 > s.x && y < s.y + s.h + 2 && y + h + 2 > s.y)) continue;
+      salas.push({ x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) });
+    }
+    if (salas.length < 8) continue;
+    salas.forEach(s => { for (let j = s.y; j < s.y + s.h; j++) for (let i = s.x; i < s.x + s.w; i++) mapa[j][i] = 1; });
+    salas.sort((a, b) => a.cx - b.cx);
+    const pasillo = (a, b) => {
+      let x = a.cx, y = a.cy;
+      const horiz = Math.random() < .5;
+      const pinta = (x, y) => { for (let d = 0; d < 2; d++) { if (y + d < MH - 1) mapa[y + d][x] = 1; if (x + d < MW - 1) mapa[y][x + d] = 1; } };
+      if (horiz) { while (x !== b.cx) { pinta(x, y); x += Math.sign(b.cx - x); } while (y !== b.cy) { pinta(x, y); y += Math.sign(b.cy - y); } }
+      else { while (y !== b.cy) { pinta(x, y); y += Math.sign(b.cy - y); } while (x !== b.cx) { pinta(x, y); x += Math.sign(b.cx - x); } }
+    };
+    for (let i = 1; i < salas.length; i++) pasillo(salas[i - 1], salas[i]);
+    // caminos extra para poder dar la vuelta y escapar
+    for (let k = 0; k < 4; k++) { const a = elegir(salas), b = elegir(salas); if (a !== b) pasillo(a, b); }
+    // bordes siempre pared
+    for (let i = 0; i < MW; i++) { mapa[0][i] = 0; mapa[MH - 1][i] = 0; }
+    for (let j = 0; j < MH; j++) { mapa[j][0] = 0; mapa[j][MW - 1] = 0; }
+    // sala de salida = la de la izquierda; ascensor en la más lejana
+    const inicio = salas[0];
+    const d = bfs(inicio.cx, inicio.cy);
+    const orden = salas.slice(1).sort((a, b) => d[b.cy][b.cx] - d[a.cy][a.cx]);
+    const salaAsc = orden[0];
+    // ascensor pegado a la pared de arriba de su sala
+    ascensor = { x: salaAsc.cx + .5, y: salaAsc.y + .5, abierto: false, tx: salaAsc.cx, ty: salaAsc.y };
+    const resto = orden.slice(1).sort(() => Math.random() - .5);
+    const asigs = Object.keys(ASIGNATURAS).sort(() => Math.random() - .5).slice(0, 4);
+    pizarras = resto.slice(0, 4).map((s, i) => {
+      let tx = s.x + rnd(1, s.w - 2), ty = s.y + rnd(1, s.h - 2);
+      return { x: tx + .5, y: ty + .5, asig: asigs[i], hecha: false, espera: 0 };
+    });
+    premiosSuelo = [];
+    const nPremios = 2 + (piso >= 5 ? 1 : 0);
+    for (let k = 0; k < nPremios; k++) {
+      const s = elegir(resto.slice(4).concat(resto.slice(0, 4)));
+      premiosSuelo.push({ x: s.x + rnd(0, s.w - 1) + .5, y: s.y + rnd(0, s.h - 1) + .5, f: Math.random() * 6 });
+    }
+    tema = TEMAS[(piso - 1) % TEMAS.length];
+    return inicio;
+  }
+}
+
+// distancias por pasillos desde una casilla
+function bfs(sx, sy, max = 9999) {
+  const d = Array.from({ length: MH }, () => new Array(MW).fill(Infinity));
+  if (!libreT(sx, sy)) return d;
+  const cola = [[sx, sy]]; d[sy][sx] = 0;
+  for (let q = 0; q < cola.length; q++) {
+    const [x, y] = cola[q], n = d[y][x] + 1;
+    if (n > max) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const X = x + dx, Y = y + dy;
+      if (libreT(X, Y) && d[Y][X] > n) { d[Y][X] = n; cola.push([X, Y]); }
+    }
+  }
+  return d;
+}
+// siguiente casilla para ir de (x,y) hacia (gx,gy)
+function siguientePaso(x, y, gx, gy) {
+  const d = bfs(gx, gy);
+  let mejor = null, md = d[y] ? d[y][x] : Infinity;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const X = x + dx, Y = y + dy;
+    if (libreT(X, Y) && d[Y][X] < md) { md = d[Y][X]; mejor = [X, Y]; }
+  }
+  return mejor;
+}
+function casillaLibreAleatoria() {
+  for (;;) { const x = rnd(1, MW - 2), y = rnd(1, MH - 2); if (libreT(x, y)) return [x, y]; }
+}
+
+// ---------- personajes ----------
+const AMIGOS = [
+  { nombre: "Chispa", tipo: "bombilla", color: "#fde047" },
+  { nombre: "Punta", tipo: "lapiz", color: "#fb923c" },
+  { nombre: "Gota", tipo: "gota", color: "#38bdf8" },
+];
+const MONSTRUOS = {
+  borron: { nombre: "Borrón", color: "#312e81", vel: 2.2, vista: 5, tam: 1 },
+  chicle: { nombre: "Chicle", color: "#ec4899", vel: 1.9, vista: 7.5, tam: 1 },
+  rayajo: { nombre: "Rayajo", color: "#ea580c", vel: 2.9, vista: 4, tam: .95 },
+  pelusa: { nombre: "Pelusa", color: "#6b7280", vel: 2.5, vista: 5.5, tam: 1.05 },
+  rey:    { nombre: "Rey Borrón", color: "#111827", vel: 2.3, vista: 6.5, tam: 1.5, jefe: "corona" },
+  reina:  { nombre: "Reina Tachón", color: "#b91c1c", vel: 2.5, vista: 6, tam: 1.45, jefe: "tiara" },
+};
+const PISOS = [
+  null,
+  { n: 2, tipos: ["borron"], jefes: [] },
+  { n: 2, tipos: ["borron", "chicle"], jefes: [] },
+  { n: 3, tipos: ["borron", "chicle", "rayajo"], jefes: [] },
+  { n: 3, tipos: ["borron", "chicle", "rayajo"], jefes: ["rey"] },
+  { n: 4, tipos: ["borron", "chicle", "rayajo", "pelusa"], jefes: [] },
+  { n: 4, tipos: ["borron", "chicle", "rayajo", "pelusa"], jefes: ["reina"] },
+  { n: 4, tipos: ["chicle", "rayajo", "pelusa"], jefes: ["rey"] },
+  { n: 5, tipos: ["chicle", "rayajo", "pelusa"], jefes: ["reina"] },
+  { n: 5, tipos: ["rayajo", "pelusa", "borron"], jefes: ["rey"] },
+  { n: 6, tipos: ["rayajo", "pelusa", "chicle", "borron"], jefes: ["rey", "reina"] },
+];
+
+let piso = 1, heroe, amigos, monstruos, retosHechos, estado = "portada", reloj = 0, inicioPiso = 0, retoActual = null, ultimoAviso = 0;
+
+function nuevoHeroe() {
+  return { x: 0, y: 0, vidas: 3, energia: 100, energiaMax: 100, efectos: { vel: 0, sig: 0, inv: 0 }, invul: 0, dir: 1, andando: false, fase: 0, nombre: LS.get("nombre", "") || "Tele" };
+}
+function empezarPiso() {
+  const inicio = generarPiso();
+  heroe.x = inicio.cx + .5; heroe.y = inicio.cy + .5; heroe.invul = 0;
+  amigos = AMIGOS.map((a, i) => ({ ...a, x: inicio.cx + .5 + [-1, 1, 0][i], y: inicio.cy + .5 + [0, 0, 1][i], vidas: 3, invul: 0, fuera: false, meta: null, paso: null, pensar: 0, dir: 1, fase: Math.random() * 6 }));
+  amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y; } });
+  monstruos = [];
+  const cfg = PISOS[piso];
+  const dIni = bfs(inicio.cx, inicio.cy);
+  const lejos = () => { for (let t = 0; t < 500; t++) { const [x, y] = casillaLibreAleatoria(); if (dIni[y][x] > 14) return [x, y]; } return casillaLibreAleatoria(); };
+  const extra = piso === 10 ? 1.15 : 1 + .03 * (piso - 1);
+  const crea = (tipo) => { const [x, y] = lejos(); const m = MONSTRUOS[tipo]; monstruos.push({ tipo, ...m, vel: m.vel * extra, vista: m.vista + (piso === 10 ? 1 : 0), x: x + .5, y: y + .5, paso: null, meta: null, presa: null, pensar: 0, para: 0, fase: Math.random() * 6, dir: 1 }); };
+  for (let i = 0; i < cfg.n; i++) crea(cfg.tipos[i % cfg.tipos.length]);
+  cfg.jefes.forEach(crea);
+  retosHechos = 0; inicioPiso = reloj;
+  LS.set("piso", piso); LS.set("vidas", heroe.vidas);
+  let txt = `Piso ${piso}`;
+  if (cfg.jefes.length === 2) txt += " · ¡Último piso! 👑👑 ¡Cuidado con los reyes!";
+  else if (cfg.jefes.length) txt += ` · ¡Cuidado! 👑 ${MONSTRUOS[cfg.jefes[0]].nombre}`;
+  avisar(txt, 3000);
+}
+
+// ---------- controles ----------
+const joy = { activo: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+const teclas = {};
+let correr = false;
+cv.addEventListener("pointerdown", e => {
+  if (estado !== "jugando") return;
+  if (!joy.activo) { joy.activo = true; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.dx = joy.dy = 0; }
+});
+addEventListener("pointermove", e => {
+  if (joy.activo && e.pointerId === joy.id) {
+    let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const l = Math.hypot(dx, dy), R = 60;
+    if (l > R) { joy.ox += dx * (1 - R / l); joy.oy += dy * (1 - R / l); dx = e.clientX - joy.ox; dy = e.clientY - joy.oy; }
+    joy.dx = dx / R; joy.dy = dy / R;
+  }
+});
+const soltar = e => { if (e.pointerId === joy.id) { joy.activo = false; joy.dx = joy.dy = 0; joy.id = null; } };
+addEventListener("pointerup", soltar); addEventListener("pointercancel", soltar);
+const bC = $("bCorrer");
+bC.addEventListener("pointerdown", e => { e.stopPropagation(); correr = true; });
+["pointerup", "pointerleave", "pointercancel"].forEach(t => bC.addEventListener(t, () => correr = false));
+$("bReto").addEventListener("pointerdown", e => { e.stopPropagation(); abrirReto(); });
+addEventListener("keydown", e => {
+  teclas[e.key.toLowerCase()] = true;
+  if (estado === "jugando" && (e.key === " " || e.key.toLowerCase() === "e")) abrirReto();
+  if (e.key === "Escape" && estado === "jugando") pausar();
+});
+addEventListener("keyup", e => { teclas[e.key.toLowerCase()] = false; });
+
+// ---------- movimiento ----------
+const R_CUERPO = .3;
+function hueco(x, y, r = R_CUERPO) {
+  for (const [px, py] of [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]])
+    if (!libreT(Math.floor(px), Math.floor(py))) return false;
+  return true;
+}
+function mover(o, vx, vy, dt) {
+  const nx = o.x + vx * dt; if (hueco(nx, o.y)) o.x = nx;
+  const ny = o.y + vy * dt; if (hueco(o.x, ny)) o.y = ny;
+}
+// avanza hacia el centro de una casilla; devuelve true al llegar
+function irA(o, tx, ty, v, dt) {
+  const gx = tx + .5, gy = ty + .5, dx = gx - o.x, dy = gy - o.y, l = Math.hypot(dx, dy);
+  if (l < .05) { o.x = gx; o.y = gy; return true; }
+  const s = Math.min(l, v * dt); o.x += dx / l * s; o.y += dy / l * s;
+  if (Math.abs(dx) > .01) o.dir = Math.sign(dx);
+  return l <= v * dt;
+}
+function seguirCamino(o, v, dt) {
+  const cx = Math.floor(o.x), cy = Math.floor(o.y);
+  if (!o.meta) return false;
+  if (!o.paso || (o.paso[0] === cx && o.paso[1] === cy && Math.hypot(o.x - cx - .5, o.y - cy - .5) < .06)) {
+    if (cx === o.meta[0] && cy === o.meta[1]) { o.meta = null; o.paso = null; return false; }
+    o.paso = siguientePaso(cx, cy, o.meta[0], o.meta[1]);
+    if (!o.paso) { o.meta = null; return false; }
+  }
+  // primero centrarse en la casilla actual si va a girar
+  irA(o, o.paso[0], o.paso[1], v, dt);
+  if (Math.floor(o.x) === o.paso[0] && Math.floor(o.y) === o.paso[1] && Math.hypot(o.x - o.paso[0] - .5, o.y - o.paso[1] - .5) < .06) o.paso = null;
+  o.fase += dt * v * 4;
+  return true;
+}
+
+function actualizar(dt) {
+  reloj += dt;
+  const enReto = estado === "reto";
+  const congelados = reloj - inicioPiso < 2.5;
+  // --- protagonista
+  const h = heroe;
+  for (const k in h.efectos) h.efectos[k] = Math.max(0, h.efectos[k] - dt);
+  h.invul = Math.max(0, h.invul - dt);
+  let vx = joy.dx, vy = joy.dy;
+  if (teclas.arrowleft || teclas.a) vx = -1; if (teclas.arrowright || teclas.d) vx = 1;
+  if (teclas.arrowup || teclas.w) vy = -1; if (teclas.arrowdown || teclas.s) vy = 1;
+  const l = Math.hypot(vx, vy);
+  if (l > 1) { vx /= l; vy /= l; }
+  const corriendo = (correr || teclas.shift) && h.energia > 1 && l > .2 && !enReto;
+  let v = 3.2 * (h.efectos.vel > 0 ? 1.4 : 1) * (corriendo ? 1.6 : 1);
+  if (corriendo) h.energia = Math.max(0, h.energia - 28 * dt);
+  else h.energia = Math.min(h.energiaMax, h.energia + 14 * dt);
+  h.andando = l > .15 && !enReto;
+  if (h.andando) { mover(h, vx * v, vy * v, dt); if (Math.abs(vx) > .1) h.dir = Math.sign(vx); h.fase += dt * v * 4; }
+  // premios del suelo
+  premiosSuelo = premiosSuelo.filter(p => { if (dist(p, h) < .7) { darPremio("¡Has encontrado un regalo!"); return false; } return true; });
+  // ascensor
+  if (ascensor.abierto && !enReto && dist(h, ascensor) < .8) { subirAscensor(); return; }
+  // botón de reto
+  const cerca = pizarras.find(p => !p.hecha && p.espera <= 0 && dist(p, h) < 1.3);
+  $("bReto").style.display = cerca && !enReto ? "flex" : "none";
+  pizarras.forEach(p => p.espera = Math.max(0, p.espera - dt));
+
+  // --- amigos (se mueven solos)
+  amigos.forEach(a => {
+    a.invul = Math.max(0, a.invul - dt);
+    if (a.fuera) return;
+    a.pensar -= dt;
+    const amenaza = monstruos.filter(m => dist(m, a) < 4.5).sort((p, q) => dist(p, a) - dist(q, a))[0];
+    if (a.pensar <= 0) {
+      a.pensar = amenaza ? .4 : 1.2 + Math.random();
+      const cx = Math.floor(a.x), cy = Math.floor(a.y);
+      if (amenaza) {
+        // escapar: casilla cercana más lejos del monstruo
+        const d = bfs(cx, cy, 6); let mejor = null, md = -1;
+        for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (d[y][x] <= 6) { const dm = Math.hypot(x + .5 - amenaza.x, y + .5 - amenaza.y) - d[y][x] * .15; if (dm > md) { md = dm; mejor = [x, y]; } }
+        if (mejor) { a.meta = mejor; a.paso = null; }
+      } else if (!a.meta) {
+        // pasear cerca de Vee o ir a alguna parte
+        const objetivo = Math.random() < .6 ? [Math.floor(h.x) + rnd(-4, 4), Math.floor(h.y) + rnd(-3, 3)] : casillaLibreAleatoria();
+        if (libreT(objetivo[0], objetivo[1])) { a.meta = objetivo; a.paso = null; }
+      }
+    }
+    seguirCamino(a, amenaza ? 3.3 : 2.4, dt);
+  });
+
+  // --- monstruos
+  if (!congelados) monstruos.forEach(m => {
+    m.para = Math.max(0, m.para - dt);
+    m.fase += dt * 3;
+    if (m.para > 0) return;
+    m.pensar -= dt;
+    if (m.pensar <= 0) {
+      m.pensar = .3;
+      // ¿a quién ve?
+      const victimas = [];
+      if (!enReto && h.efectos.inv <= 0) victimas.push({ o: h, vista: m.vista * (h.efectos.sig > 0 ? .45 : 1) });
+      amigos.forEach(a => { if (!a.fuera) victimas.push({ o: a, vista: m.vista }); });
+      let presa = null, pd = Infinity;
+      victimas.forEach(({ o, vista }) => {
+        const d = dist(o, m), lim = m.presa === o ? vista * 1.6 : vista;
+        if (d < lim && d < pd) { pd = d; presa = o; }
+      });
+      if (presa && presa !== m.presa && presa === h && reloj - ultimoAviso > 4) { ultimoAviso = reloj; SON.alarma(); }
+      m.presa = presa;
+      if (presa) { m.meta = [Math.floor(presa.x), Math.floor(presa.y)]; m.paso = null; }
+      else if (!m.meta) m.meta = casillaLibreAleatoria();
+    }
+    const v = m.presa ? m.vel : m.vel * .6;
+    if (!seguirCamino(m, v, dt) && m.presa) {
+      // ya está en la casilla de la presa: ir directo
+      const dx = m.presa.x - m.x, dy = m.presa.y - m.y, l = Math.hypot(dx, dy);
+      if (l > .01) { m.x += dx / l * Math.min(l, v * dt); m.y += dy / l * Math.min(l, v * dt); }
+    }
+    // ¿pilla a alguien?
+    const quita = m.jefe ? 3 : 1;
+    if (!enReto && h.invul <= 0 && h.efectos.inv <= 0 && dist(m, h) < .55 + .15 * m.tam) {
+      h.vidas = Math.max(0, h.vidas - quita); h.invul = 2.5; m.para = 1.5; m.presa = null; m.meta = casillaLibreAleatoria();
+      SON.golpe(); vibrar(250);
+      LS.set("vidas", h.vidas);
+      if (h.vidas <= 0) return perder(m);
+      avisar(quita === 3 ? `¡${m.nombre} te ha pillado! 💔` : `¡Ay! Te ha pillado ${m.nombre}. Te quedan ${h.vidas} ❤️`, 2200);
+    }
+    amigos.forEach(a => {
+      if (!a.fuera && a.invul <= 0 && dist(m, a) < .55 + .15 * m.tam) {
+        a.vidas = Math.max(0, a.vidas - quita); a.invul = 2.5; m.para = 1.5; m.presa = null; m.meta = casillaLibreAleatoria();
+        if (a.vidas <= 0) { a.fuera = true; avisar(`😵 ${a.nombre} se ha quedado dormido. ¡Volverá en el siguiente piso!`, 2500); }
+      }
+    });
+  });
+}
+function vibrar(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+
+// ---------- premios ----------
+const PREMIOS = [
+  { id: "vel", txt: "⚡ ¡Más velocidad!", seg: 20 },
+  { id: "energia", txt: "🔋 ¡Más energía para correr!" },
+  { id: "sig", txt: "🤫 ¡Sigilo! Te ven menos", seg: 25 },
+  { id: "vida", txt: "❤️ ¡Una vida más!" },
+  { id: "inv", txt: "👻 ¡Invisible un rato!", seg: 8 },
+];
+function darPremio(antes) {
+  const h = heroe;
+  let lista = PREMIOS.filter(p => !(p.id === "vida" && h.vidas >= 5));
+  if (h.vidas < 3) lista = lista.concat(PREMIOS.filter(p => p.id === "vida")); // más fácil que salga vida si le faltan
+  const p = elegir(lista);
+  if (p.seg) h.efectos[p.id] = p.seg;
+  if (p.id === "energia") { h.energiaMax = Math.min(200, h.energiaMax + 25); h.energia = h.energiaMax; }
+  if (p.id === "vida") { h.vidas++; LS.set("vidas", h.vidas); }
+  SON.premio();
+  avisar((antes ? antes + "<br>" : "") + p.txt + (p.seg ? ` (${p.seg} s)` : ""), 2600);
+}
+
+// ---------- retos ----------
+function abrirReto() {
+  if (estado !== "jugando") return;
+  const p = pizarras.find(p => !p.hecha && p.espera <= 0 && dist(p, heroe) < 1.3);
+  if (!p) return;
+  retoActual = { piz: p, preg: sacarPregunta(p.asig), resuelto: false };
+  estado = "reto";
+  pintarReto();
+  $("reto").classList.add("ver");
+  $("bReto").style.display = "none";
+}
+function pintarReto() {
+  const { preg } = retoActual, a = ASIGNATURAS[preg.asig];
+  $("tarjeta").style.setProperty("--c", a.color);
+  $("rIc").textContent = a.icono; $("rAsig").textContent = a.nombre;
+  $("rTexto").textContent = preg.texto; $("rMsg").textContent = "";
+  const ops = $("rOps"); ops.innerHTML = "";
+  ops.style.gridTemplateColumns = preg.opciones.length <= 2 ? "1fr 1fr" : "1fr 1fr";
+  preg.opciones.forEach(o => {
+    const b = document.createElement("button"); b.textContent = o;
+    b.onclick = () => responder(b, o);
+    ops.appendChild(b);
+  });
+}
+function responder(b, o) {
+  if (retoActual.resuelto) return;
+  retoActual.resuelto = true;
+  const { preg, piz } = retoActual;
+  const botones = [...$("rOps").children];
+  if (o === preg.bien) {
+    b.classList.add("bien"); $("rMsg").textContent = "¡Muy bien! 🎉"; $("rMsg").style.color = "#16a34a"; SON.bien();
+    piz.hecha = true; retosHechos++;
+    setTimeout(() => {
+      cerrarReto();
+      if (retosHechos >= 4) { ascensor.abierto = true; SON.ascensor(); avisar("🛗 ¡El ascensor está abierto! Corre hacia él", 3000); }
+      else darPremio(`⭐ Reto ${retosHechos} de 4`);
+    }, 1100);
+  } else {
+    b.classList.add("mal"); botones.find(x => x.textContent === preg.bien).classList.add("bien");
+    $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal();
+    piz.espera = 4;
+    setTimeout(() => { cerrarReto(); avisar("Prueba otra vez dentro de un momento ⏳", 1800); }, 2300);
+  }
+}
+function cerrarReto() {
+  if (estado !== "reto") return;
+  $("reto").classList.remove("ver");
+  estado = "jugando"; heroe.invul = Math.max(heroe.invul, 1.5);
+  try { speechSynthesis.cancel(); } catch (e) {}
+}
+$("rSalir").onclick = cerrarReto;
+$("rLeer").onclick = () => {
+  try {
+    const { preg } = retoActual, a = ASIGNATURAS[preg.asig];
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(preg.texto + ". " + preg.opciones.join(". ")); u.lang = a.voz; u.rate = .9;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+};
+
+// ---------- pisos, ganar y perder ----------
+function subirAscensor() {
+  SON.ascensor();
+  if (piso >= 10) return ganar();
+  piso++;
+  heroe.invul = 0;
+  empezarPiso();
+}
+function perder(m) {
+  estado = "fin";
+  LS.set("piso", 1); LS.set("vidas", 3);
+  $("finTexto").innerHTML = `<h1 style="font-size:48px">¡Oh, no! 😱</h1><div class="sub">${m.nombre} te ha pillado y te has quedado sin vidas.<br>Has llegado al <b>piso ${piso}</b>. ¡Vuelves al piso 1!</div>`;
+  const mejor = Math.max(LS.get("mejor", 0), piso); LS.set("mejor", mejor);
+  $("fin").classList.add("ver"); mostrarBotones(false);
+}
+function ganar() {
+  estado = "fin";
+  LS.set("piso", 1); LS.set("vidas", 3); LS.set("mejor", 10); LS.set("ganado", LS.get("ganado", 0) + 1);
+  $("finTexto").innerHTML = `<h1>🏆 ¡HAS GANADO! 🏆</h1><div class="sub">¡${heroe.nombre} ha superado los 10 pisos y ha escapado de los Garabatos!<br>¡Eres un campeón de los retos! 🎉</div>`;
+  $("fin").classList.add("ver"); mostrarBotones(false);
+  confeti = Array.from({ length: 160 }, () => ({ x: Math.random() * W, y: -Math.random() * H, v: 60 + Math.random() * 120, c: elegir(["#fde047", "#f472b6", "#60a5fa", "#4ade80", "#fb923c"]), r: Math.random() * 6 }));
+}
+let confeti = [];
+
+// ---------- avisos ----------
+let avisoT = null;
+function avisar(html, ms = 2000) {
+  const a = $("aviso"); a.innerHTML = html; a.style.display = "block";
+  clearTimeout(avisoT); avisoT = setTimeout(() => a.style.display = "none", ms);
+}
+
+// ---------- dibujo ----------
+function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function sombra(x, y, s) { ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(x, y + s * .48, s * .38, s * .12, 0, 0, 7); ctx.fill(); }
+function piernas(x, y, s, fase, andando, zapato = "#f97316") {
+  const b = andando ? Math.sin(fase) * s * .08 : 0;
+  ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .07; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x - s * .12, y + s * .2); ctx.lineTo(x - s * .12 + b, y + s * .42); ctx.moveTo(x + s * .12, y + s * .2); ctx.lineTo(x + s * .12 - b, y + s * .42); ctx.stroke();
+  ctx.fillStyle = zapato;
+  ctx.beginPath(); ctx.ellipse(x - s * .14 + b, y + s * .44, s * .09, s * .05, 0, 0, 7); ctx.ellipse(x + s * .14 - b, y + s * .44, s * .09, s * .05, 0, 0, 7); ctx.fill();
+}
+function ojosFeliz(x, y, s, t) {
+  const parpadeo = (t % 4) < .12;
+  ctx.fillStyle = "#1f2937";
+  if (parpadeo) { ctx.fillRect(x - s * .13, y, s * .08, s * .02); ctx.fillRect(x + s * .05, y, s * .08, s * .02); }
+  else { ctx.beginPath(); ctx.arc(x - s * .09, y, s * .045, 0, 7); ctx.arc(x + s * .09, y, s * .045, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03; ctx.beginPath(); ctx.arc(x, y + s * .06, s * .07, .2, Math.PI - .2); ctx.stroke();
+}
+// Protagonista: una tele verde con una antena y una estrella
+function dibujarTele(x, y, s, o, t) {
+  sombra(x, y, s);
+  const bote = o.andando ? Math.abs(Math.sin(o.fase)) * s * .05 : Math.sin(t * 2) * s * .015;
+  piernas(x, y, s, o.fase, o.andando);
+  y -= bote;
+  // antena
+  ctx.strokeStyle = "#374151"; ctx.lineWidth = s * .04;
+  ctx.beginPath(); ctx.moveTo(x + s * .05, y - s * .28); ctx.quadraticCurveTo(x + s * .15, y - s * .45, x + s * .22, y - s * .5); ctx.stroke();
+  estrella(x + s * .22, y - s * .52, s * .08, "#facc15", t * 2);
+  // brazos
+  ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .06;
+  const br = o.andando ? Math.sin(o.fase) * s * .08 : 0;
+  ctx.beginPath(); ctx.moveTo(x - s * .38, y); ctx.lineTo(x - s * .48, y + s * .12 + br); ctx.moveTo(x + s * .38, y); ctx.lineTo(x + s * .48, y + s * .12 - br); ctx.stroke();
+  // caja de la tele
+  ctx.fillStyle = "#4ade80"; ctx.strokeStyle = "#166534"; ctx.lineWidth = s * .04;
+  rrect(x - s * .4, y - s * .3, s * .8, s * .52, s * .12); ctx.fill(); ctx.stroke();
+  // pantalla (a un lado, porque los botones están al otro)
+  const px = o.dir < 0 ? x - s * .1 : x - s * .33;
+  ctx.fillStyle = "#0f172a"; rrect(px, y - s * .23, s * .43, s * .38, s * .09); ctx.fill();
+  // botones redondos
+  const bx = o.dir < 0 ? x - s * .27 : x + s * .23;
+  ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(bx, y - s * .12, s * .05, 0, 7); ctx.fill();
+  ctx.fillStyle = "#f87171"; ctx.beginPath(); ctx.arc(bx, y + s * .03, s * .05, 0, 7); ctx.fill();
+  // cara en la pantalla (cuadraditos de luz)
+  const fx = px + s * .215, fy = y - s * .05, parp = (t % 3.5) < .12;
+  ctx.fillStyle = "#67e8f9";
+  const p = s * .045;
+  if (parp) { ctx.fillRect(fx - s * .12, fy - p / 2, p * 2, p / 2); ctx.fillRect(fx + s * .03, fy - p / 2, p * 2, p / 2); }
+  else { ctx.fillRect(fx - s * .12, fy - p * 1.5, p * 2, p * 2); ctx.fillRect(fx + s * .03, fy - p * 1.5, p * 2, p * 2); }
+  ctx.fillRect(fx - s * .08, fy + p * 1.3, p, p); ctx.fillRect(fx - s * .08 + p, fy + p * 2, p * 2, p); ctx.fillRect(fx - s * .08 + p * 3, fy + p * 1.3, p, p);
+}
+function estrella(x, y, r, c, giro = 0) {
+  ctx.fillStyle = c; ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = giro + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
+function dibujarAmigo(x, y, s, a, t) {
+  if (a.fuera) {
+    ctx.globalAlpha = .55; sombra(x, y, s);
+    ctx.fillStyle = "#9ca3af"; ctx.beginPath(); ctx.ellipse(x, y + s * .25, s * .3, s * .15, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = `bold ${s * .25}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("z z", x + s * .2, y - s * .1 - Math.sin(t * 2) * 4);
+    ctx.globalAlpha = 1; return;
+  }
+  sombra(x, y, s);
+  const andando = !!a.paso;
+  piernas(x, y, s, a.fase, andando, "#6366f1");
+  const bote = andando ? Math.abs(Math.sin(a.fase)) * s * .05 : 0; y -= bote;
+  if (a.tipo === "bombilla") {
+    ctx.fillStyle = "#9ca3af"; rrect(x - s * .13, y + s * .08, s * .26, s * .14, s * .03); ctx.fill();
+    ctx.fillStyle = "#fde047"; ctx.strokeStyle = "#ca8a04"; ctx.lineWidth = s * .03;
+    ctx.beginPath(); ctx.arc(x, y - s * .12, s * .27, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(253,224,71,.25)"; ctx.beginPath(); ctx.arc(x, y - s * .12, s * .4 + Math.sin(t * 4) * s * .03, 0, 7); ctx.fill();
+    ojosFeliz(x, y - s * .14, s, t + 1);
+  } else if (a.tipo === "lapiz") {
+    ctx.fillStyle = "#f472b6"; rrect(x - s * .16, y - s * .42, s * .32, s * .12, s * .05); ctx.fill();
+    ctx.fillStyle = "#d1d5db"; ctx.fillRect(x - s * .16, y - s * .31, s * .32, s * .06);
+    ctx.fillStyle = "#fb923c"; ctx.fillRect(x - s * .16, y - s * .25, s * .32, s * .4);
+    ctx.fillStyle = "#fde68a"; ctx.beginPath(); ctx.moveTo(x - s * .16, y + s * .15); ctx.lineTo(x + s * .16, y + s * .15); ctx.lineTo(x, y + s * .32); ctx.fill();
+    ctx.fillStyle = "#374151"; ctx.beginPath(); ctx.moveTo(x - s * .05, y + s * .26); ctx.lineTo(x + s * .05, y + s * .26); ctx.lineTo(x, y + s * .32); ctx.fill();
+    ojosFeliz(x, y - s * .1, s, t + 2);
+  } else {
+    ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#0369a1"; ctx.lineWidth = s * .03;
+    ctx.beginPath(); ctx.moveTo(x, y - s * .45); ctx.bezierCurveTo(x + s * .1, y - s * .25, x + s * .3, y - s * .05, x + s * .3, y + s * .08);
+    ctx.arc(x, y + s * .08, s * .3, 0, Math.PI); ctx.bezierCurveTo(x - s * .3, y - s * .05, x - s * .1, y - s * .25, x, y - s * .45); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.beginPath(); ctx.ellipse(x - s * .14, y - s * .05, s * .04, s * .08, .4, 0, 7); ctx.fill();
+    ojosFeliz(x, y + s * .05, s, t + 3);
+  }
+  if (a.invul > 0 && Math.floor(t * 10) % 2) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.arc(x, y - s * .1, s * .4, 0, 7); ctx.fill(); }
+}
+// Garabatos: los malos, manchas de tinta con ojos
+function dibujarMonstruo(x, y, s0, m, t) {
+  const s = s0 * m.tam;
+  sombra(x, y + s0 * (m.tam - 1) * .4, s);
+  const n = 14, r = s * .36, cyy = y - s * .05;
+  // cuerpo garabateado
+  ctx.fillStyle = m.color;
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = i / n * Math.PI * 2, pico = m.tipo === "rayajo" || m.tipo === "reina" ? (i % 2 ? .75 : 1.12) : 1;
+    const rr = r * pico * (1 + Math.sin(a * 3 + m.fase * 2) * .07 + (m.tipo === "pelusa" ? Math.sin(a * 9 + t * 8) * .06 : 0));
+    ctx.lineTo(x + Math.cos(a) * rr, cyy + Math.sin(a) * rr * .95);
+  }
+  ctx.closePath(); ctx.fill();
+  // rayitas de garabato
+  ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = s * .025;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) { const yy = cyy - r * .5 + i * r * .25; ctx.moveTo(x - r * .6, yy); ctx.quadraticCurveTo(x, yy + Math.sin(t * 5 + i) * r * .2, x + r * .6, yy - r * .1); }
+  ctx.stroke();
+  // patitas
+  ctx.fillStyle = m.color;
+  const b = Math.sin(m.fase * 3) * s * .05;
+  ctx.beginPath(); ctx.ellipse(x - s * .16, y + s * .32 + b, s * .1, s * .06, 0, 0, 7); ctx.ellipse(x + s * .16, y + s * .32 - b, s * .1, s * .06, 0, 0, 7); ctx.fill();
+  // ojos
+  const enfado = !!m.presa;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(x - s * .12, cyy - s * .04, s * .09, 0, 7); ctx.arc(x + s * .12, cyy - s * .04, s * .09, 0, 7); ctx.fill();
+  const mira = m.presa ? Math.atan2(m.presa.y - m.y, m.presa.x - m.x) : t;
+  ctx.fillStyle = enfado ? "#dc2626" : "#111";
+  ctx.beginPath(); ctx.arc(x - s * .12 + Math.cos(mira) * s * .03, cyy - s * .04 + Math.sin(mira) * s * .03, s * .045, 0, 7); ctx.arc(x + s * .12 + Math.cos(mira) * s * .03, cyy - s * .04 + Math.sin(mira) * s * .03, s * .045, 0, 7); ctx.fill();
+  // cejas
+  ctx.strokeStyle = m.tipo === "rey" ? "#9ca3af" : "#111"; ctx.lineWidth = s * .035;
+  ctx.beginPath(); ctx.moveTo(x - s * .22, cyy - s * .16 - (enfado ? 0 : s * .03)); ctx.lineTo(x - s * .05, cyy - s * .11); ctx.moveTo(x + s * .22, cyy - s * .16 - (enfado ? 0 : s * .03)); ctx.lineTo(x + s * .05, cyy - s * .11); ctx.stroke();
+  // boca con dientes
+  ctx.fillStyle = "#111"; ctx.beginPath(); ctx.ellipse(x, cyy + s * .13, s * .14, enfado ? s * .07 : s * .035, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#fff";
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); const tx = x - s * .1 + i * s * .065; ctx.moveTo(tx, cyy + s * .1); ctx.lineTo(tx + s * .03, cyy + s * .15); ctx.lineTo(tx + s * .06, cyy + s * .1); ctx.fill(); }
+  // corona o tiara
+  if (m.jefe === "corona") {
+    ctx.fillStyle = "#facc15"; ctx.beginPath();
+    const cy0 = cyy - r * .85; ctx.moveTo(x - s * .2, cy0); ctx.lineTo(x - s * .2, cy0 - s * .16); ctx.lineTo(x - s * .1, cy0 - s * .07); ctx.lineTo(x, cy0 - s * .2); ctx.lineTo(x + s * .1, cy0 - s * .07); ctx.lineTo(x + s * .2, cy0 - s * .16); ctx.lineTo(x + s * .2, cy0); ctx.fill();
+    ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(x, cy0 - s * .05, s * .03, 0, 7); ctx.fill();
+  } else if (m.jefe === "tiara") {
+    ctx.strokeStyle = "#f9a8d4"; ctx.lineWidth = s * .04; ctx.beginPath(); ctx.arc(x, cyy - r * .55, s * .2, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    estrella(x, cyy - r * .55 - s * .22, s * .07, "#f9a8d4", 0);
+  }
+  if (m.para > 0) { ctx.fillStyle = "#fff"; ctx.font = `bold ${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("😵", x, cyy - r - s * .1); }
+}
+function dibujarPizarra(x, y, s, p, t) {
+  const a = ASIGNATURAS[p.asig];
+  // brillo si está pendiente
+  if (!p.hecha) { ctx.fillStyle = a.color + "40"; ctx.beginPath(); ctx.arc(x, y, s * (.75 + Math.sin(t * 3) * .07), 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#78350f"; ctx.fillRect(x - s * .04, y + s * .1, s * .08, s * .35); ctx.fillRect(x - s * .3, y + s * .4, s * .6, s * .06);
+  ctx.fillStyle = "#a16207"; rrect(x - s * .45, y - s * .4, s * .9, s * .58, s * .06); ctx.fill();
+  ctx.fillStyle = p.hecha ? "#166534" : "#1f2937"; rrect(x - s * .39, y - s * .34, s * .78, s * .46, s * .04); ctx.fill();
+  ctx.font = `${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "#fff"; ctx.fillText(p.hecha ? "✅" : a.icono, x, y - s * .1);
+  if (!p.hecha && p.espera > 0) { ctx.font = `bold ${s * .22}px sans-serif`; ctx.fillStyle = "#fde047"; ctx.fillText(Math.ceil(p.espera), x + s * .32, y - s * .38); }
+  ctx.textBaseline = "alphabetic";
+}
+function dibujarAscensor(x, y, s, t) {
+  const ab = ascensor.abierto;
+  if (ab) { ctx.fillStyle = `rgba(74,222,128,${.3 + Math.sin(t * 4) * .15})`; ctx.beginPath(); ctx.arc(x, y, s * .9, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#475569"; rrect(x - s * .5, y - s * .6, s, s * 1.05, s * .06); ctx.fill();
+  if (ab) { ctx.fillStyle = "#fef9c3"; ctx.fillRect(x - s * .4, y - s * .45, s * .8, s * .85); ctx.fillStyle = "#94a3b8"; ctx.fillRect(x - s * .48, y - s * .45, s * .1, s * .85); ctx.fillRect(x + s * .38, y - s * .45, s * .1, s * .85); }
+  else { ctx.fillStyle = "#cbd5e1"; ctx.fillRect(x - s * .4, y - s * .45, s * .39, s * .85); ctx.fillRect(x + s * .01, y - s * .45, s * .39, s * .85); }
+  ctx.fillStyle = ab ? "#22c55e" : "#ef4444"; ctx.beginPath(); ctx.arc(x, y - s * .53, s * .05, 0, 7); ctx.fill();
+  ctx.font = `bold ${s * .2}px sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+  ctx.fillText(ab ? "▲ SUBIR" : `${retosHechos}/4 ⭐`, x, y + s * .62);
+}
+function dibujarRegalo(x, y, s, p, t) {
+  const b = Math.sin(t * 3 + p.f) * s * .06;
+  ctx.fillStyle = "rgba(250,204,21,.3)"; ctx.beginPath(); ctx.arc(x, y, s * .4, 0, 7); ctx.fill();
+  ctx.fillStyle = "#a855f7"; ctx.fillRect(x - s * .2, y - s * .15 + b, s * .4, s * .32);
+  ctx.fillStyle = "#fde047"; ctx.fillRect(x - s * .04, y - s * .15 + b, s * .08, s * .32); ctx.fillRect(x - s * .2, y - s * .02 + b, s * .4, s * .07);
+  ctx.beginPath(); ctx.ellipse(x - s * .08, y - s * .2 + b, s * .08, s * .05, -.5, 0, 7); ctx.ellipse(x + s * .08, y - s * .2 + b, s * .08, s * .05, .5, 0, 7); ctx.fill();
+}
+
+function dibujar(t) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = tema ? tema.pared : "#1e1b4b"; ctx.fillRect(0, 0, W, H);
+  if (!mapa) return;
+  const h = heroe;
+  let camX = h.x * TS - W / 2, camY = h.y * TS - H / 2;
+  camX = Math.max(-TS, Math.min(MW * TS - W + TS, camX)); camY = Math.max(-TS, Math.min(MH * TS - H + TS, camY));
+  if (MW * TS < W) camX = (MW * TS - W) / 2;
+  if (MH * TS < H) camY = (MH * TS - H) / 2;
+  const sx = x => x * TS - camX, sy = y => y * TS - camY;
+  const x0 = Math.max(0, Math.floor(camX / TS)), x1 = Math.min(MW - 1, Math.ceil((camX + W) / TS));
+  const y0 = Math.max(0, Math.floor(camY / TS)), y1 = Math.min(MH - 1, Math.ceil((camY + H) / TS));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const X = sx(x), Y = sy(y);
+    if (mapa[y][x]) { ctx.fillStyle = (x + y) % 2 ? tema.suelo : tema.suelo2; ctx.fillRect(X, Y, TS + 1, TS + 1); }
+    else if (y + 1 < MH && mapa[y + 1][x]) { ctx.fillStyle = tema.frente; ctx.fillRect(X, Y + TS * .45, TS + 1, TS * .55 + 1); ctx.fillStyle = "rgba(255,255,255,.08)"; ctx.fillRect(X, Y + TS * .45, TS + 1, 3); }
+  }
+  // cosas y personajes, ordenados por altura para que se tapen bien
+  const cosas = [];
+  pizarras.forEach(p => cosas.push([p.y, () => dibujarPizarra(sx(p.x), sy(p.y), TS, p, t)]));
+  cosas.push([ascensor.y, () => dibujarAscensor(sx(ascensor.x), sy(ascensor.y), TS * 1.1, t)]);
+  premiosSuelo.forEach(p => cosas.push([p.y, () => dibujarRegalo(sx(p.x), sy(p.y), TS, p, t)]));
+  amigos.forEach(a => cosas.push([a.y, () => { dibujarAmigo(sx(a.x), sy(a.y), TS * .95, a, t); etiqueta(a.nombre, sx(a.x), sy(a.y) - TS * .62, "#e0e7ff"); }]));
+  monstruos.forEach(m => cosas.push([m.y, () => dibujarMonstruo(sx(m.x), sy(m.y), TS, m, t)]));
+  cosas.push([h.y, () => {
+    const parp = h.invul > 0 && Math.floor(t * 10) % 2;
+    ctx.globalAlpha = h.efectos.inv > 0 ? .35 : parp ? .4 : 1;
+    if (h.efectos.vel > 0 && h.andando) { ctx.fillStyle = "rgba(250,204,21,.35)"; ctx.beginPath(); ctx.ellipse(sx(h.x) - h.dir * TS * .35, sy(h.y), TS * .3, TS * .2, 0, 0, 7); ctx.fill(); }
+    dibujarTele(sx(h.x), sy(h.y), TS * 1.05, h, t);
+    ctx.globalAlpha = 1;
+    etiqueta(h.nombre, sx(h.x), sy(h.y) - TS * .75, "#fde047");
+  }]);
+  cosas.sort((a, b) => a[0] - b[0]).forEach(c => c[1]());
+  // la vista de los monstruos se nota oscureciendo los bordes (más tensión)
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75);
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, piso === 10 ? "rgba(60,0,0,.55)" : "rgba(0,0,0,.4)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // flechas hacia retos y ascensor fuera de pantalla
+  const objetivos = ascensor.abierto ? [[ascensor, "#22c55e", "🛗"]] : pizarras.filter(p => !p.hecha).map(p => [p, ASIGNATURAS[p.asig].color, ASIGNATURAS[p.asig].icono]);
+  objetivos.forEach(([o, c, ic]) => flecha(sx(o.x), sy(o.y), c, ic));
+  // monstruo cerca fuera de pantalla: aviso rojo
+  monstruos.forEach(m => { if (m.presa === h) flecha(sx(m.x), sy(m.y), "#dc2626", "❗", true); });
+  hud(t);
+  // joystick
+  if (joy.activo) {
+    ctx.fillStyle = "rgba(255,255,255,.15)"; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 60, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.arc(joy.ox + joy.dx * 60, joy.oy + joy.dy * 60, 28, 0, 7); ctx.fill();
+  }
+}
+function etiqueta(txt, x, y, c) {
+  ctx.font = `bold ${Math.max(12, TS * .2)}px sans-serif`; ctx.textAlign = "center";
+  ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.strokeText(txt, x, y); ctx.fillStyle = c; ctx.fillText(txt, x, y);
+}
+function flecha(x, y, color, icono, peligro) {
+  const m = 46;
+  if (x > m && x < W - m && y > m + 60 && y < H - m) return;
+  const cx = W / 2, cy = H / 2, ang = Math.atan2(y - cy, x - cx);
+  const k = Math.min((W / 2 - m) / Math.abs(Math.cos(ang) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(ang) || 1e-6));
+  const px = cx + Math.cos(ang) * k, py = Math.max(m + 70, cy + Math.sin(ang) * k);
+  ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-10, -16); ctx.lineTo(-10, 16); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.font = `${peligro ? 18 : 20}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(icono, px - Math.cos(ang) * 22, py - Math.sin(ang) * 22); ctx.textBaseline = "alphabetic";
+}
+function hud(t) {
+  const h = heroe;
+  ctx.fillStyle = "rgba(15,12,51,.6)"; rrect(10, 10, 300, 92, 16); ctx.fill();
+  ctx.font = "24px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  let corazones = ""; for (let i = 0; i < Math.max(3, h.vidas); i++) corazones += i < h.vidas ? "❤️" : "🤍";
+  ctx.fillText(corazones, 20, 32);
+  ctx.font = "bold 20px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(`Piso ${piso}/10`, 200, 32);
+  // energía
+  ctx.fillStyle = "#334155"; rrect(20, 52, 180, 14, 7); ctx.fill();
+  ctx.fillStyle = h.energia < 25 ? "#f87171" : "#facc15"; rrect(20, 52, 180 * h.energia / 200, 14, 7); ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(20 + 180 * h.energiaMax / 200, 49); ctx.lineTo(20 + 180 * h.energiaMax / 200, 69); ctx.stroke();
+  ctx.font = "14px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText("🔋", 206, 59);
+  ctx.font = "20px sans-serif"; let estrellas = ""; for (let i = 0; i < 4; i++) estrellas += i < retosHechos ? "⭐" : "☆";
+  ctx.fillText(estrellas, 20, 86);
+  // efectos activos
+  let ex = 150;
+  [["vel", "⚡"], ["sig", "🤫"], ["inv", "👻"]].forEach(([k, ic]) => { if (h.efectos[k] > 0) { ctx.font = "18px sans-serif"; ctx.fillText(`${ic}${Math.ceil(h.efectos[k])}`, ex, 86); ex += 52; } });
+  ctx.textBaseline = "alphabetic";
+  if (confeti.length) confeti.forEach(c => { ctx.fillStyle = c.c; ctx.fillRect(c.x, c.y, 8, 12); });
+}
+
+// ---------- bucle ----------
+let antes = performance.now();
+function bucle(ahora) {
+  const dt = Math.min(.05, (ahora - antes) / 1000); antes = ahora;
+  if (estado === "jugando" || estado === "reto") actualizar(dt);
+  if (confeti.length) confeti.forEach(c => { c.y += c.v * dt; c.x += Math.sin(c.y / 30 + c.r) * 1.5; if (c.y > H) c.y = -10; });
+  if (estado !== "portada") dibujar(ahora / 1000);
+  requestAnimationFrame(bucle);
+}
+requestAnimationFrame(bucle);
+
+// ---------- menús ----------
+function mostrarBotones(si) {
+  $("botones").style.display = si ? "flex" : "none";
+  $("bPausa").style.display = si ? "block" : "none";
+}
+function pantallaCompleta() {
+  try { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen).call(d).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {})).catch(() => {}); } catch (e) {}
+}
+function jugar(desde) {
+  const n = $("nombre").value.trim(); if (n) LS.set("nombre", n);
+  heroe = nuevoHeroe();
+  piso = desde || 1;
+  if (desde) heroe.vidas = Math.max(1, LS.get("vidas", 3));
+  confeti = [];
+  $("portada").classList.remove("ver"); $("fin").classList.remove("ver");
+  estado = "jugando"; mostrarBotones(true); pantallaCompleta();
+  bip(1, .01, "sine", .001); // despierta el sonido
+  empezarPiso();
+}
+function pausar() { if (estado !== "jugando") return; estado = "pausa"; $("pausa").classList.add("ver"); }
+$("bJugar").onclick = () => jugar(0);
+$("bSeguir").onclick = () => jugar(LS.get("piso", 1));
+$("bOtra").onclick = () => jugar(0);
+$("bPausa").onclick = pausar;
+$("bContinuar").onclick = () => { $("pausa").classList.remove("ver"); estado = "jugando"; antes = performance.now(); };
+$("bSonido").onclick = () => { sonido = !sonido; LS.set("sonido", sonido); $("bSonido").textContent = "🔊 Sonido: " + (sonido ? "sí" : "no"); };
+$("bMenu").onclick = () => { $("pausa").classList.remove("ver"); irPortada(); };
+$("bSonido").textContent = "🔊 Sonido: " + (sonido ? "sí" : "no");
+document.addEventListener("visibilitychange", () => { if (document.hidden) pausar(); });
+
+function irPortada() {
+  estado = "portada"; mostrarBotones(false);
+  $("portada").classList.add("ver");
+  $("nombre").value = LS.get("nombre", "");
+  const p = LS.get("piso", 1);
+  $("bSeguir").style.display = p > 1 ? "inline-block" : "none";
+  $("bSeguir").textContent = `Seguir en el piso ${p}`;
+  // dibujo del protagonista en la portada
+  const hc = $("heroe"), hx = hc.getContext("2d");
+  const pinta = () => {
+    if (estado !== "portada") return;
+    const t = performance.now() / 1000;
+    hx.setTransform(1, 0, 0, 1, 0, 0); hx.clearRect(0, 0, 360, 360);
+    const viejo = ctx; ctx = hx;
+    dibujarTele(180, 200, 300, { andando: true, fase: t * 6, dir: 1 }, t);
+    ctx = viejo;
+    requestAnimationFrame(pinta);
+  };
+  pinta();
+}
+irPortada();
