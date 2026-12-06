@@ -57,6 +57,7 @@ h1 .l{color:#fde047}
 .tabla .f.yo{background:#fef9c3;border-radius:8px}
 .tabla .f b{font-family:monospace;font-size:1.2em;letter-spacing:2px}
 .iniciales{font:inherit;font-size:34px;width:150px;text-align:center;text-transform:uppercase;letter-spacing:8px;padding:6px;border-radius:14px;border:4px solid #fde047;user-select:text;-webkit-user-select:text}
+.explica{background:#fef9c3;border:3px solid #facc15;border-radius:16px;padding:10px 14px;margin-top:12px;font-size:clamp(17px,2.4vw,22px);text-align:left;line-height:1.35}
 #girar{display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:20;background:#1e1b4b;align-items:center;justify-content:center;font-size:26px;text-align:center;padding:30px}
 @media (orientation:portrait) and (max-width:900px){#girar.activo{display:flex}}
 </style>
@@ -76,7 +77,7 @@ h1 .l{color:#fde047}
     <button id="bSeguir" class="boton verde" style="display:none">Seguir</button>
     <button id="bRecords" class="boton gris">🏆 Récords</button>
   </div>
-  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Shift</b> o <b>C</b> para correr, <b>Espacio</b> para el reto y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un Garabato te pilla pierdes 1 ❤️. ¡Los reyes 👑 te quitan las 3! · 📝 Cada 3 pisos hay examen: si apruebas, punto de control 🚩 · 🎓 En el piso 10, examen final con lo que hayas fallado</div>
+  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Espacio</b> para correr (o abrir el reto si estás al lado), <b>C</b> para dejar el correr puesto y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un Garabato te pilla pierdes 1 ❤️. ¡Los reyes 👑 te quitan las 3! · 📝 Cada 3 pisos hay examen: si apruebas, punto de control 🚩 · 🎓 En el piso 10, examen final con lo que hayas fallado</div>
 </div>
 
 <div id="reto" class="capa">
@@ -116,8 +117,8 @@ h1 .l{color:#fde047}
 </div>
 <div id="girar">📱↻<br>Gira la tablet para jugar</div>
 
-<script src="preguntas.js"></script>
-<script src="juego.js"></script>
+<script src="preguntas.js?v=8"></script>
+<script src="juego.js?v=8"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
