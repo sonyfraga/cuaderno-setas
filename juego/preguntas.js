@@ -93,6 +93,28 @@ const PREGUNTAS = {
     ["La clave de sol se pone…", "Al principio del pentagrama", "Al final de la canción", "En el tambor", "En la flauta"],
   ],
   naturales: [
+    ["¿Qué hacen los músculos?", "Mueven los huesos y el cuerpo", "Fabrican sangre", "Digieren la comida", "Respiran"],
+    ["¿Cuál es un músculo?", "El bíceps", "El fémur", "El cráneo", "La tibia"],
+    ["Los músculos y los huesos forman el aparato…", "Locomotor", "Digestivo", "Respiratorio", "Circulatorio"],
+    ["¿Qué hueso está en la pierna?", "El fémur", "El cráneo", "La costilla", "El húmero"],
+    ["¿Qué hueso está en el brazo?", "El húmero", "El fémur", "La tibia", "El cráneo"],
+    ["Las costillas forman la…", "Caja torácica", "Columna", "Rodilla", "Mandíbula"],
+    ["El conjunto de todos los huesos se llama…", "Esqueleto", "Músculo", "Órgano", "Aparato digestivo"],
+    ["El músculo más importante, que nunca para, es…", "El corazón", "El bíceps", "El gemelo", "La lengua"],
+    ["Los músculos se unen a los huesos con los…", "Tendones", "Dientes", "Pelos", "Pulmones"],
+    ["La boca, el estómago y los intestinos son del aparato…", "Digestivo", "Respiratorio", "Circulatorio", "Locomotor"],
+    ["La nariz, la tráquea y los pulmones son del aparato…", "Respiratorio", "Digestivo", "Excretor", "Locomotor"],
+    ["El corazón, las venas y las arterias son del aparato…", "Circulatorio", "Respiratorio", "Digestivo", "Locomotor"],
+    ["Los riñones y la vejiga son del aparato…", "Excretor", "Digestivo", "Respiratorio", "Circulatorio"],
+    ["¿Para qué sirve el aparato digestivo?", "Para aprovechar la comida", "Para movernos", "Para pensar", "Para ver"],
+    ["¿Para qué sirve el aparato respiratorio?", "Para tomar oxígeno del aire", "Para comer", "Para correr", "Para oír"],
+    ["¿Para qué sirve el aparato circulatorio?", "Para llevar la sangre por el cuerpo", "Para respirar", "Para digerir", "Para oler"],
+    ["Los riñones limpian…", "La sangre (y hacen el pis)", "Los dientes", "El aire", "Los huesos"],
+    ["Después del estómago, la comida pasa al…", "Intestino", "Pulmón", "Corazón", "Riñón"],
+    ["El tubo que lleva la comida de la boca al estómago es el…", "Esófago", "Tráquea", "Intestino", "Pulmón"],
+    ["El tubo que lleva el aire a los pulmones es la…", "Tráquea", "Esófago", "Vena", "Arteria"],
+    ["Cuando corremos mucho, el corazón late…", "Más rápido", "Más despacio", "Se para", "Igual"],
+    ["¿Qué une dos huesos y nos deja doblar el cuerpo?", "Las articulaciones", "Los músculos", "Las venas", "Los dientes"],
     ["¿Qué animal es vertebrado (tiene huesos)?", "El perro", "La lombriz", "La medusa", "El caracol"],
     ["¿Qué animal es invertebrado?", "La mariposa", "El gato", "El águila", "La trucha"],
     ["Los mamíferos de pequeños se alimentan de…", "Leche de su madre", "Insectos", "Hierba", "Semillas"],
@@ -216,11 +238,24 @@ function preguntaMates() {
     while (s.size < 4 && i++ < 50) { const d = r(1, cerca) * (Math.random() < .5 ? -1 : 1); if (bien + d >= 0) s.add(bien + d); }
     return [...s].map(String);
   };
-  const tipo = r(0, 11);
+  // las sumas y restas llevando salen más a menudo
+  const tipo = elegirTipo();
   let q, bien;
   switch (tipo) {
-    case 0: { const a = r(100, 499), b = r(100, 499); bien = a + b; q = `¿Cuánto es ${a} + ${b}?`; return [q, ...opciones(bien, 20)]; }
-    case 1: { const a = r(300, 999), b = r(100, a - 50); bien = a - b; q = `¿Cuánto es ${a} − ${b}?`; return [q, ...opciones(bien, 20)]; }
+    case 0: { // suma llevando
+      let a, b; do { a = r(100, 599); b = r(100, 399); } while ((a % 10) + (b % 10) < 10);
+      bien = a + b; q = `Suma llevando: ¿cuánto es ${a} + ${b}?`; return [q, ...opcionesLlevando(bien, a, b, "+")]; }
+    case 1: { // resta llevando
+      let a, b; do { a = r(300, 999); b = r(100, a - 50); } while ((a % 10) >= (b % 10));
+      bien = a - b; q = `Resta llevando: ¿cuánto es ${a} − ${b}?`; return [q, ...opcionesLlevando(bien, a, b, "-")]; }
+    case 12: { let a, b; do { a = r(15, 79); b = r(15, 89 - a + 15); } while ((a % 10) + (b % 10) < 10 || a + b > 99);
+      bien = a + b; q = `Suma llevando: ¿cuánto es ${a} + ${b}?`; return [q, ...opcionesLlevando(bien, a, b, "+")]; }
+    case 13: { let a, b; do { a = r(30, 99); b = r(11, a - 5); } while ((a % 10) >= (b % 10));
+      bien = a - b; q = `Resta llevando: ¿cuánto es ${a} − ${b}?`; return [q, ...opcionesLlevando(bien, a, b, "-")]; }
+    case 14: { let a, b; do { a = r(120, 480); b = r(110, 450); } while ((a % 10) + (b % 10) < 10);
+      bien = a + b; q = `En el cole hay ${a} niños y ${b} niñas. ¿Cuántos son en total?`; return [q, ...opcionesLlevando(bien, a, b, "+")]; }
+    case 15: { let a, b; do { a = r(200, 900); b = r(100, a - 30); } while ((a % 10) >= (b % 10));
+      bien = a - b; q = `Un libro tiene ${a} páginas y he leído ${b}. ¿Cuántas me quedan?`; return [q, ...opcionesLlevando(bien, a, b, "-")]; }
     case 2: case 3: { const a = r(2, 10), b = r(2, 10); bien = a * b; q = `¿Cuánto es ${a} × ${b}?`; return [q, ...opciones(bien, 6)]; }
     case 4: { const b = r(2, 9), c = r(2, 9); bien = c; q = `¿Cuánto es ${b * c} : ${b}?`; return [q, ...opciones(bien, 3)]; }
     case 5: { const p = r(3, 9), c = r(3, 9); bien = p * c; q = `Hay ${c} cajas con ${p} lápices cada una. ¿Cuántos lápices hay en total?`; return [q, ...opciones(bien, 6)]; }
@@ -231,6 +266,20 @@ function preguntaMates() {
     case 10: { const ops = [["Media hora", "30 minutos", ["15 minutos", "60 minutos", "50 minutos"]], ["Una hora", "60 minutos", ["30 minutos", "100 minutos", "24 minutos"]], ["Un cuarto de hora", "15 minutos", ["25 minutos", "30 minutos", "4 minutos"]], ["Un metro", "100 centímetros", ["10 centímetros", "1000 centímetros", "50 centímetros"]], ["Un kilo", "1000 gramos", ["100 gramos", "10 gramos", "500 gramos"]], ["Un euro", "100 céntimos", ["10 céntimos", "50 céntimos", "1000 céntimos"]]]; const [a, b, m] = ops[r(0, ops.length - 1)]; return [`${a} son…`, b, ...m]; }
     default: { const a = r(10, 99), b = r(10, 99); if (a === b) return preguntaMates(); return [`¿Qué número es mayor?`, String(Math.max(a, b)), String(Math.min(a, b))]; }
   }
+}
+
+function elegirTipo() {
+  const bolsa = [0, 0, 1, 1, 12, 13, 14, 15, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  return bolsa[Math.floor(Math.random() * bolsa.length)];
+}
+// respuestas incorrectas típicas: olvidarse de lo que se lleva
+function opcionesLlevando(bien, a, b, op) {
+  const s = new Set([bien]);
+  s.add(op === "+" ? bien - 10 : bien + 10);                 // no se ha llevado la decena
+  const u = op === "+" ? ((a % 10) + (b % 10)) % 10 : Math.abs((a % 10) - (b % 10));
+  s.add(Math.floor(bien / 10) * 10 + (op === "+" ? ((a % 10) + (b % 10)) : u) % 100);
+  let k = 1; while (s.size < 4) { s.add(bien + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (k > 2 ? 100 : 1)); k++; }
+  return [...s].filter(x => x >= 0).slice(0, 4).map(String);
 }
 
 // Devuelve {asig, texto, opciones:[...], bien:"..."}
