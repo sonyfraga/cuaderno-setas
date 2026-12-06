@@ -184,7 +184,8 @@ function empezarPiso() {
   heroe.vidas = Math.max(3, heroe.vidas);
   amigos = PERSONAJES.filter(a => a.tipo !== heroe.tipo).slice(0, 3).map((a, i) => ({ ...a, x: ascensor.x + [-1, 1, 0][i], y: ascensor.y + [1, 1, 1.8][i], vidas: 3, invul: 0, fuera: false, meta: null, paso: null, pensar: 0, dir: 1, fase: Math.random() * 6 }));
   amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y + .5; } });
-  apagon = { nivel: 0, activo: false, fin: 0, siguiente: reloj + rnd(15, 30) };
+  const oscuroPiso = piso >= 4 && Math.random() < .45;
+  apagon = { nivel: oscuroPiso ? 1 : 0, activo: oscuroPiso };
   monstruos = [];
   const cfg = PISOS[piso];
   const dIni = bfs(inicio.cx, inicio.cy);
@@ -198,6 +199,7 @@ function empezarPiso() {
   let txt = `Piso ${piso}`;
   if (cfg.jefes.length === 2) txt += " · ¡Último piso! 👑👑 ¡Cuidado con los reyes!";
   else if (cfg.jefes.length) txt += ` · ¡Cuidado! 👑 ${MONSTRUOS[cfg.jefes[0]].nombre}`;
+  if (apagon.activo) { txt += "<br>💡 ¡APAGÓN! Este piso está a oscuras"; setTimeout(SON.apagon, 300); }
   avisar(txt, 3000);
 }
 
@@ -225,8 +227,13 @@ $("bReto").addEventListener("pointerdown", e => { e.stopPropagation(); abrirReto
 addEventListener("keydown", e => {
   teclas[e.key.toLowerCase()] = true;
   const k = e.key.toLowerCase();
-  if (estado === "jugando" && (k === " " || k === "e" || k === "enter")) { e.preventDefault(); abrirReto(); }
+  if (estado === "jugando" && (k === " " || k === "e" || k === "enter")) {
+    e.preventDefault();
+    const cerca = pizarras.some(p => !p.hecha && p.espera <= 0 && dist(p, heroe) < 1.3);
+    if (cerca && !e.repeat) { teclas[" "] = false; abrirReto(); }
+  }
   if (estado === "jugando" && (k === "c" || k === "control")) ponerCorrer(!correr);
+  if ((estado === "reto" || estado === "examen") && teclaEntendido && (k === "enter" || k === " ")) { e.preventDefault(); teclaEntendido(); return; }
   if ((estado === "reto" || estado === "examen") && retoActual && !retoActual.resuelto && /^[1-4]$/.test(e.key)) { const b = $("rOps").children[+e.key - 1]; if (b) b.click(); }
   if (estado === "reto" && k === "escape") cerrarReto();
   if (e.key === "Escape" && estado === "jugando") pausar();
@@ -281,7 +288,7 @@ function actualizar(dt) {
   const l = Math.hypot(vx, vy);
   if (l > 1) { vx /= l; vy /= l; }
   if (correr && h.energia <= 1) ponerCorrer(false);
-  const corriendo = (correr || teclas.shift) && h.energia > 1 && l > .2 && !enReto;
+  const corriendo = (correr || teclas.shift || teclas[" "]) && h.energia > 1 && l > .2 && !enReto;
   let v = 3.2 * (h.efectos.vel > 0 ? 1.4 : 1) * (corriendo ? 1.6 : 1);
   if (corriendo) h.energia = Math.max(0, h.energia - 28 * dt);
   else h.energia = Math.min(h.energiaMax, h.energia + 14 * dt);
@@ -300,12 +307,7 @@ function actualizar(dt) {
     p.encima = !p.hecha && p.espera <= 0 && dist(p, h) < .75 ? p.encima + dt : 0;
     if (p.encima > .45 && estado === "jugando") abrirReto();
   });
-  // apagones a partir del piso 4
-  if (piso >= 4) {
-    if (!apagon.activo && reloj > apagon.siguiente) { apagon.activo = true; apagon.fin = reloj + rnd(12, 20); avisar("💡 ¡APAGÓN! Se ha ido la luz…", 2200); SON.apagon(); }
-    if (apagon.activo && reloj > apagon.fin) { apagon.activo = false; apagon.siguiente = reloj + rnd(25, 50); avisar("💡 ¡Ha vuelto la luz!", 1500); }
-  }
-  apagon.nivel = Math.max(0, Math.min(1, apagon.nivel + (apagon.activo ? dt * 1.5 : -dt * 1.2)));
+  apagon.nivel = apagon.activo ? 1 : 0;
 
   // --- amigos (se mueven solos)
   amigos.forEach(a => {
@@ -425,6 +427,7 @@ function pintarReto() {
   $("tarjeta").style.setProperty("--c", a.color);
   $("rIc").textContent = a.icono; $("rAsig").textContent = a.nombre;
   $("rTexto").textContent = preg.texto; $("rMsg").textContent = "";
+  document.querySelectorAll(".explica").forEach(x => x.remove());
   if (preg.reloj) $("rTexto").insertAdjacentHTML("beforeend", "<br>" + relojSVG(preg.reloj.h, preg.reloj.m));
   const ops = $("rOps"); ops.innerHTML = "";
   ops.style.gridTemplateColumns = preg.opciones.length <= 2 ? "1fr 1fr" : "1fr 1fr";
@@ -454,13 +457,14 @@ function responder(b, o) {
   else { b.classList.add("mal"); botones.find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); apuntarFallo(preg); }
   if (retoActual.serie) {
     const se = retoActual.serie; se.n++; if (bien) se.bien++;
-    return setTimeout(() => {
+    const seguir = () => {
       if (se.n < se.total) return siguienteSerie();
       if (se.bien >= se.necesita) retoSuperado(`¡Ejercicio superado! ${se.bien} de ${se.total} ✅`);
-      else retoFallado(`Has acertado ${se.bien} de ${se.total}. Necesitas ${se.necesita}.`);
-    }, bien ? 800 : 1900);
+      else retoFallado(`Has acertado ${se.bien} de ${se.total}. Necesitas ${se.necesita}.`, true);
+    };
+    return bien ? setTimeout(seguir, 800) : explicarFallo(preg, seguir);
   }
-  if (bien) retoSuperado(); else retoFallado();
+  if (bien) retoSuperado(); else explicarFallo(preg, () => retoFallado(null, true));
 }
 function retoSuperado(txt) {
   const { piz } = retoActual;
@@ -473,11 +477,25 @@ function retoSuperado(txt) {
     else darPremio(`⭐ Reto ${retosHechos} de ${pizarras.length}`);
   }, txt ? 1600 : 1100);
 }
-function retoFallado(txt) {
+function retoFallado(txt, rapido) {
   retoActual.piz.espera = 4;
   if (txt) { $("rMsg").textContent = txt; $("rMsg").style.color = "#dc2626"; SON.mal(); }
-  setTimeout(() => { cerrarReto(); avisar("Prueba otra vez dentro de un momento ⏳", 1800); }, txt ? 2300 : 2300);
+  setTimeout(() => { cerrarReto(); avisar("Prueba otra vez dentro de un momento ⏳", 1800); }, txt ? 2300 : rapido ? 50 : 2300);
 }
+// cuando falla: explica por qué y espera a que pulse «Entendido»
+function explicarFallo(preg, seguir) {
+  const caja = document.createElement("div");
+  caja.className = "explica";
+  caja.innerHTML = `<b>💡 ¿Por qué?</b> ${explicar(preg)}`;
+  const bt = document.createElement("button"); bt.className = "boton verde"; bt.textContent = "Entendido ▶"; bt.style.cssText = "font-size:22px;padding:10px 26px;margin:10px auto 0;display:block";
+  let hecho = false;
+  const ir = () => { if (hecho) return; hecho = true; teclaEntendido = null; caja.remove(); seguir(); };
+  bt.onclick = ir; teclaEntendido = ir;
+  caja.appendChild(bt);
+  $("rOps").after(caja);
+  setTimeout(() => caja.scrollIntoView({ block: "nearest" }), 50);
+}
+let teclaEntendido = null;
 // ejercicio: varias preguntas seguidas
 function siguienteSerie() {
   const se = retoActual.serie, asig = retoActual.piz.asig;
@@ -557,8 +575,8 @@ function responderExamen(b, o) {
   const { preg } = retoActual;
   examen.n++;
   if (o === preg.bien) { examen.bien++; b.classList.add("bien"); $("rMsg").textContent = "¡Bien! ✅"; $("rMsg").style.color = "#16a34a"; SON.bien(); }
-  else { b.classList.add("mal"); [...$("rOps").children].find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); if (!examen.final) apuntarFallo(preg); }
-  setTimeout(siguienteExamen, o === preg.bien ? 900 : 1900);
+  else { b.classList.add("mal"); [...$("rOps").children].find(x => x.textContent === preg.bien).classList.add("bien"); $("rMsg").textContent = "¡Casi! La buena está en verde"; $("rMsg").style.color = "#dc2626"; SON.mal(); if (!examen.final) apuntarFallo(preg); return explicarFallo(preg, siguienteExamen); }
+  setTimeout(siguienteExamen, 900);
 }
 function finExamen() {
   const aprobado = examen.bien >= examen.necesita, siguiente = piso + 1;
@@ -592,6 +610,7 @@ function finExamen() {
 }
 function cerrarReto() {
   if (estado !== "reto") return;
+  document.querySelectorAll(".explica").forEach(x => x.remove()); teclaEntendido = null;
   $("reto").classList.remove("ver");
   estado = "jugando"; heroe.invul = Math.max(heroe.invul, 1.5);
   try { speechSynthesis.cancel(); } catch (e) {}
@@ -1068,8 +1087,7 @@ function irPortada() {
   $("portada").classList.add("ver");
   $("nombre").value = LS.get("nombre", "");
   const p = LS.get("piso", 1);
-  $("bSeguir").style.display = p > 1 ? "inline-block" : "none";
-  $("bSeguir").textContent = `Seguir en el piso ${p}`;
+  $("bSeguir").style.display = "none";
   // botones para elegir personaje
   const cont = $("elegir"); cont.innerHTML = "";
   const minis = [];
