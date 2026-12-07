@@ -1,6 +1,6 @@
 // Guarda el juego en la tablet para poder jugar sin internet.
-const V = "monster-school-v8";
-const ARCHIVOS = ["./", "index.html", "juego.js?v=8", "preguntas.js?v=8", "manifest.webmanifest", "icono-192.png", "icono-512.png"];
+const V = "monster-school-v9";
+const ARCHIVOS = ["./", "index.html", "juego.js?v=9", "preguntas.js?v=9", "manifest.webmanifest", "icono-192.png", "icono-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("monster-school") && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
