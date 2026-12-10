@@ -262,13 +262,52 @@ function finde(w,especies,senal){
 const semaforo=p=>p>=60?{c:"verde",t:"Buen momento"}:p>=35?{c:"ambar",t:"Puede haber"}:{c:"rojo",t:"Poco probable"};
 
 
+/* ---- Aviso de «temporada + lluvia»: solo avisa si es (o casi es) temporada de la seta Y ha llovido bastante.
+   Sin lluvia no avisa nunca, por mucho que sea temporada. La temporada es flexible: un mes antes y un mes después también cuentan
+   (las setas no miran el calendario: el 10-dic-2026 se cogió trompeta negra cuando parecía que ya no tocaba). */
+const MIAS=["Trompeta amarilla","Trompeta de la muerte","Boletus edulis","Boletus pinophilus (pinícola)","Boletus aereus (negro)","Boletus reticulatus (de verano)","Butyriboletus regius (real)","Robellón (níscalo)","Seta de cardo","Rebozuelo","Negrilla (llanega negra)","Lengua de vaca","Marzuelo","Parasol","Seta de chopo"];
+const corto=e=>/boletus/i.test(e)?"boletus":e==="Trompeta de la muerte"?"trompeta negra":e.replace(/ \(.*\)/,"").toLowerCase();
+/* Zonas buenas del nordeste que se vigilan además de vuestros sitios */
+const ZONAS_TEMP=[["Solsonès",42.03,1.52],["Berguedà",42.15,1.85],["Ripollès",42.25,2.20],["Montseny",41.77,2.40],["Val d'Aran",42.72,.80],["Pallars",42.42,1.13],["Cerdanya",42.38,1.90],["Montsec",42.05,.85],
+  ["Ports de Beseit",40.80,.30],["Prades",41.35,1.02],["Moncayo",41.78,-1.83],["Guara",42.28,-.20],["Benasque",42.60,.52],["Pirineo de Jaca",42.64,-.33],["Irati",42.98,-1.15],["Urdiain",42.89,-2.14],
+  ["Pinares de Soria",41.92,-2.86],["Bronchales",40.51,-1.59],["Albarracín",40.41,-1.44],["Vistabella",40.30,-.30],["Maestrazgo",40.53,-.40],["Javalambre",40.10,-1.00],["Sierra Cebollera",42.05,-2.65]].map(([nombre,lat,lon])=>({nombre,lat,lon}));
+const NIVEL={poca:.7,normal:1,mucha:1.4};
+function temporadaDe(sp,fecha){
+  const p=PERFIL[sp];if(!p)return null;const mes=d=>new Date(d).getMonth()+1;const t=+new Date(fecha+"T12:00");
+  if(p.m.includes(mes(t)))return "en";if(p.m.includes(mes(t+30*864e5)))return "empieza";if(p.m.includes(mes(t-30*864e5)))return "acaba";return null;}
+/* Para un sitio: qué setas están en temporada y con lluvia suficiente. Devuelve [] si no ha llovido bastante. */
+function temporadaLluvia(w,especies,senal,nivel){
+  const i=w.hoy,f=NIVEL[nivel]||1,out=[];
+  (especies&&especies.length?especies:MIAS).forEach(sp=>{
+    const p=PERFIL[sp];if(!p)return;const tem=temporadaDe(sp,w.dias[i]);if(!tem)return;
+    // Lluvia que aprovecha el suelo desde hace tantos días como tarda en salir como mucho (incluye la que la hará salir pronto)
+    let ll=0,cen=0;for(let k=i-p.d[1];k<=i;k++)if(k>=0){const u=lluviaUtil(w,k);ll+=u;cen+=u*(i-k);}
+    if(ll<p.ll*f)return;
+    // Si el bosque o la altura del sitio no le van nada, no se avisa
+    if(factorSitio(sp,senal,w.elev)<.45)return;
+    // Heladas fuertes o calor muy fuerte: ahora mismo no saldrían
+    const d=probDia(w,i,sp);if(d.sTemp<.2)return;
+    const hace=Math.round(cen/ll);out.push({especie:sp,tem,ll:Math.round(ll),hace,ya:hace>=p.d[0],faltan:Math.max(0,p.d[0]-hace)});});
+  return out;
+}
+function textoTemporada(l){
+  const g={};l.forEach(x=>{const k=corto(x.especie);if(!g[k]||(x.tem==="en"&&g[k].tem!=="en")||(x.ya&&!g[k].ya))g[k]={...x,k};});const v=Object.values(g);
+  const ya=v.filter(x=>x.ya),pronto=v.filter(x=>!x.ya);
+  const tt=x=>x.k+(x.tem==="empieza"?" (empieza su temporada)":x.tem==="acaba"?" (final de temporada)":"");
+  const r=[];if(ya.length)r.push("Ya pueden estar saliendo: "+ya.map(tt).join(", ")+".");
+  if(pronto.length){const n=Math.min(...pronto.map(x=>x.faltan));r.push((ya.length?"Y en ":"En ")+(n<=2?"pocos días":n>7?"1 o 2 semanas":"unos "+n+" días")+": "+pronto.map(tt).join(", ")+".");}
+  return r.join(" ");
+}
+/* ¿Toca avisar otra vez? Sí la primera vez, si ha vuelto a llover bien (15 l más) o si han pasado 3 semanas */
+function tocaAvisar(prev,ll,ahora){if(!prev)return true;const d=ahora-prev.t;return (d>5*864e5&&ll>=prev.ll+15)||d>21*864e5;}
+
 /* Avisos: lo usan el móvil en segundo plano (sw.js) y la app al abrirse. La configuración vive en la caché "avisos". */
 async function leerJSON(c,k,d){try{const r=await c.match(k);return r?await r.json():d;}catch(e){return d;}}
 async function comprobarAvisos(notificar){
   const c=await caches.open("avisos");
   const cfg=await leerJSON(c,"avisos.json",null);if(!cfg)return 0;
   const sitios=cfg.activo&&cfg.sitios?cfg.sitios:[];const alarmas=(cfg.alarmas||[]).filter(a=>a.activa!==false);
-  if(!sitios.length&&!alarmas.length)return 0;
+  if(!cfg.activo&&!alarmas.length)return 0;
   const est=await leerJSON(c,"estado.json",{lluvia:{},bueno:{},ultima:0});est.al=est.al||{};
   const ahora=Date.now();if(ahora-(est.ultima||0)<3*3600e3)return 0;
   const ws=await tiempoSitios([...sitios,...alarmas]);let n=0;
@@ -285,19 +324,31 @@ async function comprobarAvisos(notificar){
       const cuando=best.off===0?"hoy":best.off===1?"mañana":["el domingo","el lunes","el martes","el miércoles","el jueves","el viernes","el sábado"][new Date(best.dia+"T12:00").getDay()];
       await notificar("⏰ Toca ir a "+a.nombre,best.especie.replace(/ \(.*\)/,"")+": "+best.prob+" % "+cuando+". Han caído "+p.lluvia15+" l en 15 días.","al-"+a.id);}
   }
+  // Temporada + lluvia en vuestros sitios: si no ha llovido bastante, no hay aviso
+  est.tl=est.tl||{};const nivel=cfg.nivel||"normal";const l21=w=>{let t=0;for(let k=w.hoy;k>w.hoy-21&&k>=0;k--)t+=w.lluvia[k]||0;return Math.round(t);};
   for(let i=0;i<sitios.length;i++){
     const s=cfg.sitios[i],w=ws[i];if(!w)continue;
-    let ll=0;for(let k=w.hoy-3;k<=w.hoy;k++)ll+=w.lluvia[k]||0;ll=Math.round(ll);
-    if(ll>=(cfg.umbral||20)&&ahora-(est.lluvia[s.nombre]||0)>4*864e5){
-      est.lluvia[s.nombre]=ahora;n++;
-      await notificar("🌧️ Ha llovido "+ll+" mm en "+s.nombre,"Si no hace frío ni calor fuerte, las setas suelen salir de 1 a 3 semanas después. Mira la previsión en la app.","lluvia-"+s.nombre);
-    }
+    const esp=cfg.especies&&cfg.especies.length?cfg.especies:MIAS;
+    const tl=temporadaLluvia(w,esp.flatMap(e=>/^boletus$/i.test(e)?MIAS.filter(k=>/boletus/i.test(k)):[e]),s.senal,nivel);
+    if(tl.length){const ll=Math.max(...tl.map(x=>x.ll));if(tocaAvisar(est.tl[s.nombre],ll,ahora)){est.tl[s.nombre]={t:ahora,ll};est.bueno[s.nombre]=ahora;n++;
+      await notificar("🌧️🍄 Ha llovido bien en "+s.nombre,"Han caído "+l21(w)+" litros en 3 semanas. "+textoTemporada(tl),"temp-"+s.nombre);}}
     const p=prevision(w,s.especies,s.senal);
     if(p.max>=60&&ahora-(est.bueno[s.nombre]||0)>7*864e5){
       est.bueno[s.nombre]=ahora;n++;const e=p.especies[0];
       await notificar("🍄 Buen momento en "+s.nombre,e.especie+": "+e.hoy.prob+" % de probabilidad hoy. Han caído "+p.lluvia15+" mm en 15 días.","bueno-"+s.nombre);
     }
   }
+  // Temporada + lluvia en las zonas buenas del nordeste (lejos de vuestros sitios): un solo aviso con las 3 mejores
+  if(cfg.activo&&cfg.zonas!==false){try{
+    const zs=ZONAS_TEMP.filter(z=>!sitios.some(s=>kmEntre(s,z)<15));const wz=await tiempoSitios(zs,true);
+    const esp=cfg.especies&&cfg.especies.length?cfg.especies.flatMap(e=>/^boletus$/i.test(e)?MIAS.filter(k=>/boletus/i.test(k)):[e]):MIAS;
+    const top=zs.map((z,j)=>{const w=wz[j];if(!w)return null;const tl=temporadaLluvia(w,esp,null,nivel);return tl.length?{z,tl,ll:Math.max(...tl.map(x=>x.ll)),l:l21(w)}:null;}).filter(Boolean)
+      .sort((a,b)=>b.ll-a.ll);
+    // Solo si hay alguna zona nueva (o ha vuelto a llover); después se apuntan todas para no ir avisando de una en una
+    const nuevas=top.filter(x=>tocaAvisar(est.tl["z:"+x.z.nombre],x.ll,ahora)).slice(0,3);
+    if(nuevas.length){top.forEach(x=>est.tl["z:"+x.z.nombre]={t:ahora,ll:x.ll});n++;const top3=nuevas;
+      await notificar("🌧️🍄 Ha llovido bien en "+top3.map(x=>x.z.nombre).join(", "),top3.map(x=>x.z.nombre+" ("+x.l+" l): "+[...new Set(x.tl.map(t=>corto(t.especie)))].join(", ")).join(" · ")+". Mira «¿Toca ir?» en la app.","temp-zonas");}
+  }catch(e){}}
   // Parte del fin de semana: jueves o viernes, una vez por semana
   const hoyD=new Date(),dw=hoyD.getDay(),semana=hoyD.getFullYear()+"-"+Math.floor((hoyD-new Date(hoyD.getFullYear(),0,1))/6048e5);
   if(sitios.length&&(dw===4||dw===5)&&est.finde!==semana){
@@ -308,5 +359,5 @@ async function comprobarAvisos(notificar){
   return n;
 }
 
-G.PREV={aguaSuelo,evapo,factorTierra,factorHabitat,factorRodal,RODAL,AFIN,SIN_BOSQUE,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
+G.PREV={aguaSuelo,evapo,factorTierra,factorHabitat,factorRodal,RODAL,AFIN,SIN_BOSQUE,finde,comprobarAvisos,temporadaLluvia,textoTemporada,MIAS,ZONAS_TEMP,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
 })(typeof self!=="undefined"?self:window);
