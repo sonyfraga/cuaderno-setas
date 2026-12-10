@@ -520,3 +520,28 @@ details.guia summary .gtit small.gca{font-style:italic}
 .leyenda .fondoreg{display:grid;gap:2px;border-top:1px solid #e3e8e2;padding-top:5px;margin-top:2px}
 .leyenda .fondoreg span{display:flex;align-items:center;gap:6px;color:#66756a;font-size:.68rem}
 .leyenda .fondoreg input{flex:1;min-width:70px;accent-color:#2e7d32}
+/* Compañeros */
+.personpin.viejo{background:#8a8a8a}
+.personlbl{position:absolute;top:31px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(255,255,255,.92);color:#2a1f33;font-size:.72rem;font-weight:700;padding:1px 6px;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.compest{border-radius:var(--r-sm);padding:12px 14px;font-size:.95rem;margin:10px 0;background:var(--surface2)}
+.compest.ok{background:#e3f2e1;color:#1f5a26}
+.compest.off{background:#fdf0dc;color:#7a4a0c}
+.comph{margin:16px 0 8px;font-size:1.1rem}
+.compcard{display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:var(--r-sm);padding:12px;margin-bottom:10px;box-shadow:var(--shadow,0 1px 4px rgba(0,0,0,.08))}
+.compcard .personpin{flex:none}
+.cc-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cc-tx span{font-size:.88rem;opacity:.8}
+.cc-tx .cc-d{opacity:1;font-weight:700}
+.cc-b{display:flex;flex-direction:column;gap:6px}
+.compinfo{margin-top:18px;background:var(--surface2);border-radius:var(--r-sm);padding:12px 14px}
+.compinfo summary{font-weight:700;cursor:pointer}
+.compinfo ul{padding-left:20px;margin:8px 0}
+.compinfo li{margin-bottom:6px}
+.irhacia{position:fixed;inset:0;z-index:5000;background:#14241a;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 20px) 20px calc(env(safe-area-inset-bottom,0px) + 20px);text-align:center}
+.irhacia .ir-x{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;color:#fff;background:rgba(255,255,255,.12)}
+.ir-n{font-size:1.3rem}
+.ir-rosa{width:min(70vw,300px);height:min(70vw,300px);border-radius:50%;border:4px solid rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;margin:14px 0}
+.ir-flecha{width:62%;height:62%;transition:transform .3s linear}
+.ir-d{font-size:3rem;font-weight:800}
+.ir-r{font-size:1.3rem;font-weight:700}
+.ir-h,.ir-c{font-size:.95rem;opacity:.8;max-width:420px}
