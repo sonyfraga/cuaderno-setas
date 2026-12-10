@@ -487,7 +487,7 @@ const RUMBOS=["norte","noreste","este","sureste","sur","suroeste","oeste","noroe
 const fmtDist=m=>m<1000?`${Math.round(m/10)*10} m`:`${(m/1000).toFixed(1).replace(".",",")} km`;
 function rutaLen(){let s=0;const p=RUTA?RUTA.pts:[];for(let i=1;i<p.length;i++)s+=dist(p[i-1],p[i]);return s;}
 function saveRuta(){LS.set("ruta",RUTA);}
-async function keepAwake(){try{if(RUTA&&RUTA.activa&&"wakeLock" in navigator&&document.visibilityState==="visible"&&!WAKE){WAKE=await navigator.wakeLock.request("screen");WAKE.addEventListener("release",()=>{WAKE=null;});}}catch(e){}}
+async function keepAwake(){try{if(((RUTA&&RUTA.activa)||document.querySelector(".bolsillo"))&&"wakeLock" in navigator&&document.visibilityState==="visible"&&!WAKE){WAKE=await navigator.wakeLock.request("screen");WAKE.addEventListener("release",()=>{WAKE=null;});}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){keepAwake();if(RUTA&&RUTA.activa)startWatch();}});
 function startWatch(){
   if(WATCH!=null||!navigator.geolocation)return;
@@ -541,11 +541,11 @@ const RUTA_DIR=here=>RUMBOS[Math.round(rumbo(here,RUTA.car)/45)%8];
    Bloquea todos los toques: solo se sale arrastrando el botón de la barra hasta el final, con UN solo dedo. */
 let BOLSI=null;
 function modoBolsillo(){
-  if(BOLSI)return;keepAwake();
+  if(BOLSI)return;
   const o=document.createElement("div");o.className="bolsillo";o.setAttribute("role","dialog");o.setAttribute("aria-label","Modo bolsillo");
   o.innerHTML=`<div class="bz-info"><div class="bz-t">🌙 Modo bolsillo</div><div class="bz-d"></div><div class="bz-h">Los botones están bloqueados.<br>Para salir, desliza el candado hasta la derecha.</div></div>
     <div class="bz-track"><div class="bz-fill"></div><span class="bz-lbl">desliza para desbloquear →</span><div class="bz-knob">🔒</div></div>`;
-  document.body.appendChild(o);
+  document.body.appendChild(o);keepAwake();
   const tr=o.querySelector(".bz-track"),kn=o.querySelector(".bz-knob"),fi=o.querySelector(".bz-fill"),info=o.querySelector(".bz-info"),dd=o.querySelector(".bz-d");
   // Para todo toque fuera del deslizador (y los de varios dedos, como al rozar con la tela)
   const para=e=>{if(!(e.target.closest&&e.target.closest(".bz-knob"))||(e.touches&&e.touches.length>1)){e.preventDefault();e.stopPropagation();}};
@@ -560,12 +560,15 @@ function modoBolsillo(){
   o.addEventListener("touchstart",e=>{if(e.touches.length>1&&x0!=null){dx=0;suelta();}},{capture:true});
   // Botón «atrás» del móvil: no sale del modo (lo gestiona js/atras.js mirando BOLSI)
   // Texto que se mueve un poco cada minuto (para no marcar la pantalla) y muestra lo andado
-  const pinta=()=>{if(!RUTA){salir();return;}const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const d=here?dist(here,RUTA.car):0;
-    dd.innerHTML=`Grabando · ${fmtDist(rutaLen())}<br>${d>30?`Coche a ${fmtDist(d)} hacia el ${RUTA_DIR(here)}`:"Junto al coche"}`;
+  const pinta=()=>{const comp=typeof COMP!=="undefined"&&COMP.on;if(!RUTA&&!comp){salir();return;}let t="";
+    if(RUTA){const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const d=here?dist(here,RUTA.car):0;
+      t=`Grabando · ${fmtDist(rutaLen())}<br>${d>30?`Coche a ${fmtDist(d)} hacia el ${RUTA_DIR(here)}`:"Junto al coche"}`;}
+    if(comp)t+=(t?"<br>":"")+compBolsilloTxt();
+    dd.innerHTML=t;
     info.style.transform=`translate(${Math.round(Math.random()*40-20)}px,${Math.round(Math.random()*80-40)}px)`;};
   pinta();const tm=setInterval(pinta,60000);
   try{const fs=document.documentElement.requestFullscreen;if(fs)fs.call(document.documentElement,{navigationUI:"hide"}).catch(()=>{});}catch(e){}
-  function salir(){clearInterval(tm);o.remove();BOLSI=null;
+  function salir(){clearInterval(tm);o.remove();BOLSI=null;if(WAKE&&!(RUTA&&RUTA.activa)){WAKE.release().catch(()=>{});WAKE=null;}
     try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}
     drawRuta(false);toast("Desbloqueado");}
   BOLSI={salir};

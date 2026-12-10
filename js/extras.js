@@ -625,16 +625,16 @@ const GUIA=[
 function extrasAccesos(){
   return `<div class="quick">
 
-    ${(S.mine||[]).length||pendingRecs().length?'<button data-q="mios">🧺<span>Mis hallazgos</span></button>':""}<button data-q="sal">🥾<span>Salidas y kilos</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="foto">📷<span>¿Qué seta es?</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
+    ${(S.mine||[]).length||pendingRecs().length?'<button data-q="mios">🧺<span>Mis hallazgos</span></button>':""}<button data-q="sal">🥾<span>Salidas y kilos</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="foto">📷<span>¿Qué seta es?</span></button><button data-q="comp">👥<span>Compañeros</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
 }
 function extrasDiario(v){
-  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,mios:()=>$("#misHall")?.scrollIntoView({behavior:"smooth"}),guia:openGuia,foto:()=>openGuia({foto:true}),seg:openSalida})[b.dataset.q]());
+  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,mios:()=>$("#misHall")?.scrollIntoView({behavior:"smooth"}),guia:openGuia,foto:()=>openGuia({foto:true}),seg:openSalida,comp:()=>openCompaneros()})[b.dataset.q]());
   fillPrev();
 }
 function extrasOverlays(ov){
   GENTE_L=L.layerGroup();HEAT_L=L.heatLayer([],{radius:24,blur:18,maxZoom:14,minOpacity:.35,gradient:{.3:"#6bb36b",.6:"#e3a21a",1:"#c2412f"}});GPX_L=L.layerGroup();
   const t='<span class="lc-title">Más</span><br>';
-  ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
+  ov[t+"👥 Compañeros (dónde está cada uno)"]=GENTE_L;GENTE_L._key="gente";
   ov["🔥 Dónde habéis cogido más (mapa de calor)"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
   RUTAS_G_L=L.layerGroup();ov["🥾 Mis rutas guardadas"]=RUTAS_G_L;RUTAS_G_L._key="rutasg";
