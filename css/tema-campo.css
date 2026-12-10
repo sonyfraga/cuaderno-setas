@@ -54,3 +54,4 @@ legend::before{background:transparent;color:var(--seta-2)}
 .chip[aria-pressed="true"]{background:var(--moss);box-shadow:none}
 .species button{border-radius:8px;border:1px solid var(--line);background:var(--surface)}
 .species button[aria-pressed="true"]{background:var(--moss);border-color:var(--moss)}
+.hero .hero-link{margin:0 18px 14px;color:var(--moss)}
