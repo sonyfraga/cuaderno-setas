@@ -481,6 +481,8 @@ function initMap(){
 }
 /* ---------- Ruta andando y vuelta al coche ---------- */
 let RUTA=LS.get("ruta",null),RUTA_L=null,WATCH=null,WAKE=null,LASTPOS=null;
+// Una ruta ya guardada no se queda ocupando el botón: así se puede grabar otra sin perder la anterior
+if(RUTA&&!RUTA.activa&&RUTA.decidido){RUTA=null;LS.set("ruta",null);}
 const dist=(a,b)=>{const R=6371000,t=Math.PI/180,dLa=(b[0]-a[0])*t,dLo=(b[1]-a[1])*t;const h=Math.sin(dLa/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
 const rumbo=(a,b)=>{const t=Math.PI/180,y=Math.sin((b[1]-a[1])*t)*Math.cos(b[0]*t),x=Math.cos(a[0]*t)*Math.sin(b[0]*t)-Math.sin(a[0]*t)*Math.cos(b[0]*t)*Math.cos((b[1]-a[1])*t);return (Math.atan2(y,x)/t+360)%360;};
 const RUMBOS=["norte","noreste","este","sureste","sur","suroeste","oeste","noroeste"];
@@ -518,22 +520,26 @@ function drawRuta(center){
   if(!bar)return;
   // Botón pequeño en la esquina; hay que tocarlo dos veces para que no se active sin querer
   if(!RUTA){bar.classList.add("mini");bar.innerHTML='<button class="btn small" id="rStart" aria-label="Marcar el coche y grabar la ruta">🚗 Coche</button>';const rs=$("#rStart");
+    if(typeof misRutasBoton==="function")misRutasBoton(bar);
     rs.onclick=()=>{if(rs.dataset.sure!=="1"){rs.dataset.sure="1";rs.classList.add("primary");rs.textContent="¿Marcar el coche aquí? Toca otra vez";setTimeout(()=>{if(document.body.contains(rs)){rs.dataset.sure="";rs.classList.remove("primary");rs.textContent="🚗 Coche";}},4000);return;}startRuta();};return;}
   bar.classList.remove("mini");
   const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const dCar=here?dist(here,RUTA.car):0;
-  const mins=Math.round((Date.now()-new Date(RUTA.inicio))/60000);
+  const mins=Math.round(((RUTA.fin?new Date(RUTA.fin):Date.now())-new Date(RUTA.inicio))/60000);const nomAntes=($("#rNombre")||{}).value||"";
   const toCar=dCar>30?`El coche está a <b>${fmtDist(dCar)}</b> hacia el <b>${RUTA_DIR(here)}</b>`:"Estás junto al coche";
   bar.innerHTML=`<div class="rinfo">${RUTA.activa?"Grabando":"Ruta terminada"} · ${fmtDist(rutaLen())} · ${mins<60?mins+" min":Math.floor(mins/60)+" h "+(mins%60)+" min"}<br>${toCar}</div>
-    ${!RUTA.activa&&!RUTA.decidido?'<div class="rinfo"><b>¿Guardar esta ruta?</b></div><div class="btns"><button class="btn small primary" id="rSave">💾 Guardar</button><button class="btn small" id="rNo">🗑️ No guardar</button></div>':""}
+    ${!RUTA.activa&&!RUTA.decidido?'<div class="rinfo"><b>¿Guardar esta ruta?</b> Ponle un nombre si quieres</div><input type="text" id="rNombre" maxlength="60" placeholder="Ej.: Pinar de Bronchales">'+(typeof hallazgosEnRuta==="function"&&hallazgosEnRuta(RUTA).length?`<div class="h">🍄 Se le unirán ${hallazgosEnRuta(RUTA).length} hallazgo(s) que apuntaste durante la ruta</div>`:"")+'<div class="btns"><button class="btn small primary" id="rSave">💾 Guardar</button><button class="btn small" id="rNo">🗑️ No guardar</button></div>':""}
     ${RUTA.activa?'<button class="btn small primary" id="rBolsillo">🌙 Modo bolsillo</button>':""}
-    <div class="btns"><button class="btn small" id="rCar">Ver el coche</button>${RUTA.activa?'<button class="btn small" id="rStop">Terminar</button>':'<button class="btn small" id="rDel">Borrar ruta</button>'}</div>`;
+    <div class="btns"><button class="btn small" id="rCar">Ver el coche</button>${RUTA.activa?'<button class="btn small" id="rStop">Terminar</button>':RUTA.decidido?'<button class="btn small" id="rDel">Borrar ruta</button>':""}</div>`;
   $("#rCar").onclick=()=>{const h=LASTPOS?LASTPOS.ll:null;MAP.fitBounds(L.latLngBounds(h?[h,RUTA.car]:[RUTA.car]).pad(0.3),{maxZoom:17});};
   const bo=$("#rBolsillo");if(bo)bo.onclick=modoBolsillo;
-  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;RUTA.decidido=false;saveRuta();stopWatch();drawRuta(false);};
+  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;RUTA.decidido=false;RUTA.fin=new Date().toISOString();saveRuta();stopWatch();drawRuta(false);};
   // Al terminar pregunta si guardarla (se ve luego en «Mis rutas guardadas» y cuenta en Salidas) o no
-  const sv=$("#rSave");if(sv)sv.onclick=()=>{try{guardarSalidaRuta(RUTA);}catch(e){}RUTA.decidido=true;saveRuta();drawRuta(false);toast("Ruta guardada. La verás en las capas, en «🥾 Mis rutas guardadas»",4000);};
+  const sv=$("#rSave");if(sv)sv.onclick=()=>{const nm=($("#rNombre")||{}).value;if(nm&&nm.trim())RUTA.nombre=nm.trim();let ok=true;try{ok=guardarSalidaRuta(RUTA)!==false;}catch(e){ok=false;}
+    if(!ok){toast("No se pudo guardar: el móvil no tiene sitio. Borra alguna ruta vieja en «🥾 Mis rutas».",5000);return;}
+    RUTA=null;saveRuta();drawRuta(false);toast("Ruta guardada en «🥾 Mis rutas». Ya puedes grabar otra.",4000);};
   const no=$("#rNo");if(no)no.onclick=()=>{if(no.dataset.sure!=="1"){no.dataset.sure="1";no.textContent="¿Seguro? Toca otra vez";return;}RUTA=null;saveRuta();drawRuta(false);toast("Ruta borrada sin guardar");};
   const dl=$("#rDel");if(dl)dl.onclick=()=>{if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="¿Borrar?";return;}RUTA=null;saveRuta();drawRuta(false);};
+  const sl=$("#rNombre");if(sl&&nomAntes)sl.value=nomAntes;if(sl)sl.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();sv&&sv.click();}};
 }
 const RUTA_DIR=here=>RUMBOS[Math.round(rumbo(here,RUTA.car)/45)%8];
 /* ---------- Modo bolsillo ----------
