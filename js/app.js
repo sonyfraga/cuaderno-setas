@@ -805,6 +805,7 @@ function drawForm(){
     <fieldset><legend data-i="📍">Dónde</legend>
       <div class="box"><div id="locTxt" class="loc">${F.lat!=null?`${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`:"Sin punto todavía"}</div>
       <div class="btns"><button type="button" class="btn small ghost" id="gps">🎯 Mi ubicación</button><button type="button" class="btn small ghost" id="pick">🗺️ Elegir en el mapa</button></div>
+      <div id="locBus" class="locbus"></div>
       <details><summary class="h">Pegar coordenadas</summary><input id="coords" type="text" inputmode="decimal" placeholder="42.6201, -0.3303" style="margin-top:6px"></details></div>
       <label class="f">Zona <span class="h">para agrupar y para compartir sin dar el punto</span><input id="zona" type="text" list="zl" value="${esc(F.zona||"")}" placeholder="p. ej. Pirineo aragonés"></label>
       <datalist id="zl">${zonasSugeridas().map(z=>`<option value="${esc(z)}">`).join("")}</datalist>
@@ -839,6 +840,8 @@ function drawForm(){
   $("#coords").onchange=()=>{const c=parseCoords($("#coords").value);if(!c){toast("No reconozco esas coordenadas. Ejemplo: 42.6201, -0.3303");return;}collect();setPoint(c.lat,c.lon,null);};
   $("#gps").onclick=()=>useGPS(false);
   $("#pick").onclick=()=>{collect();openPicker(setPoint,F);};
+  // ¿Ya no estás allí? Busca el pueblo o la calle y luego afina el punto en el mapa
+  cajaLugar($("#locBus"),x=>{collect();openPicker(setPoint,F,x);},"¿Ya no estás allí? Busca pueblo o calle…");
   const onFile=async e=>{const files=[...(e.target.files||[])];if(!files.length)return;collect();$("#exifmsg").textContent=files.length>1?"Preparando las fotos…":"Preparando la foto…";
     try{const eraPrimera=!F._fotos.length;let ex=null,lleno=false;
       for(const file of files){if(F._fotos.length>=MAXF){lleno=true;break;}
@@ -907,17 +910,17 @@ async function autoWeather(force){
     if(!F._man_suelo&&!F._edit&&t.lluvia7!=null&&$("#frm")){collect();F.suelo=sueloPorLluvia(t.lluvia7);setChips("suelo",[F.suelo]);const sm=$("#sueloTxt");if(sm)sm.textContent=`Propuesto por la lluvia de la semana (${t.lluvia7} mm). Cámbialo si no es así.`;}}
   catch(e){F.tiempo={pendiente:true};const w2=$("#wx");if(w2)w2.innerHTML=isNetErr(e)?tiempoHTML(F.tiempo):'<span class="h">No hay datos del tiempo para esa fecha.</span>';}
 }
-function openPicker(cb,obj){cb=cb||setPoint;obj=obj||F;
+function openPicker(cb,obj,ir){cb=cb||setPoint;obj=obj||F;
   const sh=$("#sheet");const wrap=document.createElement("div");wrap.id="pickWrap";wrap.style.cssText="position:fixed;inset:0;z-index:1500;background:var(--bg)";
-  wrap.innerHTML=`<header style="position:absolute;left:0;right:0;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)"><div class="wrap" style="display:flex;gap:10px;align-items:center;padding-block:10px"><button class="btn ghost" id="pkc">Cancelar</button><h2 style="flex:1;font-size:1.2rem">Mueve el mapa hasta el punto</h2></div><div class="wrap" id="pkbus" style="padding-bottom:8px;display:block"></div></header>
+  wrap.innerHTML=`<header style="position:absolute;left:0;right:0;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)"><div class="wrap" style="display:flex;gap:10px;align-items:center;padding-block:10px"><button class="btn ghost" id="pkc">Cancelar</button><h2 style="flex:1;font-size:1.2rem">${ir?"Afina el punto exacto":"Mueve el mapa hasta el punto"}</h2></div><div class="wrap" id="pkbus" style="padding-bottom:8px;display:block"></div></header>
    <div id="pickMap"><svg class="crosshair" viewBox="0 0 34 34"><circle cx="17" cy="17" r="6" fill="none" stroke="#a8571f" stroke-width="3"/><path d="M17 0v10M17 24v10M0 17h10M24 17h10" stroke="#a8571f" stroke-width="3"/></svg></div>
    <div class="foot" style="position:absolute"><div class="wrap"><button class="btn primary" id="pko">Usar este punto</button></div></div>`;
   sh.appendChild(wrap);
-  const start=obj.lat!=null?[obj.lat,obj.lon]:MAP?MAP.getCenter():[41.6,-1.5];
-  PICK=L.map("pickMap",{zoomControl:true}).setView(start,obj.lat!=null?15:(MAP?MAP.getZoom():7));
+  const start=ir?[ir.lat,ir.lon]:obj.lat!=null?[obj.lat,obj.lon]:MAP?MAP.getCenter():[41.6,-1.5];
+  PICK=L.map("pickMap",{zoomControl:true}).setView(start,ir?Math.min(17,ir.zoom||15):obj.lat!=null?15:(MAP?MAP.getZoom():7));
   const b=baseLayers();b["🛰️ Satélite (IGN, el más detallado de España)"].addTo(PICK);L.control.layers(b,{},{position:"topright"}).addTo(PICK);
   const close=()=>{PICK.remove();PICK=null;wrap.remove();};
-  cajaLugar($("#pkbus"),x=>PICK&&PICK.setView([x.lat,x.lon],14),"Buscar pueblo o paraje…");
+  cajaLugar($("#pkbus"),x=>PICK&&PICK.setView([x.lat,x.lon],Math.min(17,x.zoom||14)),"Buscar pueblo o calle…");
   $("#pkc").onclick=close;$("#pko").onclick=()=>{const c=PICK.getCenter();close();cb(c.lat,c.lng,null);};
 }
 function chipVal(name){const g=document.querySelector(`[data-chips="${name}"]`);if(!g)return undefined;const on=[...g.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.v);return g.dataset.multi==="1"?on:(on[0]||"");}
