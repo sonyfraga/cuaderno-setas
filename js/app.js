@@ -371,10 +371,10 @@ function render(){
     const kg=all.reduce((a,r)=>a+(r.unidad!=="unidades"&&r.cantidad?+r.cantidad:0),0);
     const nom=(S.miembro.nombre||"").split(" ")[0];
     v.innerHTML=statusNotice()+(all.length?`<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p>
-      <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div></section>${extrasAccesos()}
+      <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div><button class="hero-link" data-q="sal">📅 Salidas y kilos ›</button></section>${extrasAccesos()}
       <div class="section-title" id="misHall"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div><p class="h" style="margin:0 0 8px">Toca uno para verlo entero, <b>editarlo</b> o <b>borrarlo</b>. <button class="btn small ghost" id="expXls">💾 Guardar copia en Excel</button></p>${spFiltroHTML(all)}
       <div class="list">${filtraSp(all).map(r=>card(r,false)).join("")||'<p class="h">No tienes registros de esa seta.</p>'}</div>`:
-      `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p></section>${extrasAccesos()}<div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
+      `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p><button class="hero-link" data-q="sal">📅 Salidas y kilos ›</button></section>${extrasAccesos()}<div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
       <div class="guide"><h3>Qué conviene apuntar</h3><ul><li>Especie y cantidad, con una foto</li><li>Terreno y árboles cercanos</li><li>Orientación de la ladera y cómo estaba el suelo</li><li>Si estaban jóvenes o pasadas</li><li>La lluvia de los días antes, la temperatura y la luna se apuntan solas</li></ul></div>
       <button class="btn orange" data-new>🍄 Apuntar la primera</button></div>`);
   extrasDiario(v);

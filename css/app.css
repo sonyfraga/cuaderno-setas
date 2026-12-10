@@ -545,3 +545,5 @@ details.guia summary .gtit small.gca{font-style:italic}
 .ir-d{font-size:3rem;font-weight:800}
 .ir-r{font-size:1.3rem;font-weight:700}
 .ir-h,.ir-c{font-size:.95rem;opacity:.8;max-width:420px}
+.hero-link{position:relative;z-index:1;display:inline-block;margin-top:10px;background:none;border:0;padding:4px 0;color:inherit;opacity:.85;font:inherit;font-size:.85rem;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.hero .stats+.hero-link{margin-top:12px}

@@ -1,6 +1,6 @@
 // Guarda la app en el móvil para que abra sin cobertura. Los mapas y datos van siempre por internet.
 importScripts("js/prevision.js");
-const V = "setas-v78";
+const V = "setas-v79";
 const SHELL = ["./","index.html","css/app.css","css/tema-bosque.css","icons/bosque.jpg","icons/bosque-fondo.jpg","js/app.js","js/furgo.js","js/prevision.js","js/capas.js","js/extras.js","js/guia.js","js/reconoce.js","js/buscar.js","js/mejoras.js","js/rutas.js","js/tiempo.js","js/atras.js","js/companeros.js","vendor/leaflet-heat/leaflet-heat.js","js/config.js","manifest.webmanifest",
   "vendor/leaflet/leaflet.js","vendor/leaflet/leaflet.css","vendor/supabase/supabase.js",
   "icons/icon-192.png","icons/icon-512.png"];
