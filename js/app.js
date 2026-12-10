@@ -173,6 +173,7 @@ if("serviceWorker" in navigator){
     reg.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")reg.update().catch(()=>{});});}).catch(()=>{}));
 }
 window.addEventListener("online",()=>{flushOutbox().then(loadData);});
+if(typeof VID!=="undefined")VID.limpia(S.outbox).catch(()=>{});
 
 (async function boot(){
   if(!CFG.supabaseUrl||!CFG.supabaseKey||!window.supabase){renderSetup();return;}
@@ -283,7 +284,7 @@ async function loadData(){
     S.mine=a.data;S.group=b.data;S.err=null;try{novedadesGrupo();}catch(e){}
     LS.set("cache_mine",S.mine);LS.set("cache_group",S.group);
     await loadFurgo();
-    await signPhotos([...[...S.mine,...S.group].flatMap(fotosReg),...[...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean)]);
+    await signPhotos([...[...S.mine,...S.group].flatMap(r=>[...fotosReg(r),...videosReg(r)]),...[...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean)]);
   }catch(e){S.err=isNetErr(e)?"offline":"error";}
   S.loading=false;render();refreshMapLayers();extrasDatos();avisoSolicitudes();
 }
@@ -298,6 +299,8 @@ const photoOf=r=>r._local||(r.foto&&S.urls[r.foto])||"";
 // Varias fotos por hallazgo: van en extra.fotos (la primera también en «foto», que es la portada)
 const fotosReg=r=>(r&&r.extra&&Array.isArray(r.extra.fotos)&&r.extra.fotos.length?r.extra.fotos:(r&&r.foto?[r.foto]:[]));
 const MAXF=8;
+// Vídeos del hallazgo: van en extra.videos (ver js/videos.js)
+const videosReg=r=>(r&&r.extra&&Array.isArray(r.extra.videos)?r.extra.videos:[]);
 
 /* Cola de registros sin cobertura */
 async function flushOutbox(){
@@ -312,6 +315,10 @@ async function flushOutbox(){
       if(it.fotos&&it.fotos.length){const reg=table==="registros";const ps=[...(reg?fotosReg(rec):(rec.fotos||[]))];for(let k=0;k<it.fotos.length;k++){const path=`${S.me}/${reg?"":"furgo-"}${rec.id}-${Date.now().toString(36)}${k}.jpg`;
         const up=await S.sb.storage.from("fotos").upload(path,await dataURLToBlob(it.fotos[k]),{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;ps.push(path);}
         if(reg)rec.extra={...(rec.extra||{}),fotos:ps};else rec.fotos=ps;rec.foto=ps[0];it.fotos=[];}
+      if(table==="registros"&&it.videos&&it.videos.length&&typeof VID!=="undefined"){const vs=[...videosReg(rec)];
+        for(const k of [...it.videos]){const b=await VID.get(k);if(b){const path=`${S.me}/${rec.id}-v${Date.now().toString(36)}.${VID.ext(b)}`;
+          const up=await S.sb.storage.from("fotos").upload(path,b,{upsert:true,contentType:b.type||"video/webm"});if(up.error)throw up.error;vs.push(path);}
+          rec.extra={...(rec.extra||{}),videos:vs};it.videos=it.videos.filter(x=>x!==k);LS.set("outbox",S.outbox);VID.del(k);}}
       if(it.foto){const blob=await dataURLToBlob(it.foto);const path=`${S.me}/${table==="pernoctas"?"furgo-":""}${rec.id}.jpg`;
         const up=await S.sb.storage.from("fotos").upload(path,blob,{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;rec.foto=path;}
       let {error}=await S.sb.from(table).upsert(rec);
@@ -343,7 +350,7 @@ function card(r,showAutor){
   const ph=photoOf(r);const d=new Date(r.fecha);
   const fecha=isNaN(d)?"":d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"});
   return `<button class="card" data-open="${esc(r.id)}" data-g="${showAutor?1:0}">
-    <div class="ph${ph?"":" noimg"}" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}${fotosReg(r).length+((r._locals||[]).length)>1?`<span class="nfotos">📷 ${fotosReg(r).length+(r._locals||[]).length}</span>`:""}
+    <div class="ph${ph?"":" noimg"}" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}${fotosReg(r).length+((r._locals||[]).length)>1?`<span class="nfotos">📷 ${fotosReg(r).length+(r._locals||[]).length}</span>`:""}${videosReg(r).length+(r._vkeys||[]).length?`<span class="nfotos nvid">🎬 ${videosReg(r).length+(r._vkeys||[]).length}</span>`:""}
       <div class="sp"><span class="spt"><b>${esc(r.especie||"Sin especie")}</b>${r.titulo?`<em>${esc(r.titulo)}</em>`:""}</span>${big?`<span class="qty">${esc(big)}</span>`:""}</div></div>
     <div class="bd">
       <div class="meta"><span>📅 ${esc(fecha)}</span>${r.zona?`<span>📍 ${esc(r.zona)}</span>`:""}${r.terreno?`<span>🌲 ${esc(r.terreno)}</span>`:""}${r.altitud!=null?`<span>⛰️ ${esc(r.altitud)} m</span>`:""}</div>
@@ -362,7 +369,7 @@ function statusNotice(){
   if(S.err==="error")return `<p class="notice">No se pudieron cargar los datos. Cierra y vuelve a abrir la app.</p>`;
   return "";
 }
-function pendingRecs(){return S.outbox.filter(it=>(it.table||"registros")==="registros").map(it=>{const ls=it.fotos&&it.fotos.length?it.fotos:(it.foto?[it.foto]:[]);return {...it.rec,_pend:true,_local:ls[0]||"",_locals:ls};});}
+function pendingRecs(){return S.outbox.filter(it=>(it.table||"registros")==="registros").map(it=>{const ls=it.fotos&&it.fotos.length?it.fotos:(it.foto?[it.foto]:[]);return {...it.rec,_pend:true,_local:ls[0]||"",_locals:ls,_vkeys:it.videos||[]};});}
 function render(){
   const v=$("#view");if(!S.miembro||!v)return;
   if(S.tab==="diario"){
@@ -668,6 +675,7 @@ function openDetail(id,g){
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.especie||"Registro")}</h2></div></header>${r.titulo?`<div class="wrap"><p class="dettit">“${esc(r.titulo)}”</p></div>`:""}
   <div class="wrap det">
     ${(()=>{const us=[...fotosReg(r).map(p=>S.urls[p]).filter(Boolean),...(r._locals||[])];return us.length>1?`<div class="gallery">${us.map((u,i)=>`<img src="${esc(u)}" alt="Foto ${i+1} de ${esc(r.especie)}" loading="lazy">`).join("")}</div><p class="h" style="margin:-6px 0 10px">📷 ${us.length} fotos · desliza para verlas</p>`:ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:"";})()}
+    ${(()=>{const vs=[...videosReg(r).map(p=>({u:S.urls[p]||""})),...(r._vkeys||[]).map(k=>({k}))];return vs.length?`<div class="vids">${vs.map((v,i)=>v.u?`<video controls playsinline preload="metadata" src="${esc(v.u)}#t=0.1" aria-label="Vídeo ${i+1} de ${esc(r.especie)}"></video>`:v.k?`<video controls playsinline preload="metadata" data-vk="${esc(v.k)}"></video>`:`<div class="vidno">🎬 Este vídeo no se puede ver ahora</div>`).join("")}</div>`:"";})()}
     ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
     <div class="panel">${kv([["Fecha",fmtFecha(r.fecha)],["Zona",r.zona],["Punto",r.lat!=null?coordTxt(r.lat,r.lon)+(g&&r.sitio==="zona"?" (zona aproximada)":r.precision_m?` (±${r.precision_m} m)`:""):""]])}
     ${r.lat!=null?`<div class="btns"><button class="btn ghost" data-onmap>🗺️ Ver en el mapa</button><a class="btn ghost" href="${gmaps(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Cómo llegar</a></div>`:""}</div>
@@ -684,6 +692,7 @@ function openDetail(id,g){
   ${!g?`<div class="foot"><div class="wrap"><button class="btn danger" data-del>Borrar</button><button class="btn primary" data-edit>Editar</button></div></div>`:""}`;
   sh.hidden=false;sh.scrollTop=0;
   sh.querySelector("[data-close]").onclick=closeSheet;
+  sh.querySelectorAll("video[data-vk]").forEach(async v=>{const u=await VID.urlLocal(v.dataset.vk);if(u)v.src=u;else v.outerHTML='<div class="vidno">🎬 Este vídeo ya no está en el móvil</div>';});
   const om=sh.querySelector("[data-onmap]");if(om)om.onclick=()=>{closeSheet();setTab("mapa");MAP.setView([r.lat,r.lon],15);};
   const quick=async patch=>{try{if(!navigator.onLine)throw new Error("network");const {error}=await S.sb.from("registros").update({...patch,editado:new Date().toISOString()}).eq("id",r.id);if(error)throw error;
       Object.assign(r,patch);LS.set("cache_mine",S.mine);toast(r.compartir?(r.sitio==="zona"?"Compartido, solo la zona":"Compartido con el grupo"):"Ya no se comparte");openDetail(id,g);render();}
@@ -695,8 +704,8 @@ function openDetail(id,g){
       if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="¿Seguro? Pulsa otra vez";return;}
       del.disabled=true;
       try{
-        if(r._pend){S.outbox=S.outbox.filter(o=>o.rec.id!==r.id);LS.set("outbox",S.outbox);}
-        else{const {error}=await S.sb.from("registros").delete().eq("id",r.id);if(error)throw error;const fs=fotosReg(r);if(fs.length)await S.sb.storage.from("fotos").remove(fs);}
+        if(r._pend){S.outbox=S.outbox.filter(o=>o.rec.id!==r.id);LS.set("outbox",S.outbox);(r._vkeys||[]).forEach(k=>VID.del(k));}
+        else{const {error}=await S.sb.from("registros").delete().eq("id",r.id);if(error)throw error;const fs=[...fotosReg(r),...videosReg(r)];if(fs.length)await S.sb.storage.from("fotos").remove(fs);}
         S.mine=S.mine.filter(x=>x.id!==r.id);LS.set("cache_mine",S.mine);closeSheet();render();refreshMapLayers();toast("Registro borrado");
       }catch(e){del.disabled=false;del.textContent="Borrar";toast(isNetErr(e)?"Sin conexión: bórralo cuando tengas cobertura.":"No se pudo borrar.");}
     };}
@@ -757,7 +766,7 @@ function openForm(rec){
   if(!S.miembro){toast("Entra primero en tu cuenta");return;}
   const editing=!!rec;
   F=rec?JSON.parse(JSON.stringify(rec)):{id:uuid(),fecha:localISO(new Date()),especie:"",cantidad:null,unidad:"kg",terreno:"",arboles:[],altitud:null,orientacion:"",suelo:"",estado:"",notas:"",zona:"",lat:null,lon:null,precision_m:null,tiempo:null,compartir:false,sitio:"exacto",foto:null};
-  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._altManual=!!(rec&&rec.altitud!=null);if(rec){F._man_terreno=!!rec.terreno;F._man_arboles=!!(rec.arboles&&rec.arboles.length);F._man_suelo=!!rec.suelo;}F._oriManual=!!(rec&&rec.orientacion);F._edit=editing;F._fotos=[...fotosReg(rec).map(p=>({path:p})),...(rec&&rec._pend?(rec._locals||[]):[]).map(d=>({data:d}))];F._borrar=[];F._wxKey="";
+  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._altManual=!!(rec&&rec.altitud!=null);if(rec){F._man_terreno=!!rec.terreno;F._man_arboles=!!(rec.arboles&&rec.arboles.length);F._man_suelo=!!rec.suelo;}F._oriManual=!!(rec&&rec.orientacion);F._edit=editing;F._fotos=[...fotosReg(rec).map(p=>({path:p})),...(rec&&rec._pend?(rec._locals||[]):[]).map(d=>({data:d}))];F._videos=[...videosReg(rec).map(p=>({path:p})),...(rec&&rec._pend?(rec._vkeys||[]):[]).map(k=>({key:k}))];F._borrar=[];F._wxKey="";
   drawForm();
   if(!editing)useGPS(true);
 }
@@ -772,6 +781,13 @@ function drawForm(){
       <div class="btns"><label class="btn orange pick"><input id="cam" type="file" accept="image/*" capture="environment">📷 ${F._fotos.length?"Otra foto":"Hacer foto"}</label>
       <label class="btn ghost pick"><input id="gal" type="file" accept="image/*" multiple>🖼️ De la galería</label></div>
       <span id="exifmsg" class="ok" aria-live="polite"></span></div>
+    </fieldset>
+    <fieldset><legend data-i="🎬">Vídeos <span class="h">(hasta ${VID.MAX}, de 1 minuto como mucho)</span></legend>
+      ${F._videos.length?`<div class="thumbs">${F._videos.map((v,i)=>`<div class="thumb vthumb">${v.path&&S.urls[v.path]?`<video muted playsinline preload="metadata" src="${esc(S.urls[v.path])}#t=0.1"></video>`:v.key?`<video muted playsinline preload="metadata" data-vk="${esc(v.key)}"></video>`:""}<i>▶</i><button type="button" data-rmv="${i}" aria-label="Quitar vídeo">✕</button></div>`).join("")}</div>`:""}
+      ${F._videos.length<VID.MAX?`<div class="btns"><button type="button" class="btn orange" id="vgrab">🎥 Grabar vídeo</button>
+      <label class="btn ghost pick"><input id="vgal" type="file" accept="video/*">🎞️ Vídeo de la galería</label></div>`:""}
+      <span id="vidmsg" class="ok" aria-live="polite"></span>
+      <p class="h" style="margin:6px 0 0">Se guardan pequeños para no gastar el espacio gratis. Sin cobertura se quedan en el móvil y se suben solos.</p>
     </fieldset>
     <fieldset><legend data-i="🍄">El hallazgo</legend>
       <span class="fieldlabel">¿Qué has encontrado?</span><input type="hidden" id="especie" value="${esc(F.especie||"")}">
@@ -840,6 +856,16 @@ function drawForm(){
       drawForm();$("#exifmsg").textContent=(lleno?`Máximo ${MAXF} fotos. `:"")+(parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:(F._fotos.length>1?`${F._fotos.length} fotos listas.`:"Foto lista."));if(parts.length){autoWeather(true);autoTerreno();}
     }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
   $("#cam").onchange=onFile;$("#gal").onchange=onFile;vigilaFoto(["#cam","#gal"],$("#exifmsg"),onFile);
+  sh.querySelectorAll("video[data-vk]").forEach(async v=>{const u=await VID.urlLocal(v.dataset.vk);if(u)v.src=u+"#t=0.1";});
+  sh.querySelectorAll("[data-rmv]").forEach(b=>b.onclick=()=>{collect();const v=F._videos.splice(+b.dataset.rmv,1)[0];if(v&&v.path)F._borrar.push(v.path);drawForm();});
+  const nuevoVideo=async(blob,cortado)=>{const k=VID.nuevaClave();
+    try{await VID.put(k,blob);}catch(e){$("#vidmsg").innerHTML='<span class="err">El móvil no tiene sitio para guardar el vídeo.</span>';return;}
+    collect();F._videos.push({key:k});drawForm();$("#vidmsg").textContent=(cortado?"Era largo: se ha guardado solo el primer minuto. ":"")+`Vídeo listo (${VID.mb(blob)} MB).`;};
+  const vg=$("#vgrab");if(vg)vg.onclick=async()=>{
+    if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder)){$("#vidmsg").innerHTML='<span class="err">Este móvil no deja grabar aquí. Grábalo con la cámara y luego elige «Vídeo de la galería».</span>';return;}
+    const b=await VID.grabar();if(b)nuevoVideo(b,false);};
+  const vgal=$("#vgal");if(vgal)vgal.onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;$("#vidmsg").textContent="Preparando el vídeo…";
+    try{const r=await VID.encoger(f);await nuevoVideo(r.blob,r.cortado);}catch(err){$("#vidmsg").innerHTML=err.message==="cancelado"?"":`<span class="err">${esc(err.message||"No se pudo usar ese vídeo.")}</span>`;}};
   sh.querySelectorAll("[data-rmf]").forEach(b=>b.onclick=()=>{collect();const f=F._fotos.splice(+b.dataset.rmf,1)[0];if(f&&f.path)F._borrar.push(f.path);drawForm();});
   $("#spg").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;$("#spg").querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#especie").value=b.dataset.sp;if(navigator.vibrate)navigator.vibrate(10);};
   $("#altitud").oninput=()=>{F._altManual=true;};$("#orientacion").onchange=()=>{F._oriManual=true;};
@@ -912,7 +938,7 @@ function buildRec(){
   return {id:F.id,user_id:S.me,fecha:new Date(F._fechaLocal).toISOString(),especie:F.especie,cantidad:F.cantidad,unidad:F.unidad,terreno:F.terreno||null,
     arboles:F.arboles&&F.arboles.length?F.arboles:null,altitud:F.altitud!=null?Math.round(F.altitud):null,orientacion:F.orientacion||null,suelo:F.suelo||null,estado:F.estado||null,sanidad:F.sanidad&&F.sanidad.length?F.sanidad:null,gente:F.gente&&F.gente.length?F.gente:null,
     titulo:F.titulo||null,notas:F.notas||null,zona:F.zona||null,lat:F.lat,lon:F.lon,precision_m:F.precision_m,tiempo:F.tiempo||(F.lat!=null?{pendiente:true}:null),luna:luna(F._fechaLocal),
-    foto:(F._fotos.find(f=>f.path)||{}).path||null,extra:{...(F.extra||{}),fotos:F._fotos.filter(f=>f.path).map(f=>f.path)},compartir:!!F.compartir,sitio:F.sitio||"exacto",editado:new Date().toISOString()};
+    foto:(F._fotos.find(f=>f.path)||{}).path||null,extra:{...(F.extra||{}),fotos:F._fotos.filter(f=>f.path).map(f=>f.path),videos:F._videos.filter(v=>v.path).map(v=>v.path)},compartir:!!F.compartir,sitio:F.sitio||"exacto",editado:new Date().toISOString()};
 }
 let saving=false;
 async function save(){
@@ -930,6 +956,11 @@ async function save(){
       const up=await withTimeout(S.sb.storage.from("fotos").upload(path,await dataURLToBlob(f.data),{upsert:true,contentType:"image/jpeg"}),40000);if(up.error)throw up.error;
       f.path=path;delete f.data;paths.push(path);}
     rec.foto=paths[0]||null;rec.extra={...(rec.extra||{}),fotos:paths};
+    for(const v of F._videos){if(v.path||!v.key)continue;const b=await VID.get(v.key);if(!b)continue;
+      btn.textContent=`Subiendo vídeo (${VID.mb(b)} MB)…`;const path=`${S.me}/${F.id}-v${Date.now().toString(36)}.${VID.ext(b)}`;
+      const up=await withTimeout(S.sb.storage.from("fotos").upload(path,b,{upsert:true,contentType:b.type||"video/webm"}),Math.max(60000,b.size/20));if(up.error)throw up.error;
+      VID.del(v.key);v.path=path;delete v.key;}
+    rec.extra.videos=F._videos.filter(v=>v.path).map(v=>v.path);
     let {error}=await withTimeout(S.sb.from("registros").upsert(rec),20000);
     if(error&&/titulo/.test(error.message||"")){const r2={...rec};if(r2.titulo)r2.notas=r2.notas?r2.titulo+"\n\n"+r2.notas:r2.titulo;delete r2.titulo;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado. El título se ha puesto en las notas hasta que actualices la base de datos",4500);}
     if(error&&/sanidad|gente|extra/.test(error.message||"")){const r2={...rec};delete r2.sanidad;delete r2.gente;delete r2.titulo;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado, pero falta actualizar la base de datos para guardar el estado y la gente",4500);}
@@ -940,7 +971,8 @@ async function save(){
     setTab("diario");loadData();
   }catch(e){
     if(isNetErr(e)){
-      const it={rec,fotos:F._fotos.filter(f=>f.data).map(f=>f.data),fechaLocal:F._fechaLocal};
+      rec.extra={...(rec.extra||{}),videos:F._videos.filter(v=>v.path).map(v=>v.path)};
+      const it={rec,fotos:F._fotos.filter(f=>f.data).map(f=>f.data),videos:F._videos.filter(v=>v.key).map(v=>v.key),fechaLocal:F._fechaLocal};
       S.outbox=S.outbox.filter(o=>o.rec.id!==rec.id).concat(it);
       if(!LS.set("outbox",S.outbox)){it.fotos=it.fotos.slice(0,1);if(!LS.set("outbox",S.outbox)){it.fotos=[];LS.set("outbox",S.outbox);toast("Guardado sin las fotos: el móvil no tiene sitio para guardarlas sin conexión.",4500);}else toast("Guardado solo con la primera foto: el móvil no tiene sitio para más sin conexión.",4500);}
       else toast("Sin cobertura: guardado en el móvil, se subirá solo",3500);
