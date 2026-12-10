@@ -625,7 +625,7 @@ const GUIA=[
 function extrasAccesos(){
   return `<div class="quick">
 
-    ${(S.mine||[]).length||pendingRecs().length?'<button data-q="mios">🧺<span>Mis hallazgos</span></button>':""}<button data-q="rutas">🗺️<span>Mis rutas</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="foto">📷<span>¿Qué seta es?</span></button><button data-q="comp">👥<span>Compañeros</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
+    ${(S.mine||[]).length||pendingRecs().length?'<button data-q="mios">🧺<span>Mis hallazgos</span></button>':""}<button data-q="rutas">🗺️<span>Mis rutas</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="foto">📷<span>¿Qué seta es?</span></button><button data-q="comp">🛟<span>${SEG?"Salida en marcha":"Salida y compañeros"}</span></button></div><div id="prev"></div>`;
 }
 function extrasDiario(v){
   v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,rutas:()=>openMisRutas(),mios:()=>$("#misHall")?.scrollIntoView({behavior:"smooth"}),guia:openGuia,foto:()=>openGuia({foto:true}),seg:openSalida,comp:()=>openCompaneros()})[b.dataset.q]());
@@ -656,7 +656,6 @@ function extrasMapInit(){
   if(MAP.hasLayer(HEAT_L))showHeatPanel(true);pintarGPX(false);cargarPosiciones();osmInit();buscarInit();
   const Seg=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.title="Salida segura";b.setAttribute("aria-label","Salida segura");b.textContent="🛟";
     L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);openSalida();});return b;}});
-  MAP.addControl(new Seg());
   mapaSpFiltro();
   // Tocar el mapa: ¿hay setas aquí? ¿hace falta permiso?
   MAP.on("click",e=>{const {lat,lng}=e.latlng;const div=document.createElement("div");div.className="pop";

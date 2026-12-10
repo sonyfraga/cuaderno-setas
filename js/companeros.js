@@ -110,14 +110,13 @@ function compEstadoTxt(){
 function compPintaEstado(){const e=document.getElementById("compEst");if(e)e.innerHTML=compEstadoTxt();}
 function openCompaneros(){
   const sh=$("#sheet");
-  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>👥 Compañeros</h2></div></header>
-  <div class="wrap det" id="compPanel"></div>`;
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>🛟 Salida y compañeros</h2></div></header>
+  <div class="wrap det"><div id="compPanel"></div><div id="compSal"></div></div>`;
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
-  compPintaPanel();compBajar();compBajarCada();
+  compPintaPanel();compPintaSalida();compBajar();compBajarCada();
 }
 function compPintaPanel(){
   const el=document.getElementById("compPanel");if(!el)return;
-  const abierto=!!el.querySelector(".compinfo[open]");
   const mio=compMiPos(),otros=compOtros().sort((a,b)=>b.t-a.t),off=!navigator.onLine;
   el.innerHTML=`
     <button class="switch" id="compSw" role="switch" aria-checked="${COMP.on?"true":"false"}"><span class="k"></span><span class="tx"><b>Que el grupo vea dónde estoy</b>Solo lo ve vuestro grupo. Se apaga solo a las ${COMP_HORAS} horas o cuando tú quieras.</span></button>
@@ -130,6 +129,29 @@ function compPintaPanel(){
       <div class="cc-tx"><b>${esc(compNombre(p))}</b><span>${compHace(p.t)}${p.bateria!=null?` · 🔋 ${p.bateria} %`:""}</span>${mio?`<span class="cc-d">A ${fmtDist(dist(mio,ll))}, hacia el ${compDirTxt(mio,ll)}</span>`:""}</div>
       <div class="cc-b"><button class="btn small primary" data-ir="${esc(p.user_id)}">🧭 Ir</button><button class="btn small" data-ver="${esc(p.user_id)}">🗺️ Mapa</button></div></div>`;}).join("")
       :`<p class="h">${COMP.listaHora?"Ahora mismo nadie más del grupo está compartiendo su ubicación. Pídeles que entren aquí y enciendan el interruptor.":(off?"Sin cobertura y todavía no se había descargado nada.":"Cargando…")}</p>`}
+`;
+  el.querySelector("#compSw").onclick=()=>{if(COMP.on)compDesactivar();else{compActivar();compPintaPanel();}};
+  const bol=el.querySelector("#compBol");if(bol)bol.onclick=()=>{closeSheet();modoBolsillo();};
+  el.querySelectorAll("[data-ir]").forEach(b=>b.onclick=()=>compIrHacia(b.dataset.ir));
+  el.querySelectorAll("[data-ver]").forEach(b=>b.onclick=()=>{const p=COMP.lista.find(x=>x.user_id===b.dataset.ver);if(!p)return;closeSheet();setTab("mapa");
+    setTimeout(()=>{if(!MAP)return;if(GENTE_L&&!MAP.hasLayer(GENTE_L))GENTE_L.addTo(MAP);compPintaMapa();MAP.setView([p.lat,p.lon],Math.max(MAP.getZoom(),15));},200);});
+}
+
+
+/* ---------- Salida segura (en la misma pantalla) ---------- */
+async function compPintaSalida(){
+  const el=document.getElementById("compSal");if(!el)return;
+  const mio=compMiPos()||(MAP?[MAP.getCenter().lat,MAP.getCenter().lng]:[42.6,-0.3]);
+  const ps=puestaSol(mio[0],mio[1]);let bat=null;try{if(navigator.getBattery){const b=await navigator.getBattery();bat=Math.round(b.level*100);}}catch(e){}
+  const quedan=ps?Math.round((ps-Date.now())/6e4):null;
+  el.innerHTML=`<h3 class="comph">🛟 Salida segura</h3>
+    <div class="facts"><div><span>Puesta de sol</span><b>${ps?hhmm(ps):"—"}</b></div><div><span>Luz que queda</span><b>${quedan==null?"—":quedan<=0?"Ya es de noche":quedan<60?quedan+" min":Math.floor(quedan/60)+" h "+(quedan%60)+" min"}</b></div><div><span>Batería</span><b>${bat==null?"—":bat+" %"}</b></div></div>
+    ${bat!=null&&bat<30?`<p class="notice">Batería baja. Pon el modo ahorro y guarda el móvil en un bolsillo interior: con frío se descarga antes.</p>`:""}
+    <label class="f">¿A qué hora pensáis volver al coche?<input type="time" id="sghora" value="${SEG&&SEG.vuelta?hhmm(new Date(SEG.vuelta)):""}"></label>
+    <div class="btns"><button class="btn primary" id="sgok">${SEG?"Guardar la hora":"▶ Empezar salida"}</button>${SEG?'<button class="btn" id="sgfin">He vuelto 👍</button>':""}</div>
+    <p class="h">${SEG?"Salida en marcha.":"Al empezar la salida, el grupo te ve en el mapa."} Mientras la app esté abierta te avisa una hora antes de que anochezca, si la batería baja del 20 % y si pasa vuestra hora de vuelta.</p>
+    <button class="btn orange" id="sgsend" style="width:100%">📤 Enviar mi ubicación (WhatsApp, SMS…)</button>
+    <p class="h">En caso de emergencia llama al <b>112</b>. La app <b>My112</b> envía tu posición exacta.</p>
     <details class="compinfo"><summary>❓ ¿Y si no hay cobertura?</summary>
       <p>Sin señal ningún móvil puede enviar su ubicación por internet. Lo que hace la app:</p>
       <ul><li>Tu GPS <b>sí</b> funciona sin cobertura: sigue apuntando por dónde vas.</li>
@@ -138,13 +160,17 @@ function compPintaPanel(){
       <li>Para que siga enviando, deja la app abierta (con el <b>modo bolsillo</b> la pantalla se queda negra y gasta poco). Si bloqueas el móvil o abres otra app, el envío se para hasta que vuelvas.</li></ul>
       <p>Consejo: quedad antes en un punto de reunión (por ejemplo, el coche) y una hora para volver.</p>
     </details>`;
-  if(abierto)el.querySelector(".compinfo").open=true;
-  el.querySelector("#compSw").onclick=()=>{if(COMP.on)compDesactivar();else{compActivar();compPintaPanel();}};
-  const bol=el.querySelector("#compBol");if(bol)bol.onclick=()=>{closeSheet();modoBolsillo();};
-  el.querySelectorAll("[data-ir]").forEach(b=>b.onclick=()=>compIrHacia(b.dataset.ir));
-  el.querySelectorAll("[data-ver]").forEach(b=>b.onclick=()=>{const p=COMP.lista.find(x=>x.user_id===b.dataset.ver);if(!p)return;closeSheet();setTab("mapa");
-    setTimeout(()=>{if(!MAP)return;if(GENTE_L&&!MAP.hasLayer(GENTE_L))GENTE_L.addTo(MAP);compPintaMapa();MAP.setView([p.lat,p.lon],Math.max(MAP.getZoom(),15));},200);});
+  el.querySelector("#sgok").onclick=()=>{const h=el.querySelector("#sghora").value;let vuelta=null;if(h){const [a,b]=h.split(":").map(Number);const d=new Date();d.setHours(a,b,0,0);if(d<Date.now()-36e5)d.setDate(d.getDate()+1);vuelta=d.getTime();}
+    SEG={inicio:SEG?SEG.inicio:Date.now(),vuelta,compartir:true,avisos:SEG&&SEG.avisos||{}};LS.set("salida",SEG);
+    if("Notification" in window&&Notification.permission==="default")Notification.requestPermission();
+    if(!COMP.on)compActivar(true);vigilarSalida();toast("Salida en marcha. El grupo te ve. ¡Buena recogida!",3500);compPintaPanel();compPintaSalida();};
+  const fin=el.querySelector("#sgfin");if(fin)fin.onclick=async()=>{SEG=null;LS.set("salida",null);vigilarSalida();await compDesactivar(true);toast("Salida terminada. Ya no compartes tu ubicación");compPintaPanel();compPintaSalida();};
+  el.querySelector("#sgsend").onclick=async()=>{let p=null;try{p=await posActual();}catch(e){}if(!p&&COMP.pos)p=COMP.pos;if(!p){toast("No hay GPS ahora mismo");return;}
+    const txt=`Estoy aquí: https://maps.google.com/?q=${p[0].toFixed(5)},${p[1].toFixed(5)} (precisión ${Math.round(p[2]||0)} m, ${hhmm(new Date())})`;
+    if(navigator.share){try{await navigator.share({text:txt});}catch(e){}}else{location.href="sms:?body="+encodeURIComponent(txt);}};
 }
+// La antigua pantalla de «Salida segura» abre esta
+openSalida=openCompaneros;
 
 /* ---------- «Ir hacia»: flecha, distancia y dirección (sin cobertura también) ---------- */
 let IR=null;
@@ -184,7 +210,7 @@ function compIrActualiza(){if(!IR)return;const p=COMP.lista.find(x=>x.user_id===
 /* ---------- Mapa: botón 👥 ---------- */
 function compMapInit(){
   if(!MAP||compMapInit._ok)return;compMapInit._ok=1;
-  const C=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn compbtn");b.title="Compañeros";b.setAttribute("aria-label","Compañeros");b.textContent="👥";
+  const C=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn compbtn");b.title="Salida y compañeros";b.setAttribute("aria-label","Salida y compañeros");b.textContent="👥";
     L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);openCompaneros();});return b;}});
   MAP.addControl(new C());
   if(COMP.on&&GENTE_L&&!MAP.hasLayer(GENTE_L))GENTE_L.addTo(MAP);
