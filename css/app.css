@@ -398,6 +398,7 @@ details.guia[open]{padding-bottom:12px}
 .lugarbox input{min-height:42px;padding:8px 12px;font-size:16px}
 .lugares{display:grid;gap:4px;margin-top:4px;max-height:40vh;overflow:auto}
 .lugares button{text-align:left;border:0;background:var(--surface2);color:var(--fg);border-radius:10px;padding:10px 12px;font-size:.9rem;cursor:pointer}
+.locbus{margin-top:8px}
 #pickWrap header{z-index:2}
 /* Buscar sitios en el mapa */
 .mapbtn.mapbtn-wide{width:auto;padding:0 14px;font-size:.95rem;font-weight:800;white-space:nowrap}
