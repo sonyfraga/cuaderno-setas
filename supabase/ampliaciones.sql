@@ -1,4 +1,5 @@
 -- Cuaderno de Setas · TODAS las ampliaciones juntas (estado de las setas, gente, furgo y salida segura)
+-- OJO: si vuelves a ejecutar este archivo, ejecuta DESPUÉS también subgrupos.sql (es el último y manda sobre este).
 -- Pegar entero en Supabase > SQL Editor > Run. Se puede ejecutar más de una vez.
 
 -- ---------- Más datos en cada registro ----------
