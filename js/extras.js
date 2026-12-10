@@ -294,7 +294,7 @@ async function openSitio(i){
 /* ====================== 2. Avisos al móvil ====================== */
 async function guardarAvisosCfg(){
   try{const c=await caches.open("avisos");const old=await PREV_leer(c);
-    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,alarmas:LS.get("alarmas",[]),sitios:(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>({nombre:nombreDe(s),lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
+    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,nivel:(old&&old.nivel)||"normal",zonas:!(old&&old.zonas===false),especies:especiesBusca(),alarmas:LS.get("alarmas",[]),sitios:(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>({nombre:nombreDe(s),lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
     await c.put("avisos.json",new Response(JSON.stringify(cfg),{headers:{"content-type":"application/json"}}));return cfg;}catch(e){return null;}
 }
 async function PREV_leer(c){try{const r=await c.match("avisos.json");return r?await r.json():null;}catch(e){return null;}}
@@ -358,10 +358,13 @@ async function openAvisos(){
   const sh=$("#sheet");
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Avisos</h2></div></header>
   <div class="wrap det">
-    <p>El móvil te avisa cuando <b>llueve bien en tus sitios</b> y cuando la previsión dice que es <b>buen momento</b> para ir.</p>
+    <p>Te aviso cuando <b>es temporada</b> de una seta (o está a punto) <b>y ha llovido bastante</b>. Si no llueve, no te molesto aunque sea temporada.</p>
+    <p class="h">También te aviso cuando la previsión dice que es <b>buen momento</b> para ir.</p>
     <button class="switch" id="avsw" role="switch" aria-checked="${cfg.activo?"true":"false"}"><span class="k"></span><span class="tx"><b>Avisarme</b>Se mira una o dos veces al día</span></button>
-    <label class="f">Avisar si caen al menos
-      <select id="avum">${[10,15,20,30,40].map(v=>`<option value="${v}"${v===(cfg.umbral||20)?" selected":""}>${v} litros (mm) en 3 días</option>`).join("")}</select></label>
+    <label class="f">¿Cuánta lluvia hace falta para avisarte?
+      <select id="avniv">${[["poca","Poca: avísame con lo justo"],["normal","Normal (lo que suele pedir cada seta)"],["mucha","Mucha: solo cuando haya llovido de verdad"]].map(([k,t])=>`<option value="${k}"${k===(cfg.nivel||"normal")?" selected":""}>${t}</option>`).join("")}</select></label>
+    <button class="switch" id="avzon" role="switch" aria-checked="${cfg.zonas===false?"false":"true"}"><span class="k"></span><span class="tx"><b>Mirar también las zonas buenas del nordeste</b>Solsonès, Berguedà, Moncayo, Irati, Bronchales, Maestrazgo…</span></button>
+    <p class="h">Setas que vigilo: <b>${esc(buscaSel().length?buscaSel().map(buscaNombre).join(", "):"todas las tuyas")}</b>. Se cambian en «¿Toca ir?» con el selector de setas.</p>
     <h3>⏰ Mis alarmas</h3>
     <p class="h">Como un despertador: eliges el sitio, las setas y cuándo quieres que te avise. Puedes poner todas las que quieras.</p>
     <div id="alList"></div>
@@ -373,20 +376,22 @@ async function openAvisos(){
     <button class="btn small" id="avtest">Probar un aviso</button>
   </div>`;
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
-  const guardar=async(activo)=>{const cc=await caches.open("avisos");const base=await guardarAvisosCfg()||{sitios:[]};base.activo=activo;base.umbral=+$("#avum").value;
+  const guardar=async(activo)=>{const cc=await caches.open("avisos");const base=await guardarAvisosCfg()||{sitios:[]};base.activo=activo;base.nivel=$("#avniv").value;base.zonas=$("#avzon").getAttribute("aria-checked")==="true";
     await cc.put("avisos.json",new Response(JSON.stringify(base),{headers:{"content-type":"application/json"}}));};
-  $("#avum").onchange=()=>guardar($("#avsw").getAttribute("aria-checked")==="true");
+  const activoAhora=()=>$("#avsw").getAttribute("aria-checked")==="true";
+  $("#avniv").onchange=()=>guardar(activoAhora());
+  $("#avzon").onclick=()=>{const b=$("#avzon");b.setAttribute("aria-checked",b.getAttribute("aria-checked")==="true"?"false":"true");guardar(activoAhora());};
   $("#avsw").onclick=async()=>{const sw=$("#avsw");const on=sw.getAttribute("aria-checked")!=="true";
     if(on){if(!soporte){toast("Este navegador no permite avisos");return;}
       const perm=await Notification.requestPermission();if(perm!=="granted"){toast("Tienes que permitir las notificaciones");return;}
       let periodico=false;try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync){const st=await navigator.permissions.query({name:"periodic-background-sync"}).catch(()=>({state:"granted"}));
         if(st.state==="granted"){await reg.periodicSync.register("setas-avisos",{minInterval:12*3600e3});periodico=true;}}}catch(e){}
-      $("#avinfo").textContent=periodico?"Listo. El móvil mirará la lluvia de tus sitios una o dos veces al día, aunque no abras la app.":"Listo. Este móvil solo avisa al abrir la app. Para avisos con la app cerrada, instálala en la pantalla de inicio y vuelve a activar esto.";}
+      $("#avinfo").textContent=periodico?"Listo. El móvil mirará la lluvia de tus sitios una o dos veces al día, aunque no abras la app. Android decide la hora: puede tardar unas horas en avisarte.":"Listo. Este móvil solo avisa al abrir la app. Para avisos con la app cerrada, instálala en la pantalla de inicio y vuelve a activar esto.";}
     else{try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync)await reg.periodicSync.unregister("setas-avisos");}catch(e){}}
     sw.setAttribute("aria-checked",on?"true":"false");await guardar(on);toast(on?"Avisos activados":"Avisos desactivados");};
   pintarAlarmas();$("#alNew").onclick=()=>formAlarma();
   $("#avtest").onclick=async()=>{if(!soporte){toast("Este navegador no permite avisos");return;}if(await Notification.requestPermission()!=="granted"){toast("Tienes que permitir las notificaciones");return;}
-    notificar("🍄 Así se verán los avisos","Por ejemplo: Ha llovido 28 mm en Urdiain.","prueba");};
+    notificar("🌧️🍄 Ha llovido bien en Bronchales","Por ejemplo: Han caído 48 litros en 3 semanas. Ya pueden estar saliendo: trompeta negra, trompeta amarilla.","prueba");};
 }
 
 /* ====================== 3 y 7. Calendario de otros años y resumen de temporada ====================== */
