@@ -548,3 +548,21 @@ details.guia summary .gtit small.gca{font-style:italic}
 .ir-h,.ir-c{font-size:.95rem;opacity:.8;max-width:420px}
 .hero-link{position:relative;z-index:1;display:inline-block;margin-top:10px;background:none;border:0;padding:4px 0;color:inherit;opacity:.85;font:inherit;font-size:.85rem;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .hero .stats+.hero-link{margin-top:12px}
+
+/* Vídeos de los hallazgos */
+.nfotos+.nvid{top:42px}
+.vids{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}
+.vids video{width:100%;max-height:420px;border-radius:20px;background:#000}
+.vidno{padding:14px;border-radius:16px;background:var(--surface2);text-align:center;font-weight:700}
+.vthumb video{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.vthumb i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-style:normal;display:flex;align-items:center;justify-content:center;font-size:1rem;pointer-events:none}
+.camapp .shot.rec{background:#d32f2f}
+.camapp .shot.rec.on{border-radius:22px;width:66px;height:66px;margin:5px;animation:latido 1.2s infinite}
+@keyframes latido{50%{box-shadow:0 0 0 10px rgba(211,47,47,.35)}}
+.camapp .vidt{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;color:#fff;font-weight:800;font-size:1.1rem;text-shadow:0 1px 4px #000;margin:0}
+.camapp.vidwait{align-items:center;justify-content:center;background:rgba(0,0,0,.85)}
+.vidbox{width:min(92vw,420px);background:var(--surface,#fff);color:var(--text,#222);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.vidbox .camtx2{margin:0;font-weight:800;font-size:1.05rem}
+.vidbox .h2{margin:0;font-weight:700;opacity:.75}
+.vidbar{height:12px;border-radius:999px;background:var(--surface2,#eee);overflow:hidden}
+.vidbar i{display:block;height:100%;background:var(--seta,#c56a2d);transition:width .3s}
