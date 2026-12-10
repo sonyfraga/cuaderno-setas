@@ -3,26 +3,29 @@
    Son reglas aproximadas sacadas de la experiencia micológica, no una ciencia exacta. */
 "use strict";
 (function(G){
-/* Perfil de cada especie: meses buenos, temperatura media ideal (°C), lluvia útil que necesita (mm)
-   y cuántos días tarda en salir tras la lluvia [mínimo, máximo]. */
+/* Perfil de cada especie: meses buenos, temperatura ideal del suelo (°C, se calcula como media de unas 3 semanas, que es lo que
+   tarda el suelo en seguir al aire), lluvia útil que necesita (mm) y cuántos días tarda en salir tras la lluvia [mínimo, máximo].
+   Ajustado (dic-2026) a lo que usan los estudios de producción micológica (CTFC/Micocyl, Karavani 2018, Morera 2022, seguimiento de
+   B. edulis 2025): en el Mediterráneo las micorrícicas responden a la lluvia de las 3-4 semanas anteriores (no de días sueltos),
+   el boletus sale sobre todo con 10-15 °C de media (óptimo ~13 °C) y el frío y las heladas cierran la temporada. */
 const PERFIL={
-  "Boletus edulis":                  {m:[8,9,10,11],  t:[9,18],  ll:40, d:[8,21], s:"acida"},
-  "Boletus pinophilus (pinícola)":   {m:[5,6,9,10,11,12],t:[6,16],  ll:40, d:[8,21], s:"acida"},
-  "Boletus aereus (negro)":          {m:[7,8,9,10],   t:[15,24], ll:35, d:[7,18], s:"acida"},
-  "Boletus reticulatus (de verano)": {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16]},
-  "Butyriboletus regius (real)":     {m:[6,7,8,9],    t:[16,25], ll:30, d:[6,16], s:"acida"},
-  "Boletus (otro)":                  {m:[7,8,9,10,11],t:[11,22], ll:35, d:[7,20]},
-  "Trompeta amarilla":               {m:[10,11,12,1], t:[2,13],  ll:35, d:[10,25], s:"caliza", sb:1},
-  "Seta de cardo":                   {m:[3,4,5,10,11,12],t:[7,17],ll:30,d:[7,20], s:"caliza"},
-  "Rebozuelo":                       {m:[6,7,8,9,10,11],t:[12,22],ll:35,d:[7,20], s:"acida"},
-  "Marzuelo":                        {m:[2,3,4,5],    t:[2,11],  ll:30, d:[10,30], s:"acida"},
-  "Trompeta de la muerte":           {m:[9,10,11,12,1],t:[4,15], ll:35, d:[8,24]},
-  "Robellón (níscalo)":              {m:[9,10,11,12], t:[8,18],  ll:40, d:[7,21]},
+  "Boletus edulis":                  {m:[8,9,10,11],  t:[9,16],  ll:45, d:[8,26], s:"acida"},
+  "Boletus pinophilus (pinícola)":   {m:[5,6,9,10,11,12],t:[6,15],  ll:45, d:[8,26], s:"acida"},
+  "Boletus aereus (negro)":          {m:[7,8,9,10],   t:[14,22], ll:40, d:[7,21], s:"acida"},
+  "Boletus reticulatus (de verano)": {m:[6,7,8,9],    t:[15,23], ll:35, d:[6,18]},
+  "Butyriboletus regius (real)":     {m:[6,7,8,9],    t:[15,23], ll:35, d:[6,18], s:"acida"},
+  "Boletus (otro)":                  {m:[7,8,9,10,11],t:[10,20], ll:40, d:[7,24]},
+  "Trompeta amarilla":               {m:[10,11,12,1], t:[3,12],  ll:40, d:[10,28], s:"caliza", sb:1},
+  "Seta de cardo":                   {m:[3,4,5,10,11,12],t:[8,16],ll:30,d:[7,20], s:"caliza"},
+  "Rebozuelo":                       {m:[6,7,8,9,10,11],t:[11,20],ll:40,d:[7,24], s:"acida"},
+  "Marzuelo":                        {m:[2,3,4,5],    t:[2,10],  ll:30, d:[10,30], s:"acida"},
+  "Trompeta de la muerte":           {m:[9,10,11,12,1],t:[5,14], ll:40, d:[10,28]},
+  "Robellón (níscalo)":              {m:[9,10,11,12], t:[8,16],  ll:45, d:[8,28]},
   "Colmenilla":                      {m:[3,4,5],      t:[8,16],  ll:25, d:[7,18], s:"caliza"},
   "Senderuela":                      {m:[4,5,6,9,10,11],t:[10,20],ll:20,d:[3,10]},
-  "Lengua de vaca":                  {m:[9,10,11,12], t:[5,15],  ll:35, d:[8,21]},
+  "Lengua de vaca":                  {m:[9,10,11,12], t:[6,15],  ll:40, d:[8,26]},
   "Seta de chopo":                   {m:[4,5,6,7,8,9,10,11],t:[12,22],ll:20,d:[4,12]},
-  "Negrilla (llanega negra)":        {m:[10,11,12,1], t:[3,12],  ll:35, d:[10,25], s:"caliza"},
+  "Negrilla (llanega negra)":        {m:[10,11,12,1], t:[3,11],  ll:40, d:[10,28], s:"caliza"},
   "Parasol":                         {m:[8,9,10,11],  t:[10,20], ll:30, d:[6,15]},
   "Otra":                            {m:[9,10,11],    t:[8,20],  ll:35, d:[7,21]}
 };
@@ -101,7 +104,7 @@ async function tiempoModelos(pts,ligero){
   const mods=ligero?[["meteofrance_seamless",1]]:MODELOS;
   const r4=x=>Math.round(x*1000)/1000;
   const u="https://api.open-meteo.com/v1/forecast?latitude="+pts.map(p=>r4(p.lat)).join(",")+"&longitude="+pts.map(p=>r4(p.lon)).join(",")+
-    "&daily=precipitation_sum,temperature_2m_mean,temperature_2m_min,temperature_2m_max,wind_speed_10m_max,relative_humidity_2m_mean&past_days="+(ligero?26:30)+"&forecast_days="+(ligero?8:16)+"&timezone=Europe%2FMadrid";
+    "&daily=precipitation_sum,temperature_2m_mean,temperature_2m_min,temperature_2m_max,wind_speed_10m_max,relative_humidity_2m_mean,et0_fao_evapotranspiration&past_days="+(ligero?32:40)+"&forecast_days="+(ligero?8:16)+"&timezone=Europe%2FMadrid";
   let r;for(let k=0;k<3;k++){r=await fetch(u+"&models="+mods.map(m=>m[0]).join(","));if(r.status!==429)break;await new Promise(z=>setTimeout(z,4000*(k+1)));}
   if(!r.ok){const e=new Error("tiempo "+r.status);e.ocupado=r.status===429||r.status>=500;throw e;}
   let j=await r.json();if(!Array.isArray(j))j=[j];
@@ -109,7 +112,7 @@ async function tiempoModelos(pts,ligero){
     // Media de varios modelos (los de alta resolución cuentan doble): más fiable que uno solo
     const media=v=>d.time.map((_,i)=>{let s=0,n=0;mods.forEach(([m,peso])=>{const a=d[v+"_"+m]||(mods.length===1?d[v]:null);if(a&&a[i]!=null){s+=a[i]*peso;n+=peso;usados.add(m);}});return n?s/n:null;});
     const lluvia=media("precipitation_sum").map(v=>v==null?0:Math.round(v*10)/10);
-    return {dias:d.time,lluvia,tmed:media("temperature_2m_mean"),tmin:media("temperature_2m_min"),tmax:media("temperature_2m_max"),viento:media("wind_speed_10m_max"),humedad:media("relative_humidity_2m_mean"),hoy:d.time.length-(ligero?8:16),elev:x.elevation,modelos:usados.size};});
+    return {dias:d.time,lluvia,tmed:media("temperature_2m_mean"),tmin:media("temperature_2m_min"),tmax:media("temperature_2m_max"),viento:media("wind_speed_10m_max"),humedad:media("relative_humidity_2m_mean"),et0:media("et0_fao_evapotranspiration"),hoy:d.time.length-(ligero?8:16),elev:x.elevation,modelos:usados.size};});
 }
 async function tiempoSitios(pts,ligero){
   if(!pts.length)return [];
@@ -172,8 +175,20 @@ function aplicaMedida(w,pl,p){
   w.pluvio={dias:n,act:pl.act,est:[...usadas].sort((a,b)=>a.de-b.de).slice(0,3).map(c=>({nombre:c.nombre,km:Math.round(c.km),aud:c.aud,fiable:c.q>=.6}))};
 }
 
-/* Lluvia que de verdad aprovecha el suelo: los chaparrones con calor se evaporan, los de menos de 3 mm casi no cuentan */
-function lluviaUtil(w,i){const mm=w.lluvia[i]||0;let f=1;if(mm<3)f=.3;const tx=w.tmax[i];if(tx!=null&&tx>30)f*=.4;else if(tx!=null&&tx>26)f*=.7;return mm*f;}
+/* Lluvia que de verdad aprovecha el suelo: los chaparrones con calor se evaporan, los de menos de 3 mm casi no cuentan
+   y de una tromba (más de 40 mm en un día) buena parte se va por escorrentía */
+function lluviaUtil(w,i){let mm=w.lluvia[i]||0;if(mm>40)mm=40+(mm-40)*.5;let f=1;if(mm<3)f=.3;const tx=w.tmax[i];if(tx!=null&&tx>30)f*=.4;else if(tx!=null&&tx>26)f*=.7;return mm*f;}
+/* Evaporación del día (mm, ET0 de la FAO). Si el servicio del tiempo no la da, se estima con la temperatura (Hargreaves) */
+function evapo(w,i){
+  if(w.et0&&w.et0[i]!=null)return w.et0[i];
+  const tm=w.tmed&&w.tmed[i];if(tm==null)return 1.5;const tx=w.tmax&&w.tmax[i],tn=w.tmin&&w.tmin[i];
+  const f=new Date(w.dias[i]+"T12:00"),doy=(f-new Date(f.getFullYear(),0,0))/864e5,ra=11+6*Math.cos(2*Math.PI*(doy-172)/365);
+  return clamp(.0023*ra*(tm+17.8)*Math.sqrt(tx!=null&&tn!=null?Math.max(1,tx-tn):8),.2,7);
+}
+/* Agua guardada en el suelo (mm): cada día entra la lluvia y sale la evaporación (bajo el bosque, la mitad) y algo que se escurre.
+   Es lo que miran los estudios: la humedad del suelo explica la cosecha mejor que la lluvia suelta.
+   La misma lluvia dura semanas en invierno y se pierde en pocos días con el calor de septiembre. */
+function aguaSuelo(w,i){let h=0;for(let k=Math.max(0,i-45);k<=i;k++){let mm=w.lluvia[k]||0;if(mm>40)mm=40+(mm-40)*.5;h=Math.min(120,Math.max(0,h*.96+mm-.5*evapo(w,k)));}return h;}
 
 /* Probabilidad (0-100) de una especie el día i de la serie */
 function probDia(w,i,sp){
@@ -181,12 +196,16 @@ function probDia(w,i,sp){
   let ll=0;for(let k=i-p.d[1];k<=i-p.d[0];k++)if(k>=0)ll+=lluviaUtil(w,k);
   // Lluvia de los últimos días antes de la ventana: ayuda a mantener el suelo húmedo
   let fresca=0;for(let k=i-p.d[0]+1;k<=i;k++)if(k>=0)fresca+=w.lluvia[k]||0;
-  // Muchos días seguidos sin llover: el suelo se va secando y salen menos (en invierno se seca despacio)
-  let seco=0;for(let k=i;k>=0&&k>i-40;k--){if((w.lluvia[k]||0)>=2)break;seco++;}
-  const lento=w.tmed&&w.tmed[i]!=null&&w.tmed[i]<9?.02:.035;
-  const sLluvia=clamp((ll+fresca*.25)/p.ll,0,1.1)*(seco>12?Math.max(.55,1-(seco-12)*lento):1);
-  let tm=0,n=0,hel=0;for(let k=i-5;k<=i;k++)if(k>=0&&w.tmed[k]!=null){tm+=w.tmed[k];n++;if(w.tmin[k]!=null&&w.tmin[k]<-2)hel++;}
-  tm=n?tm/n:null;
+  // Varios días de lluvia mansa calan mejor que un solo chaparrón (lo que dicen los micólogos: «2 o 3 días de lluvia fina»)
+  let diasLl=0,maxDia=0;for(let k=i-p.d[1];k<=i-p.d[0];k++)if(k>=0){const u=lluviaUtil(w,k);if((w.lluvia[k]||0)>=2)diasLl++;maxDia=Math.max(maxDia,u);}
+  const sVent=clamp((ll+fresca*.25)/p.ll,0,1.1)*(diasLl<=1&&ll>0&&maxDia>ll*.8?.85:1);
+  // Agua que queda en el suelo: si se ha secado (calor, viento, semanas sin llover) baja aunque lloviera bien en la ventana
+  const agua=aguaSuelo(w,i),sSuelo=clamp(agua/(p.ll*.6),0,1.1);
+  const sLluvia=clamp(.55*sVent+.45*sSuelo,0,1.1);
+  let t5=0,n5=0,t20=0,n20=0,hel=0;for(let k=i-19;k<=i;k++)if(k>=0&&w.tmed[k]!=null){t20+=w.tmed[k];n20++;if(k>i-6){t5+=w.tmed[k];n5++;if(w.tmin[k]!=null&&w.tmin[k]<-2)hel++;}}
+  const tAire=n5?t5/n5:null;
+  // Temperatura del suelo aproximada: el suelo sigue al aire con retraso, por eso pesa más la media de 20 días (como en los estudios de boletus)
+  const tm=n20&&tAire!=null?.4*tAire+.6*t20/n20:tAire;
   let sTemp=1;if(tm!=null){if(tm<p.t[0])sTemp=clamp(1-(p.t[0]-tm)/5,0,1);else if(tm>p.t[1])sTemp=clamp(1-(tm-p.t[1])/5,0,1);}
   // Heladas: las fuertes (menos de -2 °C) paran casi todo; muchas noches bajo cero enfrían el suelo y acaban la temporada
   const aguanta=FRIO.includes(sp);
@@ -201,9 +220,12 @@ function probDia(w,i,sp){
   // Época: los meses del principio y del final de su temporada cuentan menos que los centrales
   const ant=mes===1?12:mes-1,sig=mes===12?1:mes+1;
   let sMes=p.m.includes(mes)?((p.m.includes(ant)&&p.m.includes(sig))?1:.65):(p.m.includes(ant)||p.m.includes(sig))?.3:.05;
-  // Años templados: si el tiempo acompaña, la temporada se alarga un mes por cada lado
-  if(sMes===.3&&sTemp>=.8&&hel===0)sMes=.55;
-  return {prob:Math.min(90,Math.round(90*clamp(sLluvia,0,1)*sTemp*sMes*Math.min(1,sAire))),bajo0,hel,lluvia:Math.round(ll),tmed:tm==null?null:Math.round(tm*10)/10,viento:vm==null?null:Math.round(vm),humedad:hm==null?null:Math.round(hm),sLluvia,sTemp,sMes,sAire};
+  // La temporada la marca el tiempo, no el calendario: en años raros (otoño templado, invierno suave) se alarga si el suelo
+  // está a su temperatura y húmedo, un mes por cada lado y, si todo acompaña de verdad, algo hasta dos meses
+  const buena=sTemp>=.85&&hel===0&&sLluvia>=.6;
+  if(sMes===.3&&sTemp>=.8&&hel===0)sMes=buena?.7:.55;
+  else if(sMes===.05&&sTemp>=.95&&hel===0&&sLluvia>=.8&&bajo0<3)sMes=.25;
+  return {prob:Math.min(90,Math.round(90*clamp(sLluvia,0,1)*sTemp*sMes*Math.min(1,sAire))),bajo0,hel,lluvia:Math.round(ll),tmed:tAire==null?null:Math.round(tAire*10)/10,tsuelo:tm==null?null:Math.round(tm*10)/10,agua:Math.round(agua),sVent,sSuelo,viento:vm==null?null:Math.round(vm),humedad:hm==null?null:Math.round(hm),sLluvia,sTemp,sMes,sAire};
 }
 
 /* Resumen para un sitio y una lista de especies: hoy y el mejor día de los próximos 9 */
@@ -286,5 +308,5 @@ async function comprobarAvisos(notificar){
   return n;
 }
 
-G.PREV={factorTierra,factorHabitat,factorRodal,RODAL,AFIN,SIN_BOSQUE,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
+G.PREV={aguaSuelo,evapo,factorTierra,factorHabitat,factorRodal,RODAL,AFIN,SIN_BOSQUE,finde,comprobarAvisos,PERFIL,ZONAS_BASE,sitiosDe,tiempoSitios,probDia,prevision,semaforo,kmEntre,pluvio};
 })(typeof self!=="undefined"?self:window);
