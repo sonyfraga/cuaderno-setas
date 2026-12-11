@@ -286,7 +286,7 @@ async function loadData(){
     await loadFurgo();
     await signPhotos([...[...S.mine,...S.group].flatMap(r=>[...fotosReg(r),...videosReg(r)]),...[...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean)]);
   }catch(e){S.err=isNetErr(e)?"offline":"error";}
-  S.loading=false;render();refreshMapLayers();extrasDatos();avisoSolicitudes();
+  S.loading=false;render();refreshMapLayers();extrasDatos();avisoSolicitudes();if(typeof cargarSubgrupos==="function")cargarSubgrupos();
 }
 async function signPhotos(paths){
   const need=paths.filter(p=>!S.urls[p]);if(!need.length)return;
@@ -354,7 +354,7 @@ function card(r,showAutor){
       <div class="sp"><span class="spt"><b>${esc(r.especie||"Sin especie")}</b>${r.titulo?`<em>${esc(r.titulo)}</em>`:""}</span>${big?`<span class="qty">${esc(big)}</span>`:""}</div></div>
     <div class="bd">
       <div class="meta"><span>📅 ${esc(fecha)}</span>${r.zona?`<span>📍 ${esc(r.zona)}</span>`:""}${r.terreno?`<span>🌲 ${esc(r.terreno)}</span>`:""}${r.altitud!=null?`<span>⛰️ ${esc(r.altitud)} m</span>`:""}</div>
-      <div class="btns" style="gap:6px">${showAutor?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':""}${showAutor&&typeof esNuevoGrupo==="function"&&esNuevoGrupo(r)?'<span class="tag on">🆕 Nuevo</span>':""}${!showAutor&&r.compartir?'<span class="tag on">👥 Compartida</span>':""}${!showAutor&&!r.compartir&&!r._pend?'<span class="tag">🔒 Privada</span>':""}</div>
+      <div class="btns" style="gap:6px">${showAutor?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':""}${showAutor&&typeof esNuevoGrupo==="function"&&esNuevoGrupo(r)?'<span class="tag on">🆕 Nuevo</span>':""}${!showAutor&&r.compartir?(typeof subsTag==="function"?subsTag(r):'<span class="tag on">👥 Compartida</span>'):""}${!showAutor&&!r.compartir&&!r._pend?'<span class="tag">🔒 Privada</span>':""}</div>
     </div></button>`;
 }
 function temporada(){
@@ -676,7 +676,7 @@ function openDetail(id,g){
   <div class="wrap det">
     ${(()=>{const us=[...fotosReg(r).map(p=>S.urls[p]).filter(Boolean),...(r._locals||[])];return us.length>1?`<div class="gallery">${us.map((u,i)=>`<img src="${esc(u)}" alt="Foto ${i+1} de ${esc(r.especie)}" loading="lazy">`).join("")}</div><p class="h" style="margin:-6px 0 10px">📷 ${us.length} fotos · desliza para verlas</p>`:ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:"";})()}
     ${(()=>{const vs=[...videosReg(r).map(p=>({u:S.urls[p]||""})),...(r._vkeys||[]).map(k=>({k}))];return vs.length?`<div class="vids">${vs.map((v,i)=>v.u?`<video controls playsinline preload="metadata" src="${esc(v.u)}#t=0.1" aria-label="Vídeo ${i+1} de ${esc(r.especie)}"></video>`:v.k?`<video controls playsinline preload="metadata" data-vk="${esc(v.k)}"></video>`:`<div class="vidno">🎬 Este vídeo no se puede ver ahora</div>`).join("")}</div>`:"";})()}
-    ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
+    ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}${typeof subsDe==="function"&&subsDe(r).length?" · solo con "+esc(subsTexto(subsDe(r))):""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
     <div class="panel">${kv([["Fecha",fmtFecha(r.fecha)],["Zona",r.zona],["Punto",r.lat!=null?coordTxt(r.lat,r.lon)+(g&&r.sitio==="zona"?" (zona aproximada)":r.precision_m?` (±${r.precision_m} m)`:""):""]])}
     ${r.lat!=null?`<div class="btns"><button class="btn ghost" data-onmap>🗺️ Ver en el mapa</button><a class="btn ghost" href="${gmaps(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Cómo llegar</a></div>`:""}</div>
     <div class="panel"><h3>🍄 Hallazgo</h3>
@@ -699,6 +699,7 @@ function openDetail(id,g){
     catch(e){toast(isNetErr(e)?"Sin conexión: prueba cuando tengas cobertura.":"No se pudo cambiar.");}};
   const dsw=sh.querySelector("#dsw");if(dsw){const tg=()=>quick({compartir:!r.compartir});dsw.onclick=tg;dsw.onkeydown=e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();tg();}};}
   const dsi=sh.querySelector("#dsitio");if(dsi)dsi.onclick=()=>quick({sitio:r.sitio==="zona"?"exacto":"zona"});
+  if(!g&&!r._pend&&typeof subsFicha==="function"){const sf=subsFicha(r,ids=>subsGuardaExtra("registros",r,ids));if(sf)(dsi?dsi.parentNode:dsw).after(sf);}
   if(!g){sh.querySelector("[data-edit]").onclick=()=>openForm(r);
     const del=sh.querySelector("[data-del]");del.onclick=async()=>{
       if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="¿Seguro? Pulsa otra vez";return;}
@@ -826,7 +827,8 @@ function drawForm(){
     <fieldset><legend data-i="👥">Grupo</legend>
       <div class="switch" role="switch" tabindex="0" id="sw" aria-checked="${!!F.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${F.compartir?"Lo verán los del grupo con tu nombre":"Solo lo ves tú"}</span></span></div>
       <div ${F.compartir?"":"hidden"}><span class="fieldlabel">Qué ubicación enseñar</span>
-      ${chipGroup("sitio",["Punto exacto","Solo la zona (unos 10 km)"],F.sitio==="zona"?"Solo la zona (unos 10 km)":"Punto exacto")}</div>
+      ${chipGroup("sitio",["Punto exacto","Solo la zona (unos 10 km)"],F.sitio==="zona"?"Solo la zona (unos 10 km)":"Punto exacto")}
+      ${typeof subsPicker==="function"?subsPicker("fsg",(F.extra||{}).grupos):""}</div>
     </fieldset>
     <p id="ferr" class="err" aria-live="polite"></p>
   </form>
@@ -936,6 +938,7 @@ function collect(){
   F.cantidad=num($("#cantidad").value);F.unidad=$("#unidad").value;F.altitud=num($("#altitud").value);F.orientacion=$("#orientacion").value;
   const txt=v=>(v||[]).join(", ");F.terreno=txt(chipVal("terreno"));F.arboles=chipVal("arboles");F.suelo=txt(chipVal("suelo"));F.estado=txt(chipVal("estado"));F.sanidad=chipVal("sanidad");F.gente=chipVal("gente");F.zona=$("#zona").value.trim();
   const s=chipVal("sitio");if(s!==undefined)F.sitio=s.startsWith("Solo")?"zona":"exacto";
+  const sg=typeof subsLeer==="function"?subsLeer("fsg"):undefined;if(sg!==undefined){F.extra={...(F.extra||{})};if(sg.length)F.extra.grupos=sg;else delete F.extra.grupos;}
 }
 function buildRec(){
   return {id:F.id,user_id:S.me,fecha:new Date(F._fechaLocal).toISOString(),especie:F.especie,cantidad:F.cantidad,unidad:F.unidad,terreno:F.terreno||null,
@@ -992,8 +995,9 @@ async function openGroupSheet(){
     ${admin?`<div id="solis"></div>`:""}
     <h3>Quién está en el grupo</h3><div class="members" id="mlist"><p class="h">Cargando…</p></div>
     ${admin?`<h3>Invitar a alguien</h3>
-      <form id="inv" class="box" novalidate><label class="f">Su email<input id="iemail" type="email" inputmode="email" placeholder="nombre@correo.com"></label><button class="btn primary" id="ibtn">Añadir al grupo</button><p class="err" id="ierr"></p></form>
+      <form id="inv" class="box" novalidate><label class="f">Su email<input id="iemail" type="email" inputmode="email" placeholder="nombre@correo.com"></label>${typeof subsPicker==="function"?subsPicker("inv",[],"¿En qué subgrupos le metes?",true):""}<button class="btn primary" id="ibtn">Añadir al grupo</button><p class="err" id="ierr"></p></form>
       <div class="box"><span class="fieldlabel">Mensaje para enviarle</span><p style="margin:0" id="imsg">Te he añadido a nuestro Cuaderno de Setas. Abre ${esc(appUrl)} en Chrome, pulsa "Soy nuevo" y crea tu cuenta con este mismo email. Luego en el menú ⋮ elige "Añadir a pantalla de inicio".</p><button class="btn small" id="icopy">Copiar mensaje</button></div>`:""}
+    <div id="subgr"></div>
     <h3>Mi cuenta</h3>
     <div class="box"><label class="f">Mi nombre en el grupo<input id="mname" type="text" value="${esc(S.miembro?.nombre||"")}"></label><button class="btn small" id="msave">Guardar nombre</button><span class="h">${esc(S.session?.user?.email||"")}</span></div>
     ${S.installEvt?'<button class="btn primary" id="inst">Instalar la app en este móvil</button>':'<p class="h">Para instalarla: en Chrome, menú ⋮ → "Añadir a pantalla de inicio" o "Instalar aplicación".</p>'}
@@ -1009,18 +1013,19 @@ async function openGroupSheet(){
       if(!/^\S+@\S+\.\S+$/.test(em)){er.textContent="Escribe un email válido.";return;}
       const {error}=await S.sb.from("miembros").insert({email:em});
       if(error){er.textContent=/duplicate|unique/i.test(error.message)?"Ese email ya está en el grupo.":"No se pudo añadir: "+error.message;return;}
-      $("#iemail").value="";toast("Añadido. Ahora envíale el mensaje de abajo.");loadMembers();};
+      const sgi=typeof subsLeer==="function"?subsLeer("inv"):null;if(sgi&&sgi.length)await subsPonerA(em,sgi);
+      $("#iemail").value="";toast("Añadido. Ahora envíale el mensaje de abajo.");loadMembers();if(typeof subsPintar==="function")subsPintar();};
     $("#icopy").onclick=async()=>{const t=$("#imsg").textContent;try{await navigator.clipboard.writeText(t);toast("Mensaje copiado");}catch(e){const r=document.createRange();r.selectNodeContents($("#imsg"));getSelection().removeAllRanges();getSelection().addRange(r);}};
   }
-  loadMembers();if(admin)loadSolicitudes();
+  loadMembers();if(admin)loadSolicitudes();if(typeof subsPintar==="function")subsPintar().then(()=>{loadMembers();if(admin)loadSolicitudes();});
 }
 /* Gente que se ha registrado sin estar invitada: la administradora la acepta o la rechaza */
 async function loadSolicitudes(){
   const el=$("#solis");if(!el)return;
   const {data,error}=await S.sb.from("solicitudes").select("*").order("creado");
   if(error||!data||!data.length){el.innerHTML="";return;}
-  el.innerHTML=`<h3>🙋 Quieren entrar</h3><div class="members">${data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}<small>${esc(m.email)}</small></div><div class="btns" style="gap:6px"><button class="btn small primary" data-ok="${esc(m.email)}">Aceptar</button><button class="btn small ghost" data-no="${esc(m.email)}">Rechazar</button></div></div>`).join("")}</div>`;
-  el.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{b.disabled=true;const {error}=await S.sb.rpc("aceptar",{p_email:b.dataset.ok});if(error){toast("No se pudo aceptar");b.disabled=false;return;}toast("Aceptado. Dile que pulse «Ya me ha aceptado» o que vuelva a abrir la app.",4500);loadSolicitudes();loadMembers();});
+  el.innerHTML=`<h3>🙋 Quieren entrar</h3><div class="members">${data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}<small>${esc(m.email)}</small></div><div class="btns" style="gap:6px"><button class="btn small primary" data-ok="${esc(m.email)}">Aceptar</button><button class="btn small ghost" data-no="${esc(m.email)}">Rechazar</button></div></div>${typeof subsPicker==="function"&&SUBS.lista.length?`<div class="box" style="margin:-4px 0 8px">${subsPicker("sol-"+m.email,[],"Al aceptar, ¿en qué subgrupos le metes?",true)}${subsGente()}</div>`:""}`).join("")}</div>`;
+  el.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{b.disabled=true;const sgs=typeof subsLeer==="function"?subsLeer("sol-"+b.dataset.ok):null;const {error}=await S.sb.rpc("aceptar",{p_email:b.dataset.ok});if(error){toast("No se pudo aceptar");b.disabled=false;return;}if(sgs&&sgs.length){await subsPonerA(b.dataset.ok,sgs);if(typeof subsPintar==="function")subsPintar();}toast("Aceptado. Dile que pulse «Ya me ha aceptado» o que vuelva a abrir la app.",4500);loadSolicitudes();loadMembers();});
   el.querySelectorAll("[data-no]").forEach(b=>b.onclick=async()=>{if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";return;}const {error}=await S.sb.from("solicitudes").delete().eq("email",b.dataset.no);if(error){toast("No se pudo");return;}toast("Rechazado");loadSolicitudes();});
 }
 /* Aviso a la administradora al abrir la app si alguien quiere entrar */
@@ -1033,7 +1038,7 @@ async function loadMembers(){
   const {data,error}=await S.sb.from("miembros").select("*").order("creado");
   if(error){el.innerHTML='<p class="h">No se pudo cargar la lista (¿sin conexión?).</p>';return;}
   const admin=S.miembro&&S.miembro.es_admin;
-  el.innerHTML=data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}${m.es_admin?' <span class="tag">Admin</span>':""}<small>${esc(m.email)}${m.user_id?"":" · aún no ha entrado"}</small></div>${admin&&!m.es_admin?`<button class="btn small danger" data-rm="${esc(m.email)}">Quitar</button>`:""}</div>`).join("");
+  el.innerHTML=data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}${m.es_admin?' <span class="tag">Admin</span>':""}<small>${esc(m.email)}${m.user_id?"":" · aún no ha entrado"}${typeof subsDePersona==="function"&&subsDePersona(m.email).length?" · 👥 "+esc(subsDePersona(m.email).join(", ")):""}</small></div>${admin&&!m.es_admin?`<button class="btn small danger" data-rm="${esc(m.email)}">Quitar</button>`:""}</div>`).join("");
   el.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{
     if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";return;}
     const {error}=await S.sb.from("miembros").delete().eq("email",b.dataset.rm);if(error){toast("No se pudo quitar");return;}toast("Quitado del grupo");loadMembers();});

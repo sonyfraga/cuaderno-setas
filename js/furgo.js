@@ -62,7 +62,7 @@ function furgoCard(r,g){
       <div class="meta">${r.tipo?`<span>🏕️ ${esc(r.tipo)}</span>`:""}<span>📅 ${esc(new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"}))}</span>${e.visitas.length?`<span>🔁 ${e.visitas.length+1} visitas</span>`:""}</div>
       ${ico.length?`<div class="meta">${ico.map(x=>`<span>${x}</span>`).join("")}</div>`:""}
       ${e.avisos.length?`<div class="meta warnline">⚠️ ${esc(e.avisos.join(" · "))}</div>`:""}
-      <div class="btns" style="gap:6px">${g?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':r.compartir?'<span class="tag on">👥 Compartido</span>':'<span class="tag">🔒 Privado</span>'}</div>
+      <div class="btns" style="gap:6px">${g?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':r.compartir?(typeof subsDe==="function"&&subsDe(r).length?`<span class="tag on">👥 Solo ${esc(subsTexto(subsDe(r)))}</span>`:'<span class="tag on">👥 Compartido</span>'):'<span class="tag">🔒 Privado</span>'}</div>
     </div></button>
     ${r.lat!=null?`<a class="llevame" href="${llevame(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Llévame</a>`:""}</div>`;
 }
@@ -106,7 +106,7 @@ function openFurgo(id,g){
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.nombre)}</h2></div></header>
   <div class="wrap det">
     ${fotos.length?`<div class="gallery">${fotos.map((u,i)=>`<img src="${esc(u)}" alt="Foto ${i+1} de ${esc(r.nombre)}" loading="lazy">`).join("")}</div>`:""}
-    ${g?`<div><span class="who"><span class="avatar">${initials(r.autor)}</span>Compartido por ${esc(r.autor||"alguien del grupo")}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="fsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?"Lo ven los del grupo":"Solo lo ves tú"}</span></span></div>`}
+    ${g?`<div><span class="who"><span class="avatar">${initials(r.autor)}</span>Compartido por ${esc(r.autor||"alguien del grupo")}${typeof subsDe==="function"&&subsDe(r).length?" · solo con "+esc(subsTexto(subsDe(r))):""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="fsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?"Lo ven los del grupo":"Solo lo ves tú"}</span></span></div>`}
     ${r.lat!=null?`<a class="btn orange" href="${llevame(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Llévame (Google Maps)</a>`:""}
     ${r.lat!=null?botonTiempo(r.lat,r.lon,r.nombre,""):""}
     ${e.avisos.length?`<div class="permiso rojo"><b>⚠️ Avisos</b><br>${esc(e.avisos.join(" · "))}</div>`:""}
@@ -131,6 +131,7 @@ function openFurgo(id,g){
   if(g||r._pend){if(!g&&r._pend){const ed=sh.querySelector("[data-fedit]");if(ed)ed.onclick=()=>openFurgoForm(r);bindFurgoDel(sh,r);}return;}
   const sw=sh.querySelector("#fsw");const tg=async()=>{try{if(!navigator.onLine)throw new Error("network");const {error}=await S.sb.from("pernoctas").update({compartir:!r.compartir}).eq("id",r.id);if(error)throw error;r.compartir=!r.compartir;LS.set("cache_furgo",S.furgo);toast(r.compartir?"Compartido con el grupo":"Ya no se comparte");openFurgo(id,g);}catch(er){toast(isNetErr(er)?"Sin conexión: prueba cuando tengas cobertura.":"No se pudo cambiar.");}};
   sw.onclick=tg;sw.onkeydown=ev=>{if(ev.key===" "||ev.key==="Enter"){ev.preventDefault();tg();}};
+  if(typeof subsFicha==="function"){const sf=subsFicha(r,ids=>subsGuardaExtra("pernoctas",r,ids));if(sf)sw.after(sf);}
   sh.querySelector("[data-fedit]").onclick=()=>openFurgoForm(r);
   sh.querySelector("#visadd").onclick=()=>visitaForm(r);
   bindFurgoDel(sh,r);
@@ -214,6 +215,7 @@ function drawFurgoForm(){
     </fieldset>
     <fieldset><legend data-i="👥">Grupo</legend>
       <div class="switch" role="switch" tabindex="0" id="fsw2" aria-checked="${!!G.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${G.compartir?"Lo verán los del grupo con tu nombre":"Solo lo ves tú"}</span></span></div>
+      ${G.compartir&&typeof subsPicker==="function"?subsPicker("ffsg",(G._x||{}).grupos):""}
     </fieldset>
     <p id="fferr" class="err" aria-live="polite"></p>
   </form>
@@ -249,6 +251,7 @@ function collectFurgo(){
   const x=G._x;x.precio=chipVal("fprecio")||"";x.precioEur=x.precio==="De pago"?$("#feur").value.trim():"";
   x.acceso=(chipVal("facc")||[]).join(", ");x.suelo=(chipVal("fsue")||[]).join(", ");x.tamano=chipVal("ftam")||"";x.visible=chipVal("fvis")||"";x.ruido=chipVal("fruido")||"";
   x.servicios=chipVal("fserv")||[];x.avisos=chipVal("favis")||[];
+  const sg=typeof subsLeer==="function"?subsLeer("ffsg"):undefined;if(sg!==undefined)x.grupos=sg;
 }
 let savingF=false;
 async function saveFurgo(){

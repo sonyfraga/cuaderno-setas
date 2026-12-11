@@ -566,3 +566,5 @@ details.guia summary .gtit small.gca{font-style:italic}
 .vidbox .h2{margin:0;font-weight:700;opacity:.75}
 .vidbar{height:12px;border-radius:999px;background:var(--surface2,#eee);overflow:hidden}
 .vidbar i{display:block;height:100%;background:var(--seta,#c56a2d);transition:width .3s}
+.subsp{margin-top:10px}.subsp .chips{margin-top:4px}.subsficha .btns{margin-top:6px}
+.box .subsp .chip{background:var(--surface)}.box .subsp .chip[aria-pressed="true"]{background:var(--moss)}

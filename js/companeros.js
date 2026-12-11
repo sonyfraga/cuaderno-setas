@@ -4,7 +4,7 @@
    - Sin cobertura: el GPS sigue funcionando. Guarda sus pasos en el móvil y los envía en cuanto haya
      un poco de señal. De los demás se queda con el último punto conocido (con la hora).
    - «Ir hacia»: flecha con brújula, distancia y dirección. Funciona sin cobertura (solo usa el GPS).
-   - Tabla posiciones (+ columnas bateria y rastro de supabase/companeros.sql; si aún no existen, funciona sin ellas). */
+   - Tabla posiciones (+ columnas bateria y rastro de supabase/subgrupos.sql; si aún no existen, funciona sin ellas). */
 const COMP={on:LS.get("comp_on",null),cola:LS.get("comp_cola",[]),pos:null,lista:LS.get("comp_lista",[]),listaHora:LS.get("comp_listaHora",0),
   enviado:LS.get("comp_enviado",0),watch:null,tSub:null,tBaj:null,cols:true,bat:null,ultErr:""};
 const COMP_HORAS=12,COMP_RASTRO_H=4;
@@ -61,8 +61,10 @@ async function compSubir(){
   const fila={user_id:S.me,lat:p[0],lon:p[1],precision:p[2],actualizado:new Date(p[3]).toISOString(),activo:true,
     vuelta:(typeof SEG!=="undefined"&&SEG&&SEG.vuelta)?new Date(SEG.vuelta).toISOString():null};
   if(COMP.cols){fila.bateria=COMP.bat;fila.rastro=COMP.cola.slice(-150);}
+  if(COMP.gcol!==false)fila.grupos=(LS.get("comp_grupos",[])||[]).length?LS.get("comp_grupos",[]):null;
   try{
     let {error}=await withTimeout(S.sb.from("posiciones").upsert(fila),15000);
+    if(error&&"grupos" in fila&&/grupos/i.test(error.message||"")){COMP.gcol=false;delete fila.grupos;({error}=await withTimeout(S.sb.from("posiciones").upsert(fila),15000));}
     if(error&&COMP.cols&&/bateria|rastro|column/i.test(error.message||"")){COMP.cols=false;delete fila.bateria;delete fila.rastro;({error}=await withTimeout(S.sb.from("posiciones").upsert(fila),15000));}
     if(error)throw error;
     COMP.enviado=compAhora();LS.set("comp_enviado",COMP.enviado);COMP.ultErr="";
@@ -120,6 +122,7 @@ function compPintaPanel(){
   const mio=compMiPos(),otros=compOtros().sort((a,b)=>b.t-a.t),off=!navigator.onLine;
   el.innerHTML=`
     <button class="switch" id="compSw" role="switch" aria-checked="${COMP.on?"true":"false"}"><span class="k"></span><span class="tx"><b>Que el grupo vea dónde estoy</b>Solo lo ve vuestro grupo. Se apaga solo a las ${COMP_HORAS} horas o cuando tú quieras.</span></button>
+    ${typeof subsPicker==="function"?subsPicker("compsg",LS.get("comp_grupos",[]),"¿Quién puede ver dónde estoy?"):""}
     <div id="compEst">${compEstadoTxt()}</div>
     ${COMP.on?`<button class="btn" id="compBol" style="width:100%;margin:4px 0 12px">🌙 Modo bolsillo (para guardar el móvil y que siga enviando)</button>`:""}
     <h3 class="comph">Dónde están los demás</h3>
@@ -130,6 +133,7 @@ function compPintaPanel(){
       <div class="cc-b"><button class="btn small primary" data-ir="${esc(p.user_id)}">🧭 Ir</button><button class="btn small" data-ver="${esc(p.user_id)}">🗺️ Mapa</button></div></div>`;}).join("")
       :`<p class="h">${COMP.listaHora?"Ahora mismo nadie más del grupo está compartiendo su ubicación. Pídeles que entren aquí y enciendan el interruptor.":(off?"Sin cobertura y todavía no se había descargado nada.":"Cargando…")}</p>`}
 `;
+  const csg=el.querySelector('[data-sgp="compsg"]');if(csg)csg.addEventListener("subs",()=>{LS.set("comp_grupos",subsLeer("compsg")||[]);if(COMP.on){COMP.enviado=0;compSubir();}});
   el.querySelector("#compSw").onclick=()=>{if(COMP.on)compDesactivar();else{compActivar();compPintaPanel();}};
   const bol=el.querySelector("#compBol");if(bol)bol.onclick=()=>{closeSheet();modoBolsillo();};
   el.querySelectorAll("[data-ir]").forEach(b=>b.onclick=()=>compIrHacia(b.dataset.ir));
