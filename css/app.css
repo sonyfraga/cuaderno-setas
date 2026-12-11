@@ -573,3 +573,18 @@ details.guia summary .gtit small.gca{font-style:italic}
 .camapp .camhint{position:absolute;left:0;right:0;bottom:calc(120px + env(safe-area-inset-bottom,0px));text-align:center;color:#fff;font-weight:700;margin:0;text-shadow:0 1px 4px #000;pointer-events:none}
 .gallery video{flex:none;width:88%;max-height:300px;border-radius:20px;background:#000;scroll-snap-align:center}
 .gallery video:only-child{width:100%}
+/* 📢 Alarma */
+.btn.alarma-btn{width:100%;margin:6px 0 12px;background:#c62828;color:#fff;font-weight:900;font-size:1.05rem;padding:14px;border:0;border-radius:16px;box-shadow:0 4px 14px rgba(198,40,40,.35)}
+.quick+.alarma-btn,.quick~.alarma-btn{margin-top:12px}
+.mapbtn.alarmabtn,.mapbtn.alarmabtn:focus{background:#c62828;color:#fff}
+.alarma-ov{position:fixed;inset:0;z-index:100000;background:#d50000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:calc(env(safe-area-inset-top,0px) + 24px) 20px calc(env(safe-area-inset-bottom,0px) + 24px);user-select:none;-webkit-user-select:none}
+.alarma-ov.bl{background:#fff;color:#b71c1c}
+.alarma-ov .al-t{font-size:2.6rem;font-weight:900;letter-spacing:.04em}
+.alarma-ov .al-vol{font-size:1.25rem;line-height:1.35;background:rgba(0,0,0,.78);color:#fff;border-radius:18px;padding:14px 16px}
+.alarma-ov .al-h,.alarma-ov .al-g{font-size:1rem;line-height:1.35;background:rgba(0,0,0,.6);color:#fff;border-radius:14px;padding:10px 14px}
+.alarma-ov .al-g:empty{display:none}
+.alarma-ov .al-stop{width:100%;max-width:420px;min-height:96px;font-size:2rem;font-weight:900;border:0;border-radius:24px;background:#111;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.alarma-otro{position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.alarma-otro .ao-c{background:#fff;color:#1f2b22;border-radius:22px;padding:20px;max-width:420px;width:100%;border:4px solid #c62828;display:flex;flex-direction:column;gap:10px}
+.alarma-otro .ao-t{font-size:1.35rem;font-weight:900;color:#c62828}
+.alarma-otro p{margin:0}
