@@ -85,7 +85,7 @@ const NE_FIJOS=[
   {lat:41.95,lon:2.45},{lat:41.65,lon:2.55},{lat:41.98,lon:2.15},{lat:41.88,lon:2.98},{lat:42.43,lon:2.95},{lat:42.05,lon:.85},{lat:42.50,lon:.80},
   {lat:40.51,lon:-1.59},{lat:40.41,lon:-1.44},{lat:40.30,lon:-.30},{lat:40.53,lon:-.40},{lat:40.62,lon:-.62},{lat:40.40,lon:-.80},{lat:41.92,lon:-2.86},{lat:42.89,lon:-2.14},{lat:42.64,lon:-.33},{lat:42.55,lon:.55}];
 const neSel=()=>{const b=buscaSel();return b.length?b:BUSCAR.map(x=>x[0]);};
-const neClave=sel=>"r4|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
+const neClave=sel=>"r5|"+(sel||neSel()).join(",")+"|"+new Date().toISOString().slice(0,10);
 function htmlNordeste(){
   const c=neCache();const ok=!!c;
   const tit=`<h3 class="netit">🧭 Dónde hay más probabilidad ahora</h3><small class="h">En todo el nordeste, no solo en vuestros sitios: Aragón, Cataluña, Navarra, País Vasco, La Rioja, Soria, Teruel y Castellón-Valencia</small>`;
@@ -128,7 +128,7 @@ function pintarReco(){
     const pue=LS.get("geonom",{})[geoClave(x)];
     const html=`<b>⭐ Zona recomendada · ${x.prob}% ${esc(x.especie.replace(/ \(.*\)/,""))}</b><br><span class="h">${pue?"Cerca de "+esc(pue)+" · ":""}${x.km} km de Fraga${x.elev!=null?" · "+Math.round(x.elev)+" m":""}${x.bosque?" · "+esc(String(x.bosque).toLowerCase()):""}</span>${x.nota?`<br><small>⚠️ ${esc(x.nota)}</small>`:""}
       <p class="h" style="margin:4px 0 0">Zona de unos 20 km: busca dentro el bosque y la orientación buenos.</p>
-      <div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(x.lat.toFixed(5),x.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-zoom>🔎 Ver de cerca</button></div>`;
+      <div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(x.lat.toFixed(5),x.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-zoom>🔎 Ver de cerca</button>${botonTiempo(x.lat,x.lon,pue?"Cerca de "+pue:"")}</div>`;
     const m=L.marker([x.lat,x.lon],{icon:ic,zIndexOffset:-500});
     m.on("click",()=>infoMapa(html,d=>{const z=d.querySelector("[data-zoom]");if(z)z.onclick=()=>MAP.setView([x.lat,x.lon],12);}));RECO_L.addLayer(m);});
 }
@@ -264,7 +264,7 @@ async function openSitio(i){
     <div id="sRenBox" class="box" hidden><label class="f">Nombre del sitio<input id="sRenIn" type="text" maxlength="40" value="${esc(nombreDe(s))}"></label><div class="btns"><button class="btn small primary" id="sRenOk">Guardar</button><button class="btn small ghost" id="sRenNo">Cancelar</button></div></div>
     <div class="sitiohead"><span class="sem big ${sm.c}"><b>${p.max}%</b></span><div><b>${esc(sm.t)}</b><p class="h">${s.base?"🗺️ Zona general puesta por la app (aún no tienes registros aquí).":`${MARCA_SITIO[tipoSitio(s)][0]} ${MARCA_SITIO[tipoSitio(s)][1]} · ${s.n} registro(s) en este sitio.`}</p></div></div>
     <h3>Lluvia</h3>${barrasLluvia(s.w)}
-    <h3>Tiempo</h3><div class="facts"><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
+    <h3>Tiempo</h3>${botonTiempo(s.lat,s.lon,nombreDe(s),"")}<div class="facts"><div><span>Temperatura media</span><b>${p.tmed!=null?String(p.tmed).replace(".",",")+" °C":"—"}</b></div>${p.especies[0]&&p.especies[0].hoy.viento!=null?`<div><span>Viento (3 días)</span><b>${p.especies[0].hoy.viento} km/h</b></div>`:""}${p.especies[0]&&p.especies[0].hoy.humedad!=null?`<div><span>Humedad (3 días)</span><b>${p.especies[0].hoy.humedad} %</b></div>`:""}</div>
     ${(()=>{const g=p.especies[0]?porQue({...p.especies[0],senal:null},s.w,senalSitio(s)).filter(x=>/^(📋|❄️)/.test(x)):[];return g.length?`<div class="why big">${g.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`:"";})()}
     <h3>Por especie</h3>
     <div class="splist">${p.especies.slice(0,8).map(e=>{const c=PREV.semaforo(e.hoy.prob).c;return `<div class="sprow"><span>${spDot(e.especie)} ${esc(e.especie)}</span><span class="bar"><i class="${c}" style="width:${e.hoy.prob}%"></i></span><b>${e.hoy.prob}%</b>
@@ -294,7 +294,7 @@ async function openSitio(i){
 /* ====================== 2. Avisos al móvil ====================== */
 async function guardarAvisosCfg(){
   try{const c=await caches.open("avisos");const old=await PREV_leer(c);
-    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,alarmas:LS.get("alarmas",[]),sitios:(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>({nombre:nombreDe(s),lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
+    const cfg={activo:!!(old&&old.activo),umbral:(old&&old.umbral)||20,nivel:(old&&old.nivel)||"normal",zonas:!(old&&old.zonas===false),especies:especiesBusca(),alarmas:LS.get("alarmas",[]),sitios:(PREVD?PREVD.sitios:[]).filter(s=>!estaOculto(s)).map(s=>({nombre:nombreDe(s),lat:s.lat,lon:s.lon,especies:especiesBusca()||s.especies,senal:senalSitio(s)}))};
     await c.put("avisos.json",new Response(JSON.stringify(cfg),{headers:{"content-type":"application/json"}}));return cfg;}catch(e){return null;}
 }
 async function PREV_leer(c){try{const r=await c.match("avisos.json");return r?await r.json():null;}catch(e){return null;}}
@@ -358,10 +358,13 @@ async function openAvisos(){
   const sh=$("#sheet");
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Avisos</h2></div></header>
   <div class="wrap det">
-    <p>El móvil te avisa cuando <b>llueve bien en tus sitios</b> y cuando la previsión dice que es <b>buen momento</b> para ir.</p>
+    <p>Te aviso cuando <b>es temporada</b> de una seta (o está a punto) <b>y ha llovido bastante</b>. Si no llueve, no te molesto aunque sea temporada.</p>
+    <p class="h">También te aviso cuando la previsión dice que es <b>buen momento</b> para ir.</p>
     <button class="switch" id="avsw" role="switch" aria-checked="${cfg.activo?"true":"false"}"><span class="k"></span><span class="tx"><b>Avisarme</b>Se mira una o dos veces al día</span></button>
-    <label class="f">Avisar si caen al menos
-      <select id="avum">${[10,15,20,30,40].map(v=>`<option value="${v}"${v===(cfg.umbral||20)?" selected":""}>${v} litros (mm) en 3 días</option>`).join("")}</select></label>
+    <label class="f">¿Cuánta lluvia hace falta para avisarte?
+      <select id="avniv">${[["poca","Poca: avísame con lo justo"],["normal","Normal (lo que suele pedir cada seta)"],["mucha","Mucha: solo cuando haya llovido de verdad"]].map(([k,t])=>`<option value="${k}"${k===(cfg.nivel||"normal")?" selected":""}>${t}</option>`).join("")}</select></label>
+    <button class="switch" id="avzon" role="switch" aria-checked="${cfg.zonas===false?"false":"true"}"><span class="k"></span><span class="tx"><b>Mirar también las zonas buenas del nordeste</b>Solsonès, Berguedà, Moncayo, Irati, Bronchales, Maestrazgo…</span></button>
+    <p class="h">Setas que vigilo: <b>${esc(buscaSel().length?buscaSel().map(buscaNombre).join(", "):"todas las tuyas")}</b>. Se cambian en «¿Toca ir?» con el selector de setas.</p>
     <h3>⏰ Mis alarmas</h3>
     <p class="h">Como un despertador: eliges el sitio, las setas y cuándo quieres que te avise. Puedes poner todas las que quieras.</p>
     <div id="alList"></div>
@@ -373,20 +376,22 @@ async function openAvisos(){
     <button class="btn small" id="avtest">Probar un aviso</button>
   </div>`;
   sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
-  const guardar=async(activo)=>{const cc=await caches.open("avisos");const base=await guardarAvisosCfg()||{sitios:[]};base.activo=activo;base.umbral=+$("#avum").value;
+  const guardar=async(activo)=>{const cc=await caches.open("avisos");const base=await guardarAvisosCfg()||{sitios:[]};base.activo=activo;base.nivel=$("#avniv").value;base.zonas=$("#avzon").getAttribute("aria-checked")==="true";
     await cc.put("avisos.json",new Response(JSON.stringify(base),{headers:{"content-type":"application/json"}}));};
-  $("#avum").onchange=()=>guardar($("#avsw").getAttribute("aria-checked")==="true");
+  const activoAhora=()=>$("#avsw").getAttribute("aria-checked")==="true";
+  $("#avniv").onchange=()=>guardar(activoAhora());
+  $("#avzon").onclick=()=>{const b=$("#avzon");b.setAttribute("aria-checked",b.getAttribute("aria-checked")==="true"?"false":"true");guardar(activoAhora());};
   $("#avsw").onclick=async()=>{const sw=$("#avsw");const on=sw.getAttribute("aria-checked")!=="true";
     if(on){if(!soporte){toast("Este navegador no permite avisos");return;}
       const perm=await Notification.requestPermission();if(perm!=="granted"){toast("Tienes que permitir las notificaciones");return;}
       let periodico=false;try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync){const st=await navigator.permissions.query({name:"periodic-background-sync"}).catch(()=>({state:"granted"}));
         if(st.state==="granted"){await reg.periodicSync.register("setas-avisos",{minInterval:12*3600e3});periodico=true;}}}catch(e){}
-      $("#avinfo").textContent=periodico?"Listo. El móvil mirará la lluvia de tus sitios una o dos veces al día, aunque no abras la app.":"Listo. Este móvil solo avisa al abrir la app. Para avisos con la app cerrada, instálala en la pantalla de inicio y vuelve a activar esto.";}
+      $("#avinfo").textContent=periodico?"Listo. El móvil mirará la lluvia de tus sitios una o dos veces al día, aunque no abras la app. Android decide la hora: puede tardar unas horas en avisarte.":"Listo. Este móvil solo avisa al abrir la app. Para avisos con la app cerrada, instálala en la pantalla de inicio y vuelve a activar esto.";}
     else{try{const reg=await navigator.serviceWorker.ready;if(reg.periodicSync)await reg.periodicSync.unregister("setas-avisos");}catch(e){}}
     sw.setAttribute("aria-checked",on?"true":"false");await guardar(on);toast(on?"Avisos activados":"Avisos desactivados");};
   pintarAlarmas();$("#alNew").onclick=()=>formAlarma();
   $("#avtest").onclick=async()=>{if(!soporte){toast("Este navegador no permite avisos");return;}if(await Notification.requestPermission()!=="granted"){toast("Tienes que permitir las notificaciones");return;}
-    notificar("🍄 Así se verán los avisos","Por ejemplo: Ha llovido 28 mm en Urdiain.","prueba");};
+    notificar("🌧️🍄 Ha llovido bien en Bronchales","Por ejemplo: Han caído 48 litros en 3 semanas. Ya pueden estar saliendo: trompeta negra, trompeta amarilla.","prueba");};
 }
 
 /* ====================== 3 y 7. Calendario de otros años y resumen de temporada ====================== */
@@ -619,33 +624,22 @@ const GUIA=[
  {e:"Parasol",t:"Agosto a noviembre",h:"Claros, bordes de bosque, prados y cunetas",c:"Muy grande (sombrero de 15 a 30 cm) con escamas marrones, pie alto atigrado y anillo doble que se mueve por el pie.",pi:"En claros y bordes de pinar o robledal con hierba. Suele repetir sitio cada año.",p:[["Lepiotas pequeñas","rojo","Parecen parasoles en miniatura (menos de 10 cm). Algunas son MORTALES. Nunca cojas parasoles pequeños."],["Chlorophyllum rhacodes y C. molybdites","ambar","Carne que se vuelve rojiza al cortar y pie liso, sin atigrado. Pueden sentar muy mal."]]},
  {e:"Senderuela",pi:"Los corros de hierba más verde o con un anillo seco en los prados delatan dónde sale.",t:"Abril a junio y septiembre a noviembre",h:"Prados, en corros",c:"Pequeña, color cuero, pie fino muy flexible (se retuerce sin romperse), láminas separadas.",p:[["Clitocybe blancas (C. dealbata, C. rivulosa)","rojo","Crecen en los mismos corros. Son blanquecinas y con láminas apretadas. Muy tóxicas."],["Inocybe","rojo","Sombrero fibroso con un pico. Tóxicas."]]},
 ];
-function openGuia(){
-  const sh=$("#sheet");
-  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>Guía de setas</h2></div></header>
-  <div class="wrap det">
-    <div class="permiso rojo"><b>☠️ Las mortales que hay que conocer</b><br><b>Amanita phalloides</b> y parientes: láminas blancas, anillo en el pie y bolsa (volva) en la base. Saca siempre la seta entera para verle la base.<br><b>Cortinarius orellanus y rubellus</b>: color naranja rojizo, bajo pinos o robles. Dañan el riñón y los síntomas tardan días.<br>Ante la duda, no se come. Si alguien se encuentra mal tras comer setas: <b>112</b> o Información Toxicológica <b>91 562 04 20</b>.</div>
-    ${GUIA.map(g=>`<details class="guia"><summary>${spDot(g.e)} <b>${esc(g.e)}</b><small>${esc(g.t)}</small></summary>
-      <p><b>Dónde:</b> ${esc(g.h)}</p><p><b>Cómo reconocerla:</b> ${esc(g.c)}</p>${(()=>{const t=(PREV.PERFIL[g.e]||{}).s;return `<p><b>Tierra:</b> ${t==="acida"?"prefiere suelo ácido (granito, arenisca, pizarra; pH bajo, 4,5 a 6)":t==="caliza"?"prefiere suelo calizo (calizas, margas; pH alto, 7 a 8)":"le vale casi cualquier tierra"}. La app ya lo tiene en cuenta en el %.</p>`;})()}${g.pi?`<p class="pista">🌿 <b>Pistas en el monte:</b> ${esc(g.pi)}</p>`:""}<span class="fieldlabel">Ojo, se puede confundir con</span>
-      ${g.p.map(([n,c,t])=>`<div class="permiso ${c}"><b>${c==="rojo"?"⚠️ ":c==="ambar"?"✋ ":"✅ "}${esc(n)}</b><br>${esc(t)}</div>`).join("")}</details>`).join("")}
-    <p class="h">Es una ayuda, no sustituye a una persona experta. Si dudas, llévala a una asociación micológica.</p>
-  </div>`;
-  sh.hidden=false;sh.scrollTop=0;sh.querySelector("[data-close]").onclick=closeSheet;
-}
+/* openGuia está en js/guia.js (fotos y buscador) */
 
 /* ====================== Enganches con la app ====================== */
 function extrasAccesos(){
   return `<div class="quick">
 
-    ${(S.mine||[]).length||pendingRecs().length?'<button data-q="mios">🧺<span>Mis hallazgos</span></button>':""}<button data-q="sal">🥾<span>Salidas y kilos</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="seg">🛟<span>${SEG?"Salida en marcha":"Salida segura"}</span></button></div><div id="prev"></div>`;
+    ${(S.mine||[]).length||pendingRecs().length?'<button data-q="mios">🧺<span>Mis hallazgos</span></button>':""}<button data-q="rutas">🗺️<span>Mis rutas</span></button><button data-q="guia">📖<span>Guía</span></button><button data-q="foto">📷<span>¿Qué seta es?</span></button><button data-q="comp">🛟<span>${SEG?"Salida en marcha":"Salida y compañeros"}</span></button></div><div id="prev"></div>`;
 }
 function extrasDiario(v){
-  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,mios:()=>$("#misHall")?.scrollIntoView({behavior:"smooth"}),guia:openGuia,seg:openSalida})[b.dataset.q]());
+  v.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>({cal:()=>openCalendario("cal"),res:()=>openCalendario("res"),sal:openSalidas,rutas:()=>openMisRutas(),mios:()=>$("#misHall")?.scrollIntoView({behavior:"smooth"}),guia:openGuia,foto:()=>openGuia({foto:true}),seg:openSalida,comp:()=>openCompaneros()})[b.dataset.q]());
   fillPrev();
 }
 function extrasOverlays(ov){
   GENTE_L=L.layerGroup();HEAT_L=L.heatLayer([],{radius:24,blur:18,maxZoom:14,minOpacity:.35,gradient:{.3:"#6bb36b",.6:"#e3a21a",1:"#c2412f"}});GPX_L=L.layerGroup();
   const t='<span class="lc-title">Más</span><br>';
-  ov[t+"👤 Gente del grupo ahora"]=GENTE_L;GENTE_L._key="gente";
+  ov[t+"👥 Compañeros (dónde está cada uno)"]=GENTE_L;GENTE_L._key="gente";
   ov["🔥 Dónde habéis cogido más (mapa de calor)"]=HEAT_L;HEAT_L._key="heat";
   ov["📂 Ruta GPX abierta"]=GPX_L;GPX_L._key="gpx";
   RUTAS_G_L=L.layerGroup();ov["🥾 Mis rutas guardadas"]=RUTAS_G_L;RUTAS_G_L._key="rutasg";
@@ -667,16 +661,19 @@ function extrasMapInit(){
   if(MAP.hasLayer(HEAT_L))showHeatPanel(true);pintarGPX(false);cargarPosiciones();osmInit();buscarInit();
   const Seg=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","mapbtn");b.title="Salida segura";b.setAttribute("aria-label","Salida segura");b.textContent="🛟";
     L.DomEvent.on(b,"click",e=>{L.DomEvent.stop(e);openSalida();});return b;}});
-  MAP.addControl(new Seg());
   mapaSpFiltro();
   // Tocar el mapa: ¿hay setas aquí? ¿hace falta permiso?
   MAP.on("click",e=>{const {lat,lng}=e.latlng;const div=document.createElement("div");div.className="pop";
-    div.innerHTML=`<b>Este punto</b><br><span class="h">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="btns" style="margin-top:6px;flex-direction:column;gap:6px"><button class="btn small primary" data-a="p">🍄 ¿Toca ir aquí?</button><button class="btn small" data-a="c">🎫 ¿Hace falta permiso?</button><button class="btn small" data-a="g">🪨 ¿Qué suelo hay?</button></div><div class="popres"></div>`;
+    div.innerHTML=`<b>Este punto</b><br><span class="h">${lat.toFixed(5)}, ${lng.toFixed(5)}</span><div class="btns" style="margin-top:6px;flex-direction:column;gap:6px"><button class="btn small primary" data-a="p">🍄 ¿Toca ir aquí?</button><button class="btn small" data-a="c">🎫 ¿Hace falta permiso?</button><button class="btn small" data-a="g">🪨 ¿Qué suelo hay?</button>${botonTiempo(lat,lng,"")}</div><div class="popres"></div>`;
     const res=div.querySelector(".popres");
     div.querySelector('[data-a="c"]').onclick=async()=>{res.innerHTML='<p class="h">Consultando…</p>';res.innerHTML=await permisoHTML(lat,lng);pop.update();};
     div.querySelector('[data-a="g"]').onclick=async()=>{res.innerHTML='<p class="h">Consultando…</p>';try{res.innerHTML=await sueloGeologico(lat,lng);}catch(er){res.innerHTML='<p class="h">No se pudo consultar (¿sin conexión?).</p>';}pop.update();};
-    div.querySelector('[data-a="p"]').onclick=async()=>{res.innerHTML='<p class="h">Calculando…</p>';try{const [w]=await withTimeout(PREV.tiempoSitios([{lat,lon:lng}]),15000);const p=PREV.prevision(w,null);
-      res.innerHTML=`<p style="margin:6px 0 2px">🌧️ ${p.lluvia15} mm en 15 días · 🌡️ ${p.tmed!=null?String(p.tmed).replace(".",","):"—"} °C</p>`+p.especies.slice(0,4).map(x=>`<div class="sprow mini"><span>${esc(x.especie.replace(/ \(.*\)/,""))}</span><b class="semtx ${PREV.semaforo(x.hoy.prob).c}">${x.hoy.prob}%</b></div>`).join("");}catch(er){res.innerHTML='<p class="h">Sin conexión.</p>';}pop.update();};
+    div.querySelector('[data-a="p"]').onclick=async()=>{res.innerHTML='<p class="h">Calculando…</p>';try{const pt={lat,lon:lng,especies:[]};
+      // Antes de dar el %, mira qué bosque hay en el punto (sin bosque, las setas de monte no salen)
+      const [[w]]=await Promise.all([withTimeout(PREV.tiempoSitios([pt]),15000),fetchForestal(lat,lng).then(b=>{const c=LS.get("bosque",{});c[lat.toFixed(2)+","+lng.toFixed(2)]={formacion:b.formacion||"",arboles:b.arboles||[]};LS.set("bosque",c);}).catch(()=>{}),withTimeout(tierraPunto(lat,lng),13000).catch(()=>{})]);
+      const sen=senalSitio(pt);sen.cerca=null;const p=PREV.prevision(w,null,sen);const bo=sen.bosque;
+      const nota=bo&&bo.formacion===""?"🌾 Aquí no hay bosque: las setas de monte no salen":bo&&bo.formacion?"🌲 "+esc(String(bo.formacion).toLowerCase()):"";
+      res.innerHTML=`<p style="margin:6px 0 2px">🌧️ ${p.lluvia15} mm en 15 días · 🌡️ ${p.tmed!=null?String(p.tmed).replace(".",","):"—"} °C${w.elev!=null?" · ⛰️ "+Math.round(w.elev)+" m":""}</p>${nota?`<p class="h" style="margin:0 0 4px">${nota}</p>`:""}`+p.especies.slice(0,4).map(x=>`<div class="sprow mini"><span>${esc(x.especie.replace(/ \(.*\)/,""))}</span><b class="semtx ${PREV.semaforo(x.hoy.prob).c}">${x.hoy.prob}%</b></div>`).join("");}catch(er){res.innerHTML='<p class="h">Sin conexión.</p>';}pop.update();};
     const pop=L.popup({maxWidth:260}).setLatLng(e.latlng).setContent(div).openOn(MAP);});
 }
 function extrasAjustes(sh){
@@ -728,6 +725,7 @@ function openDicen(compartido){
     <p class="h" style="margin-top:-4px">En Instagram: toca el avioncito ➜ «Copiar enlace». Luego vuelve aquí y dale a «Pegar».</p>
     <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero" value="${compartido&&/instagram/i.test(compartido)?"Instagram":""}"></label>
     <div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="true"><span class="k"></span><span class="tx"><b>Avisar también al grupo</b><span>Les subirá la probabilidad a ellos también</span></span></div>
+    ${typeof subsPicker==="function"?subsPicker("dsg",[]):""}
     <p class="err" id="derr"></p><button class="btn primary" id="dok">Guardar</button>
     ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${r.no_sale?"❌ No sale: ":""}${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc((r.zona||"").replace(/ · (\d+) km$/," (zona amplia)"))}${notaTexto(r.nota)?" · "+esc(notaTexto(r.nota)):""}${enlaceDe(r.nota)?` · <a href="${esc(enlaceDe(r.nota))}" target="_blank" rel="noopener">▶️ vídeo</a>`:""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
   </div>`;
@@ -743,12 +741,15 @@ function openDicen(compartido){
   $("#dza").onclick=e=>{const b=e.target.closest("[data-z]");if(!b)return;limpia();b.setAttribute("aria-pressed","true");const [n0,lat,lon,r]=ZONAS_AMPLIAS[+b.dataset.z];const n=n0.replace(/^⭐ /,"").replace(/, no sé dónde/,"");punto={lat,lon,zona:`${n} · ${r} km`};$("#dgps").textContent=`🗺️ ${n}: contará para todos los sitios de esa zona.`;};
   cajaLugar($("#dbus"),x=>{limpia();const n=x.nombre.split(",")[0];const r=Math.min(90,x.radio||0);punto={lat:x.lat,lon:x.lon,zona:r>20?`${n} · ${r} km`:n};$("#dgps").textContent=r>20?`🗺️ ${n}: contará para toda esa zona (unos ${r} km alrededor).`:"📍 "+n;},"…o escribe un pueblo, comarca o provincia");
   $("#dpeg").onclick=async()=>{try{const x=await navigator.clipboard.readText();const u=enlaceDe(x)||x.trim();if(!u){toast("No hay nada copiado");return;}$("#denl").value=u;if(/instagram/i.test(u)&&!$("#dnota").value)$("#dnota").value="Instagram";toast("Enlace pegado");}catch(e){$("#denl").focus();toast("Mantén pulsado en la casilla y elige «Pegar»");}};
-  $("#dsw").onclick=()=>$("#dsw").setAttribute("aria-checked",$("#dsw").getAttribute("aria-checked")!=="true");
+  $("#dsw").onclick=()=>{const on=$("#dsw").getAttribute("aria-checked")!=="true";$("#dsw").setAttribute("aria-checked",on);const p=sh.querySelector('[data-sgp="dsg"]');if(p)p.hidden=!on;};
   sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const {error}=await S.sb.from("rumores").delete().eq("id",b.dataset.del);if(error){toast("No se pudo quitar");return;}RUMORES=RUMORES.filter(r=>r.id!==b.dataset.del);LS.set("rumores",RUMORES);toast("Quitado");openDicen();fillPrev();});
   $("#dok").onclick=async()=>{const err=$("#derr");err.textContent="";
     if(!sel){err.textContent="Elige qué seta.";return;}if(!punto){err.textContent="Elige dónde.";return;}
     const en=enlaceDe($("#denl").value.trim())||($("#denl").value.trim()?"https://"+$("#denl").value.trim().replace(/^\/+/,""):null);const nt=[$("#dnota").value.trim(),en].filter(Boolean).join(" ");const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:nt||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
-    $("#dok").disabled=true;const {data,error}=await S.sb.from("rumores").insert(rec).select().single();$("#dok").disabled=false;
+    const dsg=typeof subsLeer==="function"?subsLeer("dsg"):null;if(dsg&&dsg.length&&rec.compartir)rec.grupos=dsg;
+    $("#dok").disabled=true;let {data,error}=await S.sb.from("rumores").insert(rec).select().single();
+    if(error&&rec.grupos&&/grupos/.test(error.message||"")){delete rec.grupos;({data,error}=await S.sb.from("rumores").insert(rec).select().single());}
+    $("#dok").disabled=false;
     if(error){err.textContent=/rumores|no_sale/.test(error.message||"")?"Falta un paso en la base de datos (ejecutar solicitudes.sql). Detalle: "+error.message:isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+error.message;return;}
     RUMORES.push(data);LS.set("rumores",RUMORES);closeSheet();toast(noSale?"Apuntado. Esa seta bajará en esa zona":"Apuntado. Ya cuenta en «¿Toca ir?»");fillPrev();guardarAvisosCfg();};
 }

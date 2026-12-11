@@ -1,24 +1,95 @@
 /* Cuaderno de Setas · buscar sitios nuevos con probabilidad en el mapa, y buscador de pueblos */
 "use strict";
 
-/* Buscar un pueblo o paraje por su nombre (OpenStreetMap, gratis) */
-async function buscarLugar(q){
+/* ---------- Buscar un pueblo, una calle o un paraje (gratis) ----------
+   · CartoCiudad (IGN, España): calles con número, pueblos, parajes. Sugiere mientras escribes.
+   · OpenStreetMap (Nominatim): solo al pulsar Buscar (sus normas no dejan sugerir letra a letra). Sirve fuera de España. */
+const CC="https://www.cartociudad.es/geocoder/api/geocoder/";
+let CC_N=0;
+function ccJsonp(ruta,params,ms){
+  return new Promise((ok,ko)=>{
+    const cb="__cc"+(++CC_N)+Date.now().toString(36),s=document.createElement("script");
+    const fin=()=>{clearTimeout(t);try{delete window[cb];}catch(e){window[cb]=undefined;}s.remove();};
+    const t=setTimeout(()=>{fin();ko(new Error("timeout"));},ms||8000);
+    window[cb]=d=>{fin();ok(d);};
+    s.onerror=()=>{fin();ko(new Error("cartociudad"));};
+    s.src=CC+ruta+"Jsonp?"+new URLSearchParams({...params,callback:cb});
+    document.head.appendChild(s);
+  });
+}
+let CC_CORS=true;   // si el navegador no deja leerlo directo, se usa la otra forma (JSONP)
+async function ccPedir(ruta,params,ms){
+  if(CC_CORS){
+    try{const r=await withTimeout(fetch(CC+ruta+"?"+new URLSearchParams(params)),ms||8000);if(r.ok)return await r.json();}
+    catch(e){if(e instanceof TypeError)CC_CORS=false;else throw e;}
+  }
+  return ccJsonp(ruta,params,ms);
+}
+const CC_TIPO={portal:"🏠",callejero:"🛣️",carreteras:"🛣️",municipio:"🏘️",poblacion:"🏘️",toponimo:"⛰️",ngbe:"⛰️",Codpost:"✉️",provincia:"🗺️",expendedor:"⛽",punto_recarga_electrica:"⛽"};
+const CC_ZOOM={portal:18,callejero:17,carreteras:15,poblacion:15,municipio:14,toponimo:15,ngbe:15,Codpost:14,provincia:9};
+const ccBonito=s=>s&&s===s.toUpperCase()?s.toLowerCase().replace(/(^|[\s(\-'/])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()).replace(/\b(De|Del|La|Las|Los|El|Y|I|D'|L')\b/g,w=>w.toLowerCase()):s;
+function ccLugar(x){
+  const via=x.tip_via&&(x.type==="portal"||x.type==="callejero")?ccBonito(x.tip_via)+" ":"";
+  const partes=[via+ccBonito(x.address)+(x.portalNumber&&x.type==="portal"?" "+x.portalNumber:"")];
+  const pob=x.poblacion||x.muni;if(pob&&pob!==x.address)partes.push(pob);
+  if(x.province&&x.province!==x.address&&x.province!==pob)partes.push(x.province);
+  const t=x.type||"";
+  return {nombre:partes.join(", "),icono:CC_TIPO[t]||"📍",zoom:CC_ZOOM[t]||15,lat:x.lat!=null?+x.lat:null,lon:x.lng!=null?+x.lng:null,radio:t==="municipio"?5:t==="provincia"?50:0,_cc:x};
+}
+/* Las calles y los pueblos no traen el punto en la lista: se pide al elegirlos */
+async function ccResolver(l){
+  if(l.lat!=null&&isFinite(l.lat))return l;
+  const x=l._cc,p={id:x.id,type:x.type};if(x.portalNumber)p.portal=x.portalNumber;
+  const d=await ccPedir("find",p,10000);
+  if(d&&d.lat!=null&&d.lng!=null&&+d.lat){l.lat=+d.lat;l.lon=+d.lng;return l;}
+  // si solo trae la forma (una calle es una línea), se coge su punto del medio
+  const n=String(d&&d.geom||"").match(/-?\d+\.\d+/g);
+  if(n&&n.length>=2){const k=Math.floor(n.length/4)*2;l.lon=+n[k];l.lat=+n[k+1];return l;}
+  throw new Error("sin punto");
+}
+async function buscarCC(q,lim){
+  const d=await ccPedir("candidates",{q,limit:lim||8,no_process:"refcatastral,expendedor,punto_recarga_electrica"},8000);
+  return (Array.isArray(d)?d:[]).filter(x=>x&&x.address).map(ccLugar);
+}
+async function buscarOSM(q){
   const r=await withTimeout(fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=es,fr,ad&accept-language=es&q=${encodeURIComponent(q)}`),10000);
   if(!r.ok)throw new Error("buscar "+r.status);
   // radio: lo grande que es el sitio (una provincia o comarca es mucho más que un pueblo), sacado de su recuadro
   return (await r.json()).map(x=>{let radio=0;const bb=(x.boundingbox||[]).map(Number);if(bb.length===4){const km=PREV.kmEntre({lat:bb[0],lon:bb[2]},{lat:bb[1],lon:bb[3]})/2;radio=Math.round(km);}
-    return {nombre:x.display_name.split(",").slice(0,3).join(","),lat:+x.lat,lon:+x.lon,radio};});
+    const zoom=radio>40?9:radio>8?12:radio>2?14:16;
+    return {nombre:x.display_name.split(",").slice(0,3).join(","),icono:"📍",zoom,lat:+x.lat,lon:+x.lon,radio};});
 }
-/* Cuadro de búsqueda reutilizable: escribe → lista de resultados → cb(lugar) */
+/* Los dos a la vez; primero los de CartoCiudad (mejores con calles de España), sin repetir */
+async function buscarLugar(q){
+  const [a,b]=await Promise.allSettled([buscarCC(q,8),buscarOSM(q)]);
+  const cc=a.status==="fulfilled"?a.value:[],osm=b.status==="fulfilled"?b.value:[];
+  if(!cc.length&&!osm.length&&a.status==="rejected"&&b.status==="rejected")throw new Error("sin conexión");
+  const norm=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(",")[0].trim();
+  const vistos=new Set(cc.map(x=>norm(x.nombre)));
+  return [...cc,...osm.filter(x=>!vistos.has(norm(x.nombre)))].slice(0,10);
+}
+/* Cuadro de búsqueda reutilizable: escribe → sugerencias (como en Google) → cb(lugar) */
 function cajaLugar(cont,cb,ph){
-  cont.innerHTML=`<div class="lugarbox"><input type="search" placeholder="${esc(ph||"Buscar pueblo o paraje…")}" enterkeyhint="search"><button type="button" class="btn small">Buscar</button></div><div class="lugares"></div>`;
+  cont.innerHTML=`<div class="lugarbox"><input type="search" placeholder="${esc(ph||"Buscar pueblo, calle o paraje…")}" enterkeyhint="search" autocomplete="off"><button type="button" class="btn small">Buscar</button></div><div class="lugares"></div>`;
   const inp=cont.querySelector("input"),res=cont.querySelector(".lugares");
-  const ir=async()=>{const q=inp.value.trim();if(q.length<2)return;res.innerHTML='<p class="h">Buscando…</p>';
-    try{const l=await buscarLugar(q);res.innerHTML=l.length?l.map((x,i)=>`<button type="button" data-i="${i}">📍 ${esc(x.nombre)}</button>`).join(""):'<p class="h">No lo encuentro. Prueba con otro nombre.</p>';
-      res.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{const x=l[+b.dataset.i];res.innerHTML="";inp.value=x.nombre.split(",")[0];cb(x);});}
-    catch(e){res.innerHTML='<p class="h">Sin conexión.</p>';}};
+  let vez=0,tSug=null;
+  const pintar=(l,v)=>{if(v!==vez)return;
+    res.innerHTML=l.map((x,i)=>`<button type="button" data-i="${i}">${x.icono||"📍"} ${esc(x.nombre)}</button>`).join("");
+    res.querySelectorAll("[data-i]").forEach(b=>b.onclick=async()=>{const x=l[+b.dataset.i];vez++;clearTimeout(tSug);
+      try{if(x._cc){res.innerHTML='<p class="h">Un momento…</p>';await ccResolver(x);}
+        res.innerHTML="";inp.value=x.nombre.split(",")[0];inp.blur();cb(x);}
+      catch(e){res.innerHTML='<p class="h">No se pudo situar ese sitio. Prueba con otro de la lista.</p>';}});};
+  const ir=async()=>{const q=inp.value.trim();if(q.length<2)return;clearTimeout(tSug);const v=++vez;res.innerHTML='<p class="h">Buscando…</p>';
+    try{const l=await buscarLugar(q);if(v!==vez)return;
+      if(!l.length){res.innerHTML='<p class="h">No lo encuentro. Prueba con otro nombre, o pon el pueblo detrás (p. ej. «calle Mayor 5, Fraga»).</p>';return;}
+      pintar(l,v);}
+    catch(e){if(v===vez)res.innerHTML='<p class="h">Sin conexión.</p>';}};
+  // sugerencias mientras escribe (solo CartoCiudad)
+  inp.oninput=()=>{clearTimeout(tSug);const q=inp.value.trim();if(q.length<3){vez++;res.innerHTML="";return;}
+    tSug=setTimeout(async()=>{const v=++vez;try{const l=await buscarCC(q,6);if(l.length)pintar(l,v);}catch(e){}},450);};
   cont.querySelector("button").onclick=ir;inp.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();ir();}};
   L.DomEvent&&L.DomEvent.disableClickPropagation(cont);
+  return inp;
 }
 
 const AFIN=PREV.AFIN,SIN_BOSQUE=PREV.SIN_BOSQUE;
@@ -140,7 +211,7 @@ function pintarZona(c,radio,buenos,resEl){
     const ic=L.divIcon({className:"buspin",html:`<span style="background:${col(x.prob)}">${x.prob}%</span>`,iconSize:[46,26],iconAnchor:[23,13]});
     const tierraTxt=x.tierra?(x.tierra.tipo==="acida"?"ácida":x.tierra.tipo==="caliza"?"caliza":"mezcla"):"—";
     const html=`<b>${x.prob}% · ${esc(x.especie.replace(/ \(.*\)/,""))}</b><br><span class="h">${x.km} km · ${x.elev!=null?Math.round(x.elev)+" m · ":""}${x.bosque?esc(x.bosque.toLowerCase()):x.bosque===""?"sin bosque":"bosque desconocido"} · tierra ${tierraTxt}</span>${x.nota?`<br><small>⚠️ ${esc(x.nota)}</small>`:""}
-      <div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(x.lat.toFixed(5),x.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-zoom>🔎 Ver de cerca</button></div>`;
+      <div class="btns" style="margin-top:6px;gap:6px"><a class="btn small primary" href="${llevame(x.lat.toFixed(5),x.lon.toFixed(5))}" target="_blank" rel="noopener">🧭 Llévame</a><button class="btn small" data-zoom>🔎 Ver de cerca</button>${botonTiempo(x.lat,x.lon,"")}</div>`;
     const m=L.marker([x.lat,x.lon],{icon:ic}).bindPopup(html);m.on("popupopen",e=>{const z=e.popup.getElement().querySelector("[data-zoom]");if(z)z.onclick=()=>MAP.setView([x.lat,x.lon],14);});BUS_L.addLayer(m);x._m=m;});
   MAP.fitBounds(L.latLng(c.lat,c.lon).toBounds(radio*2000),{padding:[20,20]});
   resEl.innerHTML=buenos.length?`<span class="fieldlabel">Mejores puntos (toca para verlo)</span><div class="busres">${buenos.map((x,k)=>`<button type="button" data-k="${k}"><b style="color:${col(x.prob)}">${x.prob}%</b> ${esc(x.especie.replace(/ \(.*\)/,""))} · ${x.km} km${x.terreno?" · "+esc(x.terreno.toLowerCase()):""}</button>`).join("")}</div>

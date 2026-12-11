@@ -1,4 +1,5 @@
 -- Cuaderno de Setas · TODAS las ampliaciones juntas (estado de las setas, gente, furgo y salida segura)
+-- OJO: si vuelves a ejecutar este archivo, ejecuta DESPUÉS también subgrupos.sql (es el último y manda sobre este).
 -- Pegar entero en Supabase > SQL Editor > Run. Se puede ejecutar más de una vez.
 
 -- ---------- Más datos en cada registro ----------
@@ -77,11 +78,14 @@ drop policy if exists "posiciones: la mía" on public.posiciones;
 create policy "posiciones: la mía" on public.posiciones for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid() and public.es_miembro());
 grant select, insert, update, delete on public.posiciones to authenticated;
+alter table public.posiciones add column if not exists bateria integer;
+alter table public.posiciones add column if not exists rastro jsonb;
 
 -- El grupo solo ve las posiciones activas de las últimas 12 horas
 create or replace view public.posiciones_grupo with (security_invoker = false) as
 select p.user_id, p.lat, p.lon, p.precision, p.vuelta, p.actualizado,
-       coalesce(m.nombre, split_part(m.email,'@',1)) as autor
+       coalesce(m.nombre, split_part(m.email,'@',1)) as autor,
+       p.bateria, p.rastro
 from public.posiciones p left join public.miembros m on m.user_id = p.user_id
 where p.activo and p.actualizado > now() - interval '12 hours' and public.es_miembro();
 grant select on public.posiciones_grupo to authenticated;

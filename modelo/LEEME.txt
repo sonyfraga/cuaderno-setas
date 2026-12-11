@@ -1,0 +1,5 @@
+seta.onnx: red EfficientNet-B0 entrenada con fotos de hongos (Danish Fungi 2020,
+BVRA/tf_efficientnet_b0.in1k_ft_df20_224 en Hugging Face, licencia CC BY-NC 4.0,
+Picek et al. 2022). Uso personal, no comercial. Sin la capa final: devuelve 1280 rasgos
+de la foto, que la app compara con fotos de referencia de iNaturalist de cada especie.
+Pesos guardados en float16 (se calculan en float32).

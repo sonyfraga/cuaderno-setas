@@ -173,6 +173,7 @@ if("serviceWorker" in navigator){
     reg.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")reg.update().catch(()=>{});});}).catch(()=>{}));
 }
 window.addEventListener("online",()=>{flushOutbox().then(loadData);});
+if(typeof VID!=="undefined")VID.limpia(S.outbox).catch(()=>{});
 
 (async function boot(){
   if(!CFG.supabaseUrl||!CFG.supabaseKey||!window.supabase){renderSetup();return;}
@@ -283,9 +284,9 @@ async function loadData(){
     S.mine=a.data;S.group=b.data;S.err=null;try{novedadesGrupo();}catch(e){}
     LS.set("cache_mine",S.mine);LS.set("cache_group",S.group);
     await loadFurgo();
-    await signPhotos([...[...S.mine,...S.group].flatMap(fotosReg),...[...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean)]);
+    await signPhotos([...[...S.mine,...S.group].flatMap(r=>[...fotosReg(r),...videosReg(r)]),...[...S.furgo,...S.furgoGroup].map(r=>r.foto).filter(Boolean)]);
   }catch(e){S.err=isNetErr(e)?"offline":"error";}
-  S.loading=false;render();refreshMapLayers();extrasDatos();avisoSolicitudes();
+  S.loading=false;render();refreshMapLayers();extrasDatos();avisoSolicitudes();if(typeof cargarSubgrupos==="function")cargarSubgrupos();
 }
 async function signPhotos(paths){
   const need=paths.filter(p=>!S.urls[p]);if(!need.length)return;
@@ -298,6 +299,15 @@ const photoOf=r=>r._local||(r.foto&&S.urls[r.foto])||"";
 // Varias fotos por hallazgo: van en extra.fotos (la primera también en «foto», que es la portada)
 const fotosReg=r=>(r&&r.extra&&Array.isArray(r.extra.fotos)&&r.extra.fotos.length?r.extra.fotos:(r&&r.foto?[r.foto]:[]));
 const MAXF=8;
+// Vídeos del hallazgo: van en extra.videos (ver js/videos.js)
+const videosReg=r=>(r&&r.extra&&Array.isArray(r.extra.videos)?r.extra.videos:[]);
+// Fotos y vídeos mezclados por la fecha en que se hicieron (extra.orden = [{p,d}]; los antiguos: fotos y luego vídeos)
+function mediaReg(r){
+  const dm={};((r&&r.extra&&Array.isArray(r.extra.orden))?r.extra.orden:[]).forEach(x=>{if(x&&x.p)dm[x.p]=x.d;});
+  const base=r&&r.fecha?Date.parse(r.fecha)||0:0;
+  return [...fotosReg(r).map((p,i)=>({t:"f",p,d:dm[p]??base+i})),...videosReg(r).map((p,i)=>({t:"v",p,d:dm[p]??base+500+i}))].sort((a,b)=>a.d-b.d);
+}
+const porFecha=(a,b)=>(a.d||0)-(b.d||0);
 
 /* Cola de registros sin cobertura */
 async function flushOutbox(){
@@ -310,8 +320,15 @@ async function flushOutbox(){
       if(table==="registros"&&rec.lat!=null&&(rec.altitud==null||!rec.orientacion)){try{const t=await fetchTerreno(rec.lat,rec.lon);if(rec.altitud==null)rec.altitud=t.altitud;if(!rec.orientacion)rec.orientacion=t.orientacion;}catch(e){}}
       if(table==="registros"&&rec.lat!=null&&!rec.terreno){try{const b=await fetchForestal(rec.lat,rec.lon);if(b.terreno){rec.terreno=b.terreno;if(!rec.arboles||!rec.arboles.length)rec.arboles=b.arboles;}}catch(e){}}
       if(it.fotos&&it.fotos.length){const reg=table==="registros";const ps=[...(reg?fotosReg(rec):(rec.fotos||[]))];for(let k=0;k<it.fotos.length;k++){const path=`${S.me}/${reg?"":"furgo-"}${rec.id}-${Date.now().toString(36)}${k}.jpg`;
-        const up=await S.sb.storage.from("fotos").upload(path,await dataURLToBlob(it.fotos[k]),{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;ps.push(path);}
+        const up=await S.sb.storage.from("fotos").upload(path,await dataURLToBlob(it.fotos[k]),{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;ps.push(path);
+          if(reg){const d=(it.fotosD||[])[k]||Date.now();rec.extra={...(rec.extra||{}),orden:[...((rec.extra&&rec.extra.orden)||[]),{p:path,d}]};}}
+        if(reg){const dm={};(rec.extra.orden||[]).forEach(x=>dm[x.p]=x.d);ps.sort((a,b)=>(dm[a]||0)-(dm[b]||0));}
         if(reg)rec.extra={...(rec.extra||{}),fotos:ps};else rec.fotos=ps;rec.foto=ps[0];it.fotos=[];}
+      if(table==="registros"&&it.videos&&it.videos.length&&typeof VID!=="undefined"){const vs=[...videosReg(rec)];
+        for(const k of [...it.videos]){const b=await VID.get(k);if(b){const path=`${S.me}/${rec.id}-v${Date.now().toString(36)}.${VID.ext(b)}`;
+          const up=await S.sb.storage.from("fotos").upload(path,b,{upsert:true,contentType:b.type||"video/webm"});if(up.error)throw up.error;vs.push(path);
+            rec.extra={...(rec.extra||{}),orden:[...((rec.extra&&rec.extra.orden)||[]),{p:path,d:(it.vfechas||{})[k]||Date.now()}]};}
+          rec.extra={...(rec.extra||{}),videos:vs};it.videos=it.videos.filter(x=>x!==k);LS.set("outbox",S.outbox);VID.del(k);}}
       if(it.foto){const blob=await dataURLToBlob(it.foto);const path=`${S.me}/${table==="pernoctas"?"furgo-":""}${rec.id}.jpg`;
         const up=await S.sb.storage.from("fotos").upload(path,blob,{upsert:true,contentType:"image/jpeg"});if(up.error)throw up.error;rec.foto=path;}
       let {error}=await S.sb.from(table).upsert(rec);
@@ -343,11 +360,11 @@ function card(r,showAutor){
   const ph=photoOf(r);const d=new Date(r.fecha);
   const fecha=isNaN(d)?"":d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"});
   return `<button class="card" data-open="${esc(r.id)}" data-g="${showAutor?1:0}">
-    <div class="ph${ph?"":" noimg"}" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}${fotosReg(r).length+((r._locals||[]).length)>1?`<span class="nfotos">📷 ${fotosReg(r).length+(r._locals||[]).length}</span>`:""}
+    <div class="ph${ph?"":" noimg"}" ${ph?`style="background-image:url('${esc(ph)}')"`:""}>${ph?"":"🍄"}${fotosReg(r).length+((r._locals||[]).length)>1?`<span class="nfotos">📷 ${fotosReg(r).length+(r._locals||[]).length}</span>`:""}${videosReg(r).length+(r._vkeys||[]).length?`<span class="nfotos nvid">🎬 ${videosReg(r).length+(r._vkeys||[]).length}</span>`:""}
       <div class="sp"><span class="spt"><b>${esc(r.especie||"Sin especie")}</b>${r.titulo?`<em>${esc(r.titulo)}</em>`:""}</span>${big?`<span class="qty">${esc(big)}</span>`:""}</div></div>
     <div class="bd">
       <div class="meta"><span>📅 ${esc(fecha)}</span>${r.zona?`<span>📍 ${esc(r.zona)}</span>`:""}${r.terreno?`<span>🌲 ${esc(r.terreno)}</span>`:""}${r.altitud!=null?`<span>⛰️ ${esc(r.altitud)} m</span>`:""}</div>
-      <div class="btns" style="gap:6px">${showAutor?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':""}${showAutor&&typeof esNuevoGrupo==="function"&&esNuevoGrupo(r)?'<span class="tag on">🆕 Nuevo</span>':""}${!showAutor&&r.compartir?'<span class="tag on">👥 Compartida</span>':""}${!showAutor&&!r.compartir&&!r._pend?'<span class="tag">🔒 Privada</span>':""}</div>
+      <div class="btns" style="gap:6px">${showAutor?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:""}${r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':""}${showAutor&&typeof esNuevoGrupo==="function"&&esNuevoGrupo(r)?'<span class="tag on">🆕 Nuevo</span>':""}${!showAutor&&r.compartir?(typeof subsTag==="function"?subsTag(r):'<span class="tag on">👥 Compartida</span>'):""}${!showAutor&&!r.compartir&&!r._pend?'<span class="tag">🔒 Privada</span>':""}</div>
     </div></button>`;
 }
 function temporada(){
@@ -362,7 +379,7 @@ function statusNotice(){
   if(S.err==="error")return `<p class="notice">No se pudieron cargar los datos. Cierra y vuelve a abrir la app.</p>`;
   return "";
 }
-function pendingRecs(){return S.outbox.filter(it=>(it.table||"registros")==="registros").map(it=>{const ls=it.fotos&&it.fotos.length?it.fotos:(it.foto?[it.foto]:[]);return {...it.rec,_pend:true,_local:ls[0]||"",_locals:ls};});}
+function pendingRecs(){return S.outbox.filter(it=>(it.table||"registros")==="registros").map(it=>{const ls=it.fotos&&it.fotos.length?it.fotos:(it.foto?[it.foto]:[]);return {...it.rec,_pend:true,_local:ls[0]||"",_locals:ls,_localsD:it.fotosD||[],_vkeys:it.videos||[],_vfechas:it.vfechas||{}};});}
 function render(){
   const v=$("#view");if(!S.miembro||!v)return;
   if(S.tab==="diario"){
@@ -371,10 +388,10 @@ function render(){
     const kg=all.reduce((a,r)=>a+(r.unidad!=="unidades"&&r.cantidad?+r.cantidad:0),0);
     const nom=(S.miembro.nombre||"").split(" ")[0];
     v.innerHTML=statusNotice()+(all.length?`<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p>
-      <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div></section>${extrasAccesos()}
+      <div class="stats"><span class="stat"><b>${all.length}</b>salidas</span><span class="stat"><b>${kg.toFixed(1).replace(".",",")}</b>kg cogidos</span><span class="stat"><b>${new Set(all.map(r=>r.especie)).size}</b>especies</span></div><button class="hero-link" data-q="sal">📅 Salidas y kilos ›</button></section>${extrasAccesos()}
       <div class="section-title" id="misHall"><h2>Mis hallazgos</h2><span>${all.filter(r=>r.compartir).length} compartidos</span></div><p class="h" style="margin:0 0 8px">Toca uno para verlo entero, <b>editarlo</b> o <b>borrarlo</b>. <button class="btn small ghost" id="expXls">💾 Guardar copia en Excel</button></p>${spFiltroHTML(all)}
       <div class="list">${filtraSp(all).map(r=>card(r,false)).join("")||'<p class="h">No tienes registros de esa seta.</p>'}</div>`:
-      `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p></section>${extrasAccesos()}<div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
+      `<section class="hero"><h2>Hola${nom?", "+esc(nom):""} 🍂</h2><p>${esc(temporada())}</p><button class="hero-link" data-q="sal">📅 Salidas y kilos ›</button></section>${extrasAccesos()}<div class="empty"><div class="ill">🧺</div><h2>Tu cesta está vacía</h2><p>Pulsa <b>Apuntar</b> cada vez que encuentres setas. La ubicación y el tiempo se apuntan solos. Todo es privado salvo lo que tú decidas compartir con el grupo.</p>
       <div class="guide"><h3>Qué conviene apuntar</h3><ul><li>Especie y cantidad, con una foto</li><li>Terreno y árboles cercanos</li><li>Orientación de la ladera y cómo estaba el suelo</li><li>Si estaban jóvenes o pasadas</li><li>La lluvia de los días antes, la temperatura y la luna se apuntan solas</li></ul></div>
       <button class="btn orange" data-new>🍄 Apuntar la primera</button></div>`);
   extrasDiario(v);
@@ -398,14 +415,14 @@ function render(){
 const ign=(svc,layer,fmt)=>`https://www.ign.es/wmts/${svc}?service=WMTS&request=GetTile&version=1.0.0&Format=${fmt}&layer=${layer}&style=default&tilematrixset=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}`;
 const IGN_ATT='<a href="https://www.ign.es" target="_blank" rel="noopener">IGN</a>';
 function baseLayers(){
-  const o={maxZoom:19,maxNativeZoom:18,attribution:IGN_ATT};
+  const o={maxZoom:19,maxNativeZoom:18,attribution:IGN_ATT,className:"fondo"};
   return {
     "Mapa topográfico (IGN)":L.tileLayer(ign("mapa-raster","MTN","image/jpeg"),{...o,maxNativeZoom:17}),
     "🛰️ Satélite (IGN, el más detallado de España)":L.tileLayer(ign("pnoa-ma","OI.OrthoimageCoverage","image/jpeg"),{...o,maxNativeZoom:19}),
     // Alternativa gratuita a Google (Google no permite usar su satélite gratis en apps como esta)
-    "🛰️ Satélite mundial (Esri, sirve también en Francia)":L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18,attribution:"Imágenes © Esri, Maxar, Earthstar Geographics"}),
+    "🛰️ Satélite mundial (Esri, sirve también en Francia)":L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,maxNativeZoom:18,className:"fondo",attribution:"Imágenes © Esri, Maxar, Earthstar Geographics"}),
     "Mapa base (IGN)":L.tileLayer(ign("ign-base","IGNBaseTodo","image/png"),o),
-    "OpenStreetMap":L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© OpenStreetMap'})
+    "OpenStreetMap":L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"fondo",attribution:'© OpenStreetMap'})
   };
 }
 const BOSQUES=[["Pino albar (silvestre)","pinar_pino_albar","#2e7d32"],["Pino negro","pinar_pino_negro","#1b5e20"],["Pino laricio (salgareño)","pinar_pino_salgareno","#558b2f"],["Pino rodeno (pinaster)","pinar_pino_pinaster_reg_mediterranea","#689f38"],["Pino carrasco","pinar_pino_carrasco","#9e9d24"],["Hayedos","hayedos","#ef6c00"],["Abetales","abetales","#00695c"],["Robledales","robledales_qrobur_qpetraea","#8d6e63"],["Roble pubescente","robledales_roble_pubescente","#a1887f"],["Melojares (rebollo)","melojares","#795548"],["Quejigares","quejigares","#bcaaa4"],["Encinares","encinares","#5d4037"],["Castañares","castanares","#bf360c"],["Abedulares","abedulares","#c0ca33"],["Bosque mixto de montaña","mezcla_coniferas_frondosas_autoc_regbio_alpina","#4e342e"]];
@@ -415,10 +432,11 @@ function overlayLayers(){
   ov['<span class="lc-title">Registros</span><br>Mis setas']=MINE_L;
   ov["Setas del grupo"]=GROUP_L;
   ov["🚐 Sitios para dormir"]=FURGO_L;
-  ov['<span class="lc-title">Sobre la ortofoto</span><br>Nombres y carreteras (IGN)']=L.tileLayer(ign("ign-base","IGNBaseOrto","image/png"),{maxZoom:19,maxNativeZoom:18});
+  const NOM_K='<span class="lc-title">Sobre la ortofoto</span><br>Nombres y carreteras (IGN)';
+  ov[NOM_K]=L.tileLayer(ign("ign-base","IGNBaseOrto","image/png"),{maxZoom:19,maxNativeZoom:18});ov[NOM_K]._key="nombres";
   BOSQUES.forEach(([n,layer,c],i)=>{
     const lab=`${i===0?'<span class="lc-title">Mapa Forestal (bosques)</span><br>':""}<i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${c};margin-right:4px"></i>${n}`;
-    ov[lab]=L.tileLayer.wms("https://iepnb.gob.es/geoserver/foto_fija_mfe/wms",{layers:layer,format:"image/png",transparent:true,version:"1.3.0",opacity:.65,minZoom:8,maxZoom:19,attribution:'Mapa Forestal de España (MITECO)'});
+    ov[lab]=L.tileLayer.wms("https://iepnb.gob.es/geoserver/foto_fija_mfe/wms",{layers:layer,format:"image/png",transparent:true,version:"1.3.0",opacity:.85,minZoom:8,maxZoom:19,attribution:'Mapa Forestal de España (MITECO)'});
     ov[lab]._key=layer;ov[lab]._ley="bosque:"+layer;
   });
   capasExtraOverlays(ov);extrasOverlays(ov);
@@ -433,8 +451,10 @@ function initMap(){
   const ovs=overlayLayers();
   const pref=LS.get("mapPrefs",{base:"Mapa topográfico (IGN)",on:["mine","group"]});
   if(pref.base==="Ortofoto PNOA (IGN)")pref.base="🛰️ Satélite (IGN, el más detallado de España)";
-  // Sonia prefiere el satélite de fondo: se pone una vez; si luego eliges otro, se respeta
-  if(!pref.satDef){pref.base="🛰️ Satélite (IGN, el más detallado de España)";pref.satDef=true;LS.set("mapPrefs",pref);}
+  // Sonia quiere el satélite de fondo SIEMPRE al abrir la app (si cambias a otro, vale solo hasta cerrarla)
+  pref.base="🛰️ Satélite (IGN, el más detallado de España)";
+  // …y con los nombres de los pueblos encima
+  if(!pref.on.includes("nombres"))pref.on.push("nombres");
   (bases[pref.base]||bases["Mapa topográfico (IGN)"]).addTo(MAP);
   if(pref.on.includes("mine"))MINE_L.addTo(MAP);if(pref.on.includes("group"))GROUP_L.addTo(MAP);if(pref.on.includes("furgo")||!pref.furgoSeen)FURGO_L.addTo(MAP);
   Object.values(ovs).forEach(l=>{if(l._key&&pref.on.includes(l._key))l.addTo(MAP);});
@@ -467,21 +487,26 @@ function initMap(){
   MAP.addControl(new Ruta());drawRuta(true);
   refreshMapLayers(true);
   // Al abrir el mapa, se centra donde estás (si el móvil da la ubicación); si no, en tus sitios
-  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{if(SIGUE!=null||(RUTA&&RUTA.activa))return;const ll=[p.coords.latitude,p.coords.longitude];
-    MAP.setView(ll,Math.max(11,Math.min(MAP.getZoom(),13)));ME_L.clearLayers();
+  // …pero solo si nada más ha movido el mapa antes (p. ej. «ver en el mapa» de una zona o un sitio, o si tú lo arrastras)
+  const svOrig=MAP.setView.bind(MAP);let mapaFijo=false;MAP.setView=function(){mapaFijo=true;return svOrig.apply(null,arguments);};
+  MAP.once("dragstart",()=>{mapaFijo=true;});
+  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{if(mapaFijo||SIGUE!=null||(RUTA&&RUTA.activa))return;const ll=[p.coords.latitude,p.coords.longitude];
+    svOrig(ll,Math.max(11,Math.min(MAP.getZoom(),13)));ME_L.clearLayers();
     L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="pin me"></div>',iconSize:[18,18]})}).addTo(ME_L);},()=>{},{enableHighAccuracy:false,timeout:10000,maximumAge:600000});
   capasExtraInit();extrasMapInit();
   MAP.on("overlayadd",e=>{const mz=e.layer.options&&e.layer.options.minZoom;if(mz&&MAP.getZoom()<mz)toast("Capa encendida: se verá cuando te acerques un poco más en el mapa",3500);});
 }
 /* ---------- Ruta andando y vuelta al coche ---------- */
 let RUTA=LS.get("ruta",null),RUTA_L=null,WATCH=null,WAKE=null,LASTPOS=null;
+// Una ruta ya guardada no se queda ocupando el botón: así se puede grabar otra sin perder la anterior
+if(RUTA&&!RUTA.activa&&RUTA.decidido){RUTA=null;LS.set("ruta",null);}
 const dist=(a,b)=>{const R=6371000,t=Math.PI/180,dLa=(b[0]-a[0])*t,dLo=(b[1]-a[1])*t;const h=Math.sin(dLa/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
 const rumbo=(a,b)=>{const t=Math.PI/180,y=Math.sin((b[1]-a[1])*t)*Math.cos(b[0]*t),x=Math.cos(a[0]*t)*Math.sin(b[0]*t)-Math.sin(a[0]*t)*Math.cos(b[0]*t)*Math.cos((b[1]-a[1])*t);return (Math.atan2(y,x)/t+360)%360;};
 const RUMBOS=["norte","noreste","este","sureste","sur","suroeste","oeste","noroeste"];
 const fmtDist=m=>m<1000?`${Math.round(m/10)*10} m`:`${(m/1000).toFixed(1).replace(".",",")} km`;
 function rutaLen(){let s=0;const p=RUTA?RUTA.pts:[];for(let i=1;i<p.length;i++)s+=dist(p[i-1],p[i]);return s;}
 function saveRuta(){LS.set("ruta",RUTA);}
-async function keepAwake(){try{if(RUTA&&RUTA.activa&&"wakeLock" in navigator&&document.visibilityState==="visible"&&!WAKE){WAKE=await navigator.wakeLock.request("screen");WAKE.addEventListener("release",()=>{WAKE=null;});}}catch(e){}}
+async function keepAwake(){try{if(((RUTA&&RUTA.activa)||document.querySelector(".bolsillo"))&&"wakeLock" in navigator&&document.visibilityState==="visible"&&!WAKE){WAKE=await navigator.wakeLock.request("screen");WAKE.addEventListener("release",()=>{WAKE=null;});}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){keepAwake();if(RUTA&&RUTA.activa)startWatch();}});
 function startWatch(){
   if(WATCH!=null||!navigator.geolocation)return;
@@ -512,22 +537,65 @@ function drawRuta(center){
   if(!bar)return;
   // Botón pequeño en la esquina; hay que tocarlo dos veces para que no se active sin querer
   if(!RUTA){bar.classList.add("mini");bar.innerHTML='<button class="btn small" id="rStart" aria-label="Marcar el coche y grabar la ruta">🚗 Coche</button>';const rs=$("#rStart");
+    if(typeof misRutasBoton==="function")misRutasBoton(bar);
     rs.onclick=()=>{if(rs.dataset.sure!=="1"){rs.dataset.sure="1";rs.classList.add("primary");rs.textContent="¿Marcar el coche aquí? Toca otra vez";setTimeout(()=>{if(document.body.contains(rs)){rs.dataset.sure="";rs.classList.remove("primary");rs.textContent="🚗 Coche";}},4000);return;}startRuta();};return;}
   bar.classList.remove("mini");
   const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const dCar=here?dist(here,RUTA.car):0;
-  const mins=Math.round((Date.now()-new Date(RUTA.inicio))/60000);
+  const mins=Math.round(((RUTA.fin?new Date(RUTA.fin):Date.now())-new Date(RUTA.inicio))/60000);const nomAntes=($("#rNombre")||{}).value||"";
   const toCar=dCar>30?`El coche está a <b>${fmtDist(dCar)}</b> hacia el <b>${RUTA_DIR(here)}</b>`:"Estás junto al coche";
   bar.innerHTML=`<div class="rinfo">${RUTA.activa?"Grabando":"Ruta terminada"} · ${fmtDist(rutaLen())} · ${mins<60?mins+" min":Math.floor(mins/60)+" h "+(mins%60)+" min"}<br>${toCar}</div>
-    ${!RUTA.activa&&!RUTA.decidido?'<div class="rinfo"><b>¿Guardar esta ruta?</b></div><div class="btns"><button class="btn small primary" id="rSave">💾 Guardar</button><button class="btn small" id="rNo">🗑️ No guardar</button></div>':""}
-    <div class="btns"><button class="btn small" id="rCar">Ver el coche</button>${RUTA.activa?'<button class="btn small" id="rStop">Terminar</button>':'<button class="btn small" id="rDel">Borrar ruta</button>'}</div>`;
+    ${!RUTA.activa&&!RUTA.decidido?'<div class="rinfo"><b>¿Guardar esta ruta?</b> Ponle un nombre si quieres</div><input type="text" id="rNombre" maxlength="60" placeholder="Ej.: Pinar de Bronchales">'+(typeof hallazgosEnRuta==="function"&&hallazgosEnRuta(RUTA).length?`<div class="h">🍄 Se le unirán ${hallazgosEnRuta(RUTA).length} hallazgo(s) que apuntaste durante la ruta</div>`:"")+'<div class="btns"><button class="btn small primary" id="rSave">💾 Guardar</button><button class="btn small" id="rNo">🗑️ No guardar</button></div>':""}
+    ${RUTA.activa?'<button class="btn small primary" id="rBolsillo">🌙 Modo bolsillo</button>':""}
+    <div class="btns"><button class="btn small" id="rCar">Ver el coche</button>${RUTA.activa?'<button class="btn small" id="rStop">Terminar</button>':RUTA.decidido?'<button class="btn small" id="rDel">Borrar ruta</button>':""}</div>`;
   $("#rCar").onclick=()=>{const h=LASTPOS?LASTPOS.ll:null;MAP.fitBounds(L.latLngBounds(h?[h,RUTA.car]:[RUTA.car]).pad(0.3),{maxZoom:17});};
-  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;RUTA.decidido=false;saveRuta();stopWatch();drawRuta(false);};
+  const bo=$("#rBolsillo");if(bo)bo.onclick=modoBolsillo;
+  const st=$("#rStop");if(st)st.onclick=()=>{if(st.dataset.sure!=="1"){st.dataset.sure="1";st.textContent="¿Terminar?";return;}RUTA.activa=false;RUTA.decidido=false;RUTA.fin=new Date().toISOString();saveRuta();stopWatch();drawRuta(false);};
   // Al terminar pregunta si guardarla (se ve luego en «Mis rutas guardadas» y cuenta en Salidas) o no
-  const sv=$("#rSave");if(sv)sv.onclick=()=>{try{guardarSalidaRuta(RUTA);}catch(e){}RUTA.decidido=true;saveRuta();drawRuta(false);toast("Ruta guardada. La verás en las capas, en «🥾 Mis rutas guardadas»",4000);};
+  const sv=$("#rSave");if(sv)sv.onclick=()=>{const nm=($("#rNombre")||{}).value;if(nm&&nm.trim())RUTA.nombre=nm.trim();let ok=true;try{ok=guardarSalidaRuta(RUTA)!==false;}catch(e){ok=false;}
+    if(!ok){toast("No se pudo guardar: el móvil no tiene sitio. Borra alguna ruta vieja en «🥾 Mis rutas».",5000);return;}
+    RUTA=null;saveRuta();drawRuta(false);toast("Ruta guardada en «🥾 Mis rutas». Ya puedes grabar otra.",4000);};
   const no=$("#rNo");if(no)no.onclick=()=>{if(no.dataset.sure!=="1"){no.dataset.sure="1";no.textContent="¿Seguro? Toca otra vez";return;}RUTA=null;saveRuta();drawRuta(false);toast("Ruta borrada sin guardar");};
   const dl=$("#rDel");if(dl)dl.onclick=()=>{if(dl.dataset.sure!=="1"){dl.dataset.sure="1";dl.textContent="¿Borrar?";return;}RUTA=null;saveRuta();drawRuta(false);};
+  const sl=$("#rNombre");if(sl&&nomAntes)sl.value=nomAntes;if(sl)sl.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();sv&&sv.click();}};
 }
 const RUTA_DIR=here=>RUMBOS[Math.round(rumbo(here,RUTA.car)/45)%8];
+/* ---------- Modo bolsillo ----------
+   Pantalla negra (en pantallas OLED casi no gasta), la pantalla no se apaga y el GPS sigue apuntando la ruta.
+   Bloquea todos los toques: solo se sale arrastrando el botón de la barra hasta el final, con UN solo dedo. */
+let BOLSI=null;
+function modoBolsillo(){
+  if(BOLSI)return;
+  const o=document.createElement("div");o.className="bolsillo";o.setAttribute("role","dialog");o.setAttribute("aria-label","Modo bolsillo");
+  o.innerHTML=`<div class="bz-info"><div class="bz-t">🌙 Modo bolsillo</div><div class="bz-d"></div><div class="bz-h">Los botones están bloqueados.<br>Para salir, desliza el candado hasta la derecha.</div></div>
+    <div class="bz-track"><div class="bz-fill"></div><span class="bz-lbl">desliza para desbloquear →</span><div class="bz-knob">🔒</div></div>`;
+  document.body.appendChild(o);keepAwake();
+  const tr=o.querySelector(".bz-track"),kn=o.querySelector(".bz-knob"),fi=o.querySelector(".bz-fill"),info=o.querySelector(".bz-info"),dd=o.querySelector(".bz-d");
+  // Para todo toque fuera del deslizador (y los de varios dedos, como al rozar con la tela)
+  const para=e=>{if(!(e.target.closest&&e.target.closest(".bz-knob"))||(e.touches&&e.touches.length>1)){e.preventDefault();e.stopPropagation();}};
+  ["touchstart","touchmove","touchend","click","dblclick","contextmenu","wheel","pointerdown","mousedown"].forEach(t=>o.addEventListener(t,para,{passive:false,capture:true}));
+  let x0=null,dx=0,id=null;const maxX=()=>tr.clientWidth-kn.offsetWidth-8;
+  const pon=v=>{dx=Math.max(0,Math.min(v,maxX()));kn.style.transform=`translateX(${dx}px)`;fi.style.width=(dx+kn.offsetWidth/2+4)+"px";};
+  const suelta=()=>{if(x0==null)return;x0=null;id=null;if(dx>=maxX()*0.92){salir();return;}kn.style.transition="transform .25s";fi.style.transition="width .25s";pon(0);setTimeout(()=>{kn.style.transition="";fi.style.transition="";},260);};
+  kn.addEventListener("pointerdown",e=>{if(!e.isPrimary)return;x0=e.clientX;id=e.pointerId;try{kn.setPointerCapture(id);}catch(_){}e.preventDefault();});
+  kn.addEventListener("pointermove",e=>{if(x0==null||e.pointerId!==id)return;pon(e.clientX-x0);e.preventDefault();});
+  kn.addEventListener("pointerup",suelta);kn.addEventListener("pointercancel",()=>{dx=0;suelta();});
+  // Si entra un segundo dedo (o la tela) mientras arrastras, se cancela
+  o.addEventListener("touchstart",e=>{if(e.touches.length>1&&x0!=null){dx=0;suelta();}},{capture:true});
+  // Botón «atrás» del móvil: no sale del modo (lo gestiona js/atras.js mirando BOLSI)
+  // Texto que se mueve un poco cada minuto (para no marcar la pantalla) y muestra lo andado
+  const pinta=()=>{const comp=typeof COMP!=="undefined"&&COMP.on;if(!RUTA&&!comp){salir();return;}let t="";
+    if(RUTA){const here=LASTPOS?LASTPOS.ll:RUTA.pts[RUTA.pts.length-1];const d=here?dist(here,RUTA.car):0;
+      t=`Grabando · ${fmtDist(rutaLen())}<br>${d>30?`Coche a ${fmtDist(d)} hacia el ${RUTA_DIR(here)}`:"Junto al coche"}`;}
+    if(comp)t+=(t?"<br>":"")+compBolsilloTxt();
+    dd.innerHTML=t;
+    info.style.transform=`translate(${Math.round(Math.random()*40-20)}px,${Math.round(Math.random()*80-40)}px)`;};
+  pinta();const tm=setInterval(pinta,60000);
+  try{const fs=document.documentElement.requestFullscreen;if(fs)fs.call(document.documentElement,{navigationUI:"hide"}).catch(()=>{});}catch(e){}
+  function salir(){clearInterval(tm);o.remove();BOLSI=null;if(WAKE&&!(RUTA&&RUTA.activa)){WAKE.release().catch(()=>{});WAKE=null;}
+    try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}catch(e){}
+    drawRuta(false);toast("Desbloqueado");}
+  BOLSI={salir};
+}
 if(RUTA&&RUTA.activa){startWatch();keepAwake();}
 
 /* ---------- Mapas sin conexión ---------- */
@@ -616,8 +684,12 @@ function openDetail(id,g){
   const sh=$("#sheet");
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.especie||"Registro")}</h2></div></header>${r.titulo?`<div class="wrap"><p class="dettit">“${esc(r.titulo)}”</p></div>`:""}
   <div class="wrap det">
-    ${(()=>{const us=[...fotosReg(r).map(p=>S.urls[p]).filter(Boolean),...(r._locals||[])];return us.length>1?`<div class="gallery">${us.map((u,i)=>`<img src="${esc(u)}" alt="Foto ${i+1} de ${esc(r.especie)}" loading="lazy">`).join("")}</div><p class="h" style="margin:-6px 0 10px">📷 ${us.length} fotos · desliza para verlas</p>`:ph?`<img class="det-photo" src="${esc(ph)}" alt="Foto de ${esc(r.especie)}">`:"";})()}
-    ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
+    ${(()=>{const ms=[...mediaReg(r).map(m=>({t:m.t,u:S.urls[m.p]||"",d:m.d})),...(r._locals||[]).map((u,i)=>({t:"f",u,d:(r._localsD||[])[i]||9e15+i})),...(r._vkeys||[]).map((k,i)=>({t:"v",k,d:(r._vfechas||{})[k]||9e15+50+i}))].filter(m=>m.t==="v"||m.u).sort(porFecha);
+      const el=(m,i,cls)=>m.t==="f"?`<img${cls} src="${esc(m.u)}" alt="Foto ${i+1} de ${esc(r.especie)}" loading="lazy">`:m.u?`<video${cls} controls playsinline preload="metadata" src="${esc(m.u)}#t=0.1" aria-label="Vídeo ${i+1} de ${esc(r.especie)}"></video>`:m.k?`<video${cls} controls playsinline preload="metadata" data-vk="${esc(m.k)}"></video>`:`<div class="vidno">🎬 Este vídeo no se puede ver ahora</div>`;
+      if(!ms.length)return "";if(ms.length===1)return ms[0].t==="f"?el(ms[0],0,' class="det-photo"'):`<div class="vids">${el(ms[0],0,"")}</div>`;
+      const nf=ms.filter(m=>m.t==="f").length,nv=ms.length-nf;
+      return `<div class="gallery">${ms.map((m,i)=>el(m,i,"")).join("")}</div><p class="h" style="margin:-6px 0 10px">${[nf?`📷 ${nf} foto${nf>1?"s":""}`:"",nv?`🎬 ${nv} vídeo${nv>1?"s":""}`:""].filter(Boolean).join(" · ")} · desliza para verlos</p>`;})()}
+    ${g?`<div><span class="who">Compartido por ${esc(r.autor||"alguien del grupo")}${r.sitio==="zona"?" · enseña solo la zona":""}${typeof subsDe==="function"&&subsDe(r).length?" · solo con "+esc(subsTexto(subsDe(r))):""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?(r.sitio==="zona"?"Lo ven, pero solo la zona (unos 10 km)":"Lo ven con el punto exacto"):"Solo lo ves tú"}</span></span></div>${r.compartir?`<div class="btns"><button class="btn small ghost" id="dsitio">${r.sitio==="zona"?"Enseñar el punto exacto":"Enseñar solo la zona"}</button></div>`:""}`}
     <div class="panel">${kv([["Fecha",fmtFecha(r.fecha)],["Zona",r.zona],["Punto",r.lat!=null?coordTxt(r.lat,r.lon)+(g&&r.sitio==="zona"?" (zona aproximada)":r.precision_m?` (±${r.precision_m} m)`:""):""]])}
     ${r.lat!=null?`<div class="btns"><button class="btn ghost" data-onmap>🗺️ Ver en el mapa</button><a class="btn ghost" href="${gmaps(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Cómo llegar</a></div>`:""}</div>
     <div class="panel"><h3>🍄 Hallazgo</h3>
@@ -633,19 +705,21 @@ function openDetail(id,g){
   ${!g?`<div class="foot"><div class="wrap"><button class="btn danger" data-del>Borrar</button><button class="btn primary" data-edit>Editar</button></div></div>`:""}`;
   sh.hidden=false;sh.scrollTop=0;
   sh.querySelector("[data-close]").onclick=closeSheet;
+  sh.querySelectorAll("video[data-vk]").forEach(async v=>{const u=await VID.urlLocal(v.dataset.vk);if(u)v.src=u;else v.outerHTML='<div class="vidno">🎬 Este vídeo ya no está en el móvil</div>';});
   const om=sh.querySelector("[data-onmap]");if(om)om.onclick=()=>{closeSheet();setTab("mapa");MAP.setView([r.lat,r.lon],15);};
   const quick=async patch=>{try{if(!navigator.onLine)throw new Error("network");const {error}=await S.sb.from("registros").update({...patch,editado:new Date().toISOString()}).eq("id",r.id);if(error)throw error;
       Object.assign(r,patch);LS.set("cache_mine",S.mine);toast(r.compartir?(r.sitio==="zona"?"Compartido, solo la zona":"Compartido con el grupo"):"Ya no se comparte");openDetail(id,g);render();}
     catch(e){toast(isNetErr(e)?"Sin conexión: prueba cuando tengas cobertura.":"No se pudo cambiar.");}};
   const dsw=sh.querySelector("#dsw");if(dsw){const tg=()=>quick({compartir:!r.compartir});dsw.onclick=tg;dsw.onkeydown=e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();tg();}};}
   const dsi=sh.querySelector("#dsitio");if(dsi)dsi.onclick=()=>quick({sitio:r.sitio==="zona"?"exacto":"zona"});
+  if(!g&&!r._pend&&typeof subsFicha==="function"){const sf=subsFicha(r,ids=>subsGuardaExtra("registros",r,ids));if(sf)(dsi?dsi.parentNode:dsw).after(sf);}
   if(!g){sh.querySelector("[data-edit]").onclick=()=>openForm(r);
     const del=sh.querySelector("[data-del]");del.onclick=async()=>{
       if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="¿Seguro? Pulsa otra vez";return;}
       del.disabled=true;
       try{
-        if(r._pend){S.outbox=S.outbox.filter(o=>o.rec.id!==r.id);LS.set("outbox",S.outbox);}
-        else{const {error}=await S.sb.from("registros").delete().eq("id",r.id);if(error)throw error;const fs=fotosReg(r);if(fs.length)await S.sb.storage.from("fotos").remove(fs);}
+        if(r._pend){S.outbox=S.outbox.filter(o=>o.rec.id!==r.id);LS.set("outbox",S.outbox);(r._vkeys||[]).forEach(k=>VID.del(k));}
+        else{const {error}=await S.sb.from("registros").delete().eq("id",r.id);if(error)throw error;const fs=[...fotosReg(r),...videosReg(r)];if(fs.length)await S.sb.storage.from("fotos").remove(fs);}
         S.mine=S.mine.filter(x=>x.id!==r.id);LS.set("cache_mine",S.mine);closeSheet();render();refreshMapLayers();toast("Registro borrado");
       }catch(e){del.disabled=false;del.textContent="Borrar";toast(isNetErr(e)?"Sin conexión: bórralo cuando tengas cobertura.":"No se pudo borrar.");}
     };}
@@ -657,28 +731,58 @@ function closeSheet(){const sh=$("#sheet");if(PICK){PICK.remove();PICK=null;}sh.
 const OTRO_NAV=/MiuiBrowser|XiaoMi\/|HeyTapBrowser|SamsungBrowser/i.test(navigator.userAgent);
 const EN_OTRA_APP=/; wv\)|FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\//i.test(navigator.userAgent);
 function camaraApp(onFile,id){
+  // Un toque = foto. Mantener pulsado = vídeo (pequeño: 640 px, para solo al soltar o al minuto).
   return new Promise(async resolve=>{
-    let st=null;let cara="environment";
+    let st=null,aud=null;let cara="environment";
+    const puedeVideo=typeof VID!=="undefined"&&!!window.MediaRecorder&&!!HTMLCanvasElement.prototype.captureStream;
     const w=document.createElement("div");w.className="camapp";
-    w.innerHTML=`<video playsinline autoplay muted></video><p class="camtx">Abriendo la cámara…</p>
-      <div class="cambar"><button type="button" class="btn ghost" data-x>Cancelar</button><button type="button" class="shot" aria-label="Hacer la foto" data-s></button><button type="button" class="btn ghost" data-f aria-label="Cambiar de cámara">🔄</button></div>`;
-    document.body.appendChild(w);const v=w.querySelector("video"),tx=w.querySelector(".camtx");
+    w.innerHTML=`<video playsinline autoplay muted></video><p class="camtx">Abriendo la cámara…</p><p class="vidt" hidden></p>
+      ${puedeVideo?'<p class="camhint">Toca: foto · Mantén pulsado: vídeo</p>':""}
+      <div class="cambar"><button type="button" class="btn ghost" data-x>Cancelar</button><button type="button" class="shot" aria-label="Hacer la foto (mantén pulsado para vídeo)" data-s></button><button type="button" class="btn ghost" data-f aria-label="Cambiar de cámara">🔄</button></div>`;
+    document.body.appendChild(w);const v=w.querySelector("video"),tx=w.querySelector(".camtx"),cr=w.querySelector(".vidt"),sb=w.querySelector("[data-s]");
     const parar=()=>{if(st)st.getTracks().forEach(t=>t.stop());st=null;};
-    const cerrar=ok=>{parar();w.remove();resolve(ok);};
+    const cerrar=ok=>{parar();if(aud)aud.getTracks().forEach(t=>t.stop());aud=null;w.remove();resolve(ok);};
     const abrir=async()=>{parar();tx.hidden=false;tx.textContent="Abriendo la cámara…";
-      try{st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:cara},width:{ideal:2560},height:{ideal:1920}}});v.srcObject=st;await v.play().catch(()=>{});tx.hidden=true;}
+      try{st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:cara},width:{ideal:2560},height:{ideal:1920}}});v.srcObject=st;await v.play().catch(()=>{});tx.hidden=true;
+        // el micrófono, para que los vídeos tengan sonido (si no se deja, salen sin sonido)
+        if(puedeVideo&&!aud)navigator.mediaDevices.getUserMedia({audio:true}).then(a=>{if(document.body.contains(w))aud=a;else a.getTracks().forEach(t=>t.stop());}).catch(()=>{});}
       catch(e){const nav=(navigator.userAgentData&&navigator.userAgentData.brands||[]).map(b=>b.brand).filter(b=>!/Not|Chromium/i.test(b)).join(", ")||(navigator.userAgent.match(/(MiuiBrowser|XiaoMi|SamsungBrowser|OPR|EdgA|Firefox|Chrome)\/[\d.]+/)||[""])[0];
         const modo=matchMedia("(display-mode: standalone)").matches?"app instalada":"pestaña";
         tx.innerHTML=(e&&e.name==="NotAllowedError"?"El móvil no deja usar la cámara al cuaderno.":"No se ha podido abrir la cámara.")+`<br><small style="opacity:.7">(${esc(nav||"navegador desconocido")} · ${modo} · ${esc(e&&e.name||"error")})</small>`;}};
-    w.querySelector("[data-x]").onclick=()=>cerrar(false);
-    w.querySelector("[data-f]").onclick=()=>{cara=cara==="environment"?"user":"environment";abrir();};
-    w.querySelector("[data-s]").onclick=async()=>{if(!st||!v.videoWidth)return;
+    let grab=null;
+    w.querySelector("[data-x]").onclick=()=>{if(grab){grab.cancelado=true;grab.parar();}cerrar(false);};
+    w.querySelector("[data-f]").onclick=()=>{if(grab)return;cara=cara==="environment"?"user":"environment";abrir();};
+    const foto=async()=>{if(!st||!v.videoWidth)return;
       let blob=null;const tr=st.getVideoTracks()[0];
       try{if(window.ImageCapture&&cara==="environment")blob=await new ImageCapture(tr).takePhoto();}catch(e){blob=null;}
       if(!blob){const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);blob=await new Promise(r=>c.toBlob(r,"image/jpeg",0.92));}
       if(!blob)return;if(navigator.vibrate)navigator.vibrate(15);
       const file=new File([blob],"foto-"+Date.now()+".jpg",{type:blob.type||"image/jpeg"});
       cerrar(true);onFile({target:{files:[file],id}});};
+    const video=()=>{if(!st||!v.videoWidth||grab)return;
+      const tipo=VID.tipo();const lado=640,k=Math.min(1,lado/Math.max(v.videoWidth,v.videoHeight));
+      const c=document.createElement("canvas");c.width=Math.round(v.videoWidth*k/2)*2;c.height=Math.round(v.videoHeight*k/2)*2;const g=c.getContext("2d");
+      const cs=c.captureStream(24);if(aud)aud.getAudioTracks().forEach(t=>cs.addTrack(t));
+      let rec;try{rec=new MediaRecorder(cs,{...(tipo?{mimeType:tipo}:{}),videoBitsPerSecond:VID.BPS,audioBitsPerSecond:48000});}catch(e){foto();return;}
+      const trozos=[];let raf=0,tm=0;const t0=Date.now();
+      const pinta=()=>{g.drawImage(v,0,0,c.width,c.height);raf=requestAnimationFrame(pinta);};
+      const fmt=x=>Math.floor(x/60)+":"+String(Math.floor(x%60)).padStart(2,"0");
+      grab={parar:()=>{clearInterval(tm);cancelAnimationFrame(raf);if(rec.state==="recording")rec.stop();},cancelado:false};
+      rec.ondataavailable=e=>{if(e.data&&e.data.size)trozos.push(e.data);};
+      rec.onstop=()=>{if(grab&&grab.cancelado)return;const b=new Blob(trozos,{type:(rec.mimeType||tipo||"video/webm").split(";")[0]});grab=null;
+        if((Date.now()-t0)<700||!b.size){sb.classList.remove("on");cr.hidden=true;return;}
+        const file=new File([b],"video-"+Date.now()+"."+VID.ext(b),{type:b.type});cerrar(true);onFile({target:{files:[file],id}});};
+      pinta();rec.start(1000);if(navigator.vibrate)navigator.vibrate([20,40,20]);
+      sb.classList.add("rec","on");cr.hidden=false;{const h=w.querySelector(".camhint");if(h)h.textContent="Suelta para terminar el vídeo";}cr.textContent=`● 0:00 / ${fmt(VID.SEG)}`;
+      tm=setInterval(()=>{const x=(Date.now()-t0)/1000;cr.textContent=`● ${fmt(x)} / ${fmt(VID.SEG)}`;if(x>=VID.SEG&&grab)grab.parar();},250);};
+    // pulsación corta o larga
+    let pulsa=0;
+    sb.oncontextmenu=e=>e.preventDefault();
+    sb.onpointerdown=e=>{e.preventDefault();if(grab)return;try{sb.setPointerCapture(e.pointerId);}catch(x){}
+      pulsa=puedeVideo?setTimeout(()=>{pulsa=0;video();},450):0;if(!puedeVideo)pulsa=-1;};
+    const suelta=e=>{if(grab){grab.parar();return;}if(pulsa){if(pulsa>0)clearTimeout(pulsa);pulsa=0;if(e.type==="pointerup")foto();}};
+    sb.onpointerup=suelta;sb.onpointercancel=suelta;
+    sb.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();foto();}};
     abrir();
   });
 }
@@ -706,20 +810,26 @@ function openForm(rec){
   if(!S.miembro){toast("Entra primero en tu cuenta");return;}
   const editing=!!rec;
   F=rec?JSON.parse(JSON.stringify(rec)):{id:uuid(),fecha:localISO(new Date()),especie:"",cantidad:null,unidad:"kg",terreno:"",arboles:[],altitud:null,orientacion:"",suelo:"",estado:"",notas:"",zona:"",lat:null,lon:null,precision_m:null,tiempo:null,compartir:false,sitio:"exacto",foto:null};
-  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._altManual=!!(rec&&rec.altitud!=null);if(rec){F._man_terreno=!!rec.terreno;F._man_arboles=!!(rec.arboles&&rec.arboles.length);F._man_suelo=!!rec.suelo;}F._oriManual=!!(rec&&rec.orientacion);F._edit=editing;F._fotos=[...fotosReg(rec).map(p=>({path:p})),...(rec&&rec._pend?(rec._locals||[]):[]).map(d=>({data:d}))];F._borrar=[];F._wxKey="";
+  F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._altManual=!!(rec&&rec.altitud!=null);if(rec){F._man_terreno=!!rec.terreno;F._man_arboles=!!(rec.arboles&&rec.arboles.length);F._man_suelo=!!rec.suelo;}F._oriManual=!!(rec&&rec.orientacion);F._edit=editing;{const ms=mediaReg(rec),pd=rec&&rec._pend?rec:{};const pf=(pd._localsD||[]),pv=(pd._vfechas||{});
+    F._fotos=[...ms.filter(m=>m.t==="f").map(m=>({path:m.p,d:m.d})),...(pd._locals||[]).map((x,i)=>({data:x,d:pf[i]||Date.now()+i}))].sort(porFecha);
+    F._videos=[...ms.filter(m=>m.t==="v").map(m=>({path:m.p,d:m.d})),...(pd._vkeys||[]).map((k,i)=>({key:k,d:pv[k]||Date.now()+50+i}))].sort(porFecha);}F._borrar=[];F._wxKey="";
   drawForm();
   if(!editing)useGPS(true);
 }
 function zonasSugeridas(){return [...new Set([...ZONAS,...S.mine.map(r=>r.zona).filter(Boolean)])];}
 function drawForm(){
   const sh=$("#sheet");const m=luna(F._fechaLocal);
-  const thumbs=F._fotos.map((f,i)=>{const u=f.data||S.urls[f.path]||"";return `<div class="thumb">${u?`<img src="${esc(u)}" alt="Foto ${i+1}">`:"📷"}<button type="button" data-rmf="${i}" aria-label="Quitar foto">✕</button>${i===0&&F._fotos.length>1?'<span>Portada</span>':""}</div>`;}).join("");
+  // Fotos y vídeos juntos, por la fecha en que se hicieron; la primera foto es la portada
+  const todo=[...F._fotos.map((x,i)=>({...x,t:"f",i})),...F._videos.map((x,i)=>({...x,t:"v",i}))].sort(porFecha);
+  const thumbs=todo.map(m=>{if(m.t==="f"){const u=m.data||S.urls[m.path]||"";return `<div class="thumb">${u?`<img src="${esc(u)}" alt="Foto">`:"📷"}<button type="button" data-rmf="${m.i}" aria-label="Quitar foto">✕</button>${m.i===0&&todo.length>1?'<span>Portada</span>':""}</div>`;}
+    return `<div class="thumb vthumb">${m.path&&S.urls[m.path]?`<video muted playsinline preload="metadata" src="${esc(S.urls[m.path])}#t=0.1"></video>`:m.key?`<video muted playsinline preload="metadata" data-vk="${esc(m.key)}"></video>`:""}<i>▶</i><button type="button" data-rmv="${m.i}" aria-label="Quitar vídeo">✕</button></div>`;}).join("");
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><h2>${F._edit?"Editar registro":"Apuntar setas"}</h2></div></header>
   <form class="wrap" id="frm" novalidate>
-    <fieldset><legend data-i="📷">Fotos <span class="h">(hasta ${MAXF}; la primera es la portada)</span></legend>
-      <div class="photo">${thumbs?`<div class="thumbs">${thumbs}</div>`:'<div class="prev">Sin fotos todavía</div>'}
-      <div class="btns"><label class="btn orange pick"><input id="cam" type="file" accept="image/*" capture="environment">📷 ${F._fotos.length?"Otra foto":"Hacer foto"}</label>
-      <label class="btn ghost pick"><input id="gal" type="file" accept="image/*" multiple>🖼️ De la galería</label></div>
+    <fieldset><legend data-i="📷">Fotos y vídeos <span class="h">(hasta ${MAXF} fotos y ${VID.MAX} vídeos de 1 minuto)</span></legend>
+      <div class="photo">${thumbs?`<div class="thumbs">${thumbs}</div>`:'<div class="prev">Sin fotos ni vídeos todavía</div>'}
+      <div class="btns"><label class="btn orange pick"><input id="cam" type="file" accept="image/*" capture="environment">📷 Cámara</label>
+      <label class="btn ghost pick"><input id="gal" type="file" accept="image/*,video/*" multiple>🖼️ De la galería</label></div>
+      <p class="h" style="margin:2px 0 0">En la cámara: <b>un toque = foto</b>, <b>mantén pulsado = vídeo</b>. En la galería puedes elegir fotos y vídeos a la vez: se ordenan solos por la hora en que los hiciste.</p>
       <span id="exifmsg" class="ok" aria-live="polite"></span></div>
     </fieldset>
     <fieldset><legend data-i="🍄">El hallazgo</legend>
@@ -744,6 +854,7 @@ function drawForm(){
     <fieldset><legend data-i="📍">Dónde</legend>
       <div class="box"><div id="locTxt" class="loc">${F.lat!=null?`${coordTxt(F.lat,F.lon)}${F.precision_m?` (±${F.precision_m} m)`:""}`:"Sin punto todavía"}</div>
       <div class="btns"><button type="button" class="btn small ghost" id="gps">🎯 Mi ubicación</button><button type="button" class="btn small ghost" id="pick">🗺️ Elegir en el mapa</button></div>
+      <div id="locBus" class="locbus"></div>
       <details><summary class="h">Pegar coordenadas</summary><input id="coords" type="text" inputmode="decimal" placeholder="42.6201, -0.3303" style="margin-top:6px"></details></div>
       <label class="f">Zona <span class="h">para agrupar y para compartir sin dar el punto</span><input id="zona" type="text" list="zl" value="${esc(F.zona||"")}" placeholder="p. ej. Pirineo aragonés"></label>
       <datalist id="zl">${zonasSugeridas().map(z=>`<option value="${esc(z)}">`).join("")}</datalist>
@@ -758,7 +869,8 @@ function drawForm(){
     <fieldset><legend data-i="👥">Grupo</legend>
       <div class="switch" role="switch" tabindex="0" id="sw" aria-checked="${!!F.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${F.compartir?"Lo verán los del grupo con tu nombre":"Solo lo ves tú"}</span></span></div>
       <div ${F.compartir?"":"hidden"}><span class="fieldlabel">Qué ubicación enseñar</span>
-      ${chipGroup("sitio",["Punto exacto","Solo la zona (unos 10 km)"],F.sitio==="zona"?"Solo la zona (unos 10 km)":"Punto exacto")}</div>
+      ${chipGroup("sitio",["Punto exacto","Solo la zona (unos 10 km)"],F.sitio==="zona"?"Solo la zona (unos 10 km)":"Punto exacto")}
+      ${typeof subsPicker==="function"?subsPicker("fsg",(F.extra||{}).grupos):""}</div>
     </fieldset>
     <p id="ferr" class="err" aria-live="polite"></p>
   </form>
@@ -778,17 +890,35 @@ function drawForm(){
   $("#coords").onchange=()=>{const c=parseCoords($("#coords").value);if(!c){toast("No reconozco esas coordenadas. Ejemplo: 42.6201, -0.3303");return;}collect();setPoint(c.lat,c.lon,null);};
   $("#gps").onclick=()=>useGPS(false);
   $("#pick").onclick=()=>{collect();openPicker(setPoint,F);};
-  const onFile=async e=>{const files=[...(e.target.files||[])];if(!files.length)return;collect();$("#exifmsg").textContent=files.length>1?"Preparando las fotos…":"Preparando la foto…";
-    try{const eraPrimera=!F._fotos.length;let ex=null,lleno=false;
-      for(const file of files){if(F._fotos.length>=MAXF){lleno=true;break;}
-        const e1=readExif(await file.arrayBuffer());if(!ex)ex=e1;F._fotos.push({data:await blobToDataURL(await compress(file))});}
+  // ¿Ya no estás allí? Busca el pueblo o la calle y luego afina el punto en el mapa
+  cajaLugar($("#locBus"),x=>{collect();openPicker(setPoint,F,x);},"¿Ya no estás allí? Busca pueblo o calle…");
+  const esVideo=f=>/^video\//.test(f.type||"")||/\.(mp4|webm|mov|3gp|mkv)$/i.test(f.name||"");
+  const onFile=async e=>{const files=[...(e.target.files||[])];if(!files.length)return;collect();const msg=$("#exifmsg");msg.textContent="Preparando…";
+    try{const eraPrimera=!F._fotos.length;let ex=null;const avisos=[],fallos=[];let cortado=false;
+      // fecha de cada cosa: la de dentro de la foto si la tiene; si no, la del archivo
+      const items=[];for(const file of files){if(esVideo(file)){items.push({file,vid:true,d:file.lastModified||Date.now()});continue;}
+        const e1=readExif(await file.arrayBuffer());const fd=e1&&exifDate(e1.fecha);items.push({file,vid:false,ex:e1,d:(fd&&Date.parse(fd))||file.lastModified||Date.now()});}
+      items.sort(porFecha);
+      for(const it of items){
+        if(it.vid){if(F._videos.length>=VID.MAX){avisos.push(`Máximo ${VID.MAX} vídeos.`);continue;}
+          msg.textContent="Preparando el vídeo…";
+          try{const r=await VID.encoger(it.file);const k=VID.nuevaClave();await VID.put(k,r.blob);F._videos.push({key:k,d:it.d});cortado=cortado||r.cortado;}
+          catch(err){if(err.message!=="cancelado")fallos.push(err.name==="QuotaExceededError"?"El móvil no tiene sitio para guardar el vídeo.":(err.message||"No se pudo usar un vídeo."));}
+          continue;}
+        if(F._fotos.length>=MAXF){avisos.push(`Máximo ${MAXF} fotos.`);continue;}
+        if(!ex&&it.ex)ex=it.ex;F._fotos.push({data:await blobToDataURL(await compress(it.file)),d:it.d});}
+      F._fotos.sort(porFecha);F._videos.sort(porFecha);
       if(!eraPrimera)ex=null; // solo la primera foto rellena ubicación y fecha
       const parts=[];const fromGallery=e.target.id!=="cam";
       if(ex&&ex.lat!=null&&(fromGallery||F.lat==null)){F.lat=ex.lat;F.lon=ex.lon;F.precision_m=null;parts.push("ubicación");if(ex.alt!=null&&F.altitud==null){F.altitud=ex.alt;parts.push("altitud");}}
       const fd=ex&&exifDate(ex.fecha);if(fd&&fromGallery&&!F._edit){F._fechaLocal=fd;parts.push("fecha");}
-      drawForm();$("#exifmsg").textContent=(lleno?`Máximo ${MAXF} fotos. `:"")+(parts.length?`De la foto se ha cogido: ${parts.join(", ")}.`:(F._fotos.length>1?`${F._fotos.length} fotos listas.`:"Foto lista."));if(parts.length){autoWeather(true);autoTerreno();}
-    }catch(err){$("#exifmsg").textContent="No se pudo leer esa foto. Prueba con otra.";}};
+      drawForm();const m2=$("#exifmsg");
+      const txt=[...new Set(avisos)].join(" ")+(cortado?" Un vídeo era largo: se ha guardado solo el primer minuto.":"")+(parts.length?` De la foto se ha cogido: ${parts.join(", ")}.`:" Listo.");
+      m2.innerHTML=esc(txt.trim())+(fallos.length?`<br><span class="err">${esc([...new Set(fallos)].join(" "))}</span>`:"");if(parts.length){autoWeather(true);autoTerreno();}
+    }catch(err){$("#exifmsg").textContent="No se pudo leer ese archivo. Prueba con otro.";}};
   $("#cam").onchange=onFile;$("#gal").onchange=onFile;vigilaFoto(["#cam","#gal"],$("#exifmsg"),onFile);
+  sh.querySelectorAll("video[data-vk]").forEach(async v=>{const u=await VID.urlLocal(v.dataset.vk);if(u)v.src=u+"#t=0.1";});
+  sh.querySelectorAll("[data-rmv]").forEach(b=>b.onclick=()=>{collect();const v=F._videos.splice(+b.dataset.rmv,1)[0];if(v&&v.path)F._borrar.push(v.path);drawForm();});
   sh.querySelectorAll("[data-rmf]").forEach(b=>b.onclick=()=>{collect();const f=F._fotos.splice(+b.dataset.rmf,1)[0];if(f&&f.path)F._borrar.push(f.path);drawForm();});
   $("#spg").onclick=e=>{const b=e.target.closest("[data-sp]");if(!b)return;$("#spg").querySelectorAll("[data-sp]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#especie").value=b.dataset.sp;if(navigator.vibrate)navigator.vibrate(10);};
   $("#altitud").oninput=()=>{F._altManual=true;};$("#orientacion").onchange=()=>{F._oriManual=true;};
@@ -836,17 +966,17 @@ async function autoWeather(force){
     if(!F._man_suelo&&!F._edit&&t.lluvia7!=null&&$("#frm")){collect();F.suelo=sueloPorLluvia(t.lluvia7);setChips("suelo",[F.suelo]);const sm=$("#sueloTxt");if(sm)sm.textContent=`Propuesto por la lluvia de la semana (${t.lluvia7} mm). Cámbialo si no es así.`;}}
   catch(e){F.tiempo={pendiente:true};const w2=$("#wx");if(w2)w2.innerHTML=isNetErr(e)?tiempoHTML(F.tiempo):'<span class="h">No hay datos del tiempo para esa fecha.</span>';}
 }
-function openPicker(cb,obj){cb=cb||setPoint;obj=obj||F;
+function openPicker(cb,obj,ir){cb=cb||setPoint;obj=obj||F;
   const sh=$("#sheet");const wrap=document.createElement("div");wrap.id="pickWrap";wrap.style.cssText="position:fixed;inset:0;z-index:1500;background:var(--bg)";
-  wrap.innerHTML=`<header style="position:absolute;left:0;right:0;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)"><div class="wrap" style="display:flex;gap:10px;align-items:center;padding-block:10px"><button class="btn ghost" id="pkc">Cancelar</button><h2 style="flex:1;font-size:1.2rem">Mueve el mapa hasta el punto</h2></div><div class="wrap" id="pkbus" style="padding-bottom:8px;display:block"></div></header>
+  wrap.innerHTML=`<header style="position:absolute;left:0;right:0;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)"><div class="wrap" style="display:flex;gap:10px;align-items:center;padding-block:10px"><button class="btn ghost" id="pkc">Cancelar</button><h2 style="flex:1;font-size:1.2rem">${ir?"Afina el punto exacto":"Mueve el mapa hasta el punto"}</h2></div><div class="wrap" id="pkbus" style="padding-bottom:8px;display:block"></div></header>
    <div id="pickMap"><svg class="crosshair" viewBox="0 0 34 34"><circle cx="17" cy="17" r="6" fill="none" stroke="#a8571f" stroke-width="3"/><path d="M17 0v10M17 24v10M0 17h10M24 17h10" stroke="#a8571f" stroke-width="3"/></svg></div>
    <div class="foot" style="position:absolute"><div class="wrap"><button class="btn primary" id="pko">Usar este punto</button></div></div>`;
   sh.appendChild(wrap);
-  const start=obj.lat!=null?[obj.lat,obj.lon]:MAP?MAP.getCenter():[41.6,-1.5];
-  PICK=L.map("pickMap",{zoomControl:true}).setView(start,obj.lat!=null?15:(MAP?MAP.getZoom():7));
+  const start=ir?[ir.lat,ir.lon]:obj.lat!=null?[obj.lat,obj.lon]:MAP?MAP.getCenter():[41.6,-1.5];
+  PICK=L.map("pickMap",{zoomControl:true}).setView(start,ir?Math.min(17,ir.zoom||15):obj.lat!=null?15:(MAP?MAP.getZoom():7));
   const b=baseLayers();b["🛰️ Satélite (IGN, el más detallado de España)"].addTo(PICK);L.control.layers(b,{},{position:"topright"}).addTo(PICK);
   const close=()=>{PICK.remove();PICK=null;wrap.remove();};
-  cajaLugar($("#pkbus"),x=>PICK&&PICK.setView([x.lat,x.lon],14),"Buscar pueblo o paraje…");
+  cajaLugar($("#pkbus"),x=>PICK&&PICK.setView([x.lat,x.lon],Math.min(17,x.zoom||14)),"Buscar pueblo o calle…");
   $("#pkc").onclick=close;$("#pko").onclick=()=>{const c=PICK.getCenter();close();cb(c.lat,c.lng,null);};
 }
 function chipVal(name){const g=document.querySelector(`[data-chips="${name}"]`);if(!g)return undefined;const on=[...g.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.v);return g.dataset.multi==="1"?on:(on[0]||"");}
@@ -856,12 +986,13 @@ function collect(){
   F.cantidad=num($("#cantidad").value);F.unidad=$("#unidad").value;F.altitud=num($("#altitud").value);F.orientacion=$("#orientacion").value;
   const txt=v=>(v||[]).join(", ");F.terreno=txt(chipVal("terreno"));F.arboles=chipVal("arboles");F.suelo=txt(chipVal("suelo"));F.estado=txt(chipVal("estado"));F.sanidad=chipVal("sanidad");F.gente=chipVal("gente");F.zona=$("#zona").value.trim();
   const s=chipVal("sitio");if(s!==undefined)F.sitio=s.startsWith("Solo")?"zona":"exacto";
+  const sg=typeof subsLeer==="function"?subsLeer("fsg"):undefined;if(sg!==undefined){F.extra={...(F.extra||{})};if(sg.length)F.extra.grupos=sg;else delete F.extra.grupos;}
 }
 function buildRec(){
   return {id:F.id,user_id:S.me,fecha:new Date(F._fechaLocal).toISOString(),especie:F.especie,cantidad:F.cantidad,unidad:F.unidad,terreno:F.terreno||null,
     arboles:F.arboles&&F.arboles.length?F.arboles:null,altitud:F.altitud!=null?Math.round(F.altitud):null,orientacion:F.orientacion||null,suelo:F.suelo||null,estado:F.estado||null,sanidad:F.sanidad&&F.sanidad.length?F.sanidad:null,gente:F.gente&&F.gente.length?F.gente:null,
     titulo:F.titulo||null,notas:F.notas||null,zona:F.zona||null,lat:F.lat,lon:F.lon,precision_m:F.precision_m,tiempo:F.tiempo||(F.lat!=null?{pendiente:true}:null),luna:luna(F._fechaLocal),
-    foto:(F._fotos.find(f=>f.path)||{}).path||null,extra:{...(F.extra||{}),fotos:F._fotos.filter(f=>f.path).map(f=>f.path)},compartir:!!F.compartir,sitio:F.sitio||"exacto",editado:new Date().toISOString()};
+    foto:(F._fotos.find(f=>f.path)||{}).path||null,extra:{...(F.extra||{}),fotos:F._fotos.filter(f=>f.path).map(f=>f.path),videos:F._videos.filter(v=>v.path).map(v=>v.path),orden:[...F._fotos,...F._videos].filter(x=>x.path).sort(porFecha).map(x=>({p:x.path,d:x.d||0}))},compartir:!!F.compartir,sitio:F.sitio||"exacto",editado:new Date().toISOString()};
 }
 let saving=false;
 async function save(){
@@ -879,6 +1010,11 @@ async function save(){
       const up=await withTimeout(S.sb.storage.from("fotos").upload(path,await dataURLToBlob(f.data),{upsert:true,contentType:"image/jpeg"}),40000);if(up.error)throw up.error;
       f.path=path;delete f.data;paths.push(path);}
     rec.foto=paths[0]||null;rec.extra={...(rec.extra||{}),fotos:paths};
+    for(const v of F._videos){if(v.path||!v.key)continue;const b=await VID.get(v.key);if(!b)continue;
+      btn.textContent=`Subiendo vídeo (${VID.mb(b)} MB)…`;const path=`${S.me}/${F.id}-v${Date.now().toString(36)}.${VID.ext(b)}`;
+      const up=await withTimeout(S.sb.storage.from("fotos").upload(path,b,{upsert:true,contentType:b.type||"video/webm"}),Math.max(60000,b.size/20));if(up.error)throw up.error;
+      VID.del(v.key);v.path=path;delete v.key;}
+    rec.extra.videos=F._videos.filter(v=>v.path).map(v=>v.path);rec.extra.orden=[...F._fotos,...F._videos].filter(x=>x.path).sort(porFecha).map(x=>({p:x.path,d:x.d||0}));
     let {error}=await withTimeout(S.sb.from("registros").upsert(rec),20000);
     if(error&&/titulo/.test(error.message||"")){const r2={...rec};if(r2.titulo)r2.notas=r2.notas?r2.titulo+"\n\n"+r2.notas:r2.titulo;delete r2.titulo;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado. El título se ha puesto en las notas hasta que actualices la base de datos",4500);}
     if(error&&/sanidad|gente|extra/.test(error.message||"")){const r2={...rec};delete r2.sanidad;delete r2.gente;delete r2.titulo;({error}=await S.sb.from("registros").upsert(r2));if(!error)toast("Guardado, pero falta actualizar la base de datos para guardar el estado y la gente",4500);}
@@ -889,7 +1025,9 @@ async function save(){
     setTab("diario");loadData();
   }catch(e){
     if(isNetErr(e)){
-      const it={rec,fotos:F._fotos.filter(f=>f.data).map(f=>f.data),fechaLocal:F._fechaLocal};
+      rec.extra={...(rec.extra||{}),fotos:F._fotos.filter(f=>f.path).map(f=>f.path),videos:F._videos.filter(v=>v.path).map(v=>v.path),orden:[...F._fotos,...F._videos].filter(x=>x.path).sort(porFecha).map(x=>({p:x.path,d:x.d||0}))};rec.foto=(F._fotos.find(f=>f.path)||{}).path||null;
+      const vf={};F._videos.filter(v=>v.key).forEach(v=>vf[v.key]=v.d);
+      const it={rec,fotos:F._fotos.filter(f=>f.data).map(f=>f.data),fotosD:F._fotos.filter(f=>f.data).map(f=>f.d),videos:F._videos.filter(v=>v.key).map(v=>v.key),vfechas:vf,fechaLocal:F._fechaLocal};
       S.outbox=S.outbox.filter(o=>o.rec.id!==rec.id).concat(it);
       if(!LS.set("outbox",S.outbox)){it.fotos=it.fotos.slice(0,1);if(!LS.set("outbox",S.outbox)){it.fotos=[];LS.set("outbox",S.outbox);toast("Guardado sin las fotos: el móvil no tiene sitio para guardarlas sin conexión.",4500);}else toast("Guardado solo con la primera foto: el móvil no tiene sitio para más sin conexión.",4500);}
       else toast("Sin cobertura: guardado en el móvil, se subirá solo",3500);
@@ -906,8 +1044,9 @@ async function openGroupSheet(){
     ${admin?`<div id="solis"></div>`:""}
     <h3>Quién está en el grupo</h3><div class="members" id="mlist"><p class="h">Cargando…</p></div>
     ${admin?`<h3>Invitar a alguien</h3>
-      <form id="inv" class="box" novalidate><label class="f">Su email<input id="iemail" type="email" inputmode="email" placeholder="nombre@correo.com"></label><button class="btn primary" id="ibtn">Añadir al grupo</button><p class="err" id="ierr"></p></form>
+      <form id="inv" class="box" novalidate><label class="f">Su email<input id="iemail" type="email" inputmode="email" placeholder="nombre@correo.com"></label>${typeof subsPicker==="function"?subsPicker("inv",[],"¿En qué subgrupos le metes?",true):""}<button class="btn primary" id="ibtn">Añadir al grupo</button><p class="err" id="ierr"></p></form>
       <div class="box"><span class="fieldlabel">Mensaje para enviarle</span><p style="margin:0" id="imsg">Te he añadido a nuestro Cuaderno de Setas. Abre ${esc(appUrl)} en Chrome, pulsa "Soy nuevo" y crea tu cuenta con este mismo email. Luego en el menú ⋮ elige "Añadir a pantalla de inicio".</p><button class="btn small" id="icopy">Copiar mensaje</button></div>`:""}
+    <div id="subgr"></div>
     <h3>Mi cuenta</h3>
     <div class="box"><label class="f">Mi nombre en el grupo<input id="mname" type="text" value="${esc(S.miembro?.nombre||"")}"></label><button class="btn small" id="msave">Guardar nombre</button><span class="h">${esc(S.session?.user?.email||"")}</span></div>
     ${S.installEvt?'<button class="btn primary" id="inst">Instalar la app en este móvil</button>':'<p class="h">Para instalarla: en Chrome, menú ⋮ → "Añadir a pantalla de inicio" o "Instalar aplicación".</p>'}
@@ -923,18 +1062,19 @@ async function openGroupSheet(){
       if(!/^\S+@\S+\.\S+$/.test(em)){er.textContent="Escribe un email válido.";return;}
       const {error}=await S.sb.from("miembros").insert({email:em});
       if(error){er.textContent=/duplicate|unique/i.test(error.message)?"Ese email ya está en el grupo.":"No se pudo añadir: "+error.message;return;}
-      $("#iemail").value="";toast("Añadido. Ahora envíale el mensaje de abajo.");loadMembers();};
+      const sgi=typeof subsLeer==="function"?subsLeer("inv"):null;if(sgi&&sgi.length)await subsPonerA(em,sgi);
+      $("#iemail").value="";toast("Añadido. Ahora envíale el mensaje de abajo.");loadMembers();if(typeof subsPintar==="function")subsPintar();};
     $("#icopy").onclick=async()=>{const t=$("#imsg").textContent;try{await navigator.clipboard.writeText(t);toast("Mensaje copiado");}catch(e){const r=document.createRange();r.selectNodeContents($("#imsg"));getSelection().removeAllRanges();getSelection().addRange(r);}};
   }
-  loadMembers();if(admin)loadSolicitudes();
+  loadMembers();if(admin)loadSolicitudes();if(typeof subsPintar==="function")subsPintar().then(()=>{loadMembers();if(admin)loadSolicitudes();});
 }
 /* Gente que se ha registrado sin estar invitada: la administradora la acepta o la rechaza */
 async function loadSolicitudes(){
   const el=$("#solis");if(!el)return;
   const {data,error}=await S.sb.from("solicitudes").select("*").order("creado");
   if(error||!data||!data.length){el.innerHTML="";return;}
-  el.innerHTML=`<h3>🙋 Quieren entrar</h3><div class="members">${data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}<small>${esc(m.email)}</small></div><div class="btns" style="gap:6px"><button class="btn small primary" data-ok="${esc(m.email)}">Aceptar</button><button class="btn small ghost" data-no="${esc(m.email)}">Rechazar</button></div></div>`).join("")}</div>`;
-  el.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{b.disabled=true;const {error}=await S.sb.rpc("aceptar",{p_email:b.dataset.ok});if(error){toast("No se pudo aceptar");b.disabled=false;return;}toast("Aceptado. Dile que pulse «Ya me ha aceptado» o que vuelva a abrir la app.",4500);loadSolicitudes();loadMembers();});
+  el.innerHTML=`<h3>🙋 Quieren entrar</h3><div class="members">${data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}<small>${esc(m.email)}</small></div><div class="btns" style="gap:6px"><button class="btn small primary" data-ok="${esc(m.email)}">Aceptar</button><button class="btn small ghost" data-no="${esc(m.email)}">Rechazar</button></div></div>${typeof subsPicker==="function"&&SUBS.lista.length?`<div class="box" style="margin:-4px 0 8px">${subsPicker("sol-"+m.email,[],"Al aceptar, ¿en qué subgrupos le metes?",true)}${subsGente()}</div>`:""}`).join("")}</div>`;
+  el.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{b.disabled=true;const sgs=typeof subsLeer==="function"?subsLeer("sol-"+b.dataset.ok):null;const {error}=await S.sb.rpc("aceptar",{p_email:b.dataset.ok});if(error){toast("No se pudo aceptar");b.disabled=false;return;}if(sgs&&sgs.length){await subsPonerA(b.dataset.ok,sgs);if(typeof subsPintar==="function")subsPintar();}toast("Aceptado. Dile que pulse «Ya me ha aceptado» o que vuelva a abrir la app.",4500);loadSolicitudes();loadMembers();});
   el.querySelectorAll("[data-no]").forEach(b=>b.onclick=async()=>{if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";return;}const {error}=await S.sb.from("solicitudes").delete().eq("email",b.dataset.no);if(error){toast("No se pudo");return;}toast("Rechazado");loadSolicitudes();});
 }
 /* Aviso a la administradora al abrir la app si alguien quiere entrar */
@@ -947,7 +1087,7 @@ async function loadMembers(){
   const {data,error}=await S.sb.from("miembros").select("*").order("creado");
   if(error){el.innerHTML='<p class="h">No se pudo cargar la lista (¿sin conexión?).</p>';return;}
   const admin=S.miembro&&S.miembro.es_admin;
-  el.innerHTML=data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}${m.es_admin?' <span class="tag">Admin</span>':""}<small>${esc(m.email)}${m.user_id?"":" · aún no ha entrado"}</small></div>${admin&&!m.es_admin?`<button class="btn small danger" data-rm="${esc(m.email)}">Quitar</button>`:""}</div>`).join("");
+  el.innerHTML=data.map(m=>`<div class="member"><div class="n">${esc(m.nombre||m.email.split("@")[0])}${m.es_admin?' <span class="tag">Admin</span>':""}<small>${esc(m.email)}${m.user_id?"":" · aún no ha entrado"}${typeof subsDePersona==="function"&&subsDePersona(m.email).length?" · 👥 "+esc(subsDePersona(m.email).join(", ")):""}</small></div>${admin&&!m.es_admin?`<button class="btn small danger" data-rm="${esc(m.email)}">Quitar</button>`:""}</div>`).join("");
   el.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{
     if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="¿Seguro?";return;}
     const {error}=await S.sb.from("miembros").delete().eq("email",b.dataset.rm);if(error){toast("No se pudo quitar");return;}toast("Quitado del grupo");loadMembers();});
