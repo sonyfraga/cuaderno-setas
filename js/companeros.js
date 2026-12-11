@@ -6,7 +6,7 @@
    - «Ir hacia»: flecha con brújula, distancia y dirección. Funciona sin cobertura (solo usa el GPS).
    - Tabla posiciones (+ columnas bateria y rastro de supabase/subgrupos.sql; si aún no existen, funciona sin ellas). */
 const COMP={on:LS.get("comp_on",null),cola:LS.get("comp_cola",[]),pos:null,lista:LS.get("comp_lista",[]),listaHora:LS.get("comp_listaHora",0),
-  enviado:LS.get("comp_enviado",0),watch:null,tSub:null,tBaj:null,cols:true,bat:null,ultErr:""};
+  enviado:LS.get("comp_enviado",0),alarma:LS.get("comp_alarma",null),watch:null,tSub:null,tBaj:null,cols:true,bat:null,ultErr:""};
 const COMP_HORAS=12,COMP_RASTRO_H=4;
 const compAhora=()=>Date.now();
 function compHace(t){const m=Math.round((compAhora()-t)/6e4);if(m<1)return "ahora mismo";if(m<60)return `hace ${m} min`;const h=Math.floor(m/60);return `hace ${h} h${m%60?" "+(m%60)+" min":""}`;}
@@ -61,9 +61,11 @@ async function compSubir(){
   const fila={user_id:S.me,lat:p[0],lon:p[1],precision:p[2],actualizado:new Date(p[3]).toISOString(),activo:true,
     vuelta:(typeof SEG!=="undefined"&&SEG&&SEG.vuelta)?new Date(SEG.vuelta).toISOString():null};
   if(COMP.cols){fila.bateria=COMP.bat;fila.rastro=COMP.cola.slice(-150);}
+  if(COMP.acol!==false)fila.alarma=COMP.alarma||null;
   if(COMP.gcol!==false)fila.grupos=(LS.get("comp_grupos",[])||[]).length?LS.get("comp_grupos",[]):null;
   try{
     let {error}=await withTimeout(S.sb.from("posiciones").upsert(fila),15000);
+    if(error&&"alarma" in fila&&/alarma/i.test(error.message||"")){COMP.acol=false;delete fila.alarma;({error}=await withTimeout(S.sb.from("posiciones").upsert(fila),15000));}
     if(error&&"grupos" in fila&&/grupos/i.test(error.message||"")){COMP.gcol=false;delete fila.grupos;({error}=await withTimeout(S.sb.from("posiciones").upsert(fila),15000));}
     if(error&&COMP.cols&&/bateria|rastro|column/i.test(error.message||"")){COMP.cols=false;delete fila.bateria;delete fila.rastro;({error}=await withTimeout(S.sb.from("posiciones").upsert(fila),15000));}
     if(error)throw error;

@@ -96,6 +96,8 @@ alter table public.posiciones add column if not exists grupos jsonb;
 -- (lo que faltaba de compañeros: batería y camino recorrido)
 alter table public.posiciones add column if not exists bateria integer;
 alter table public.posiciones add column if not exists rastro jsonb;
+-- (botón 📢 Alarma: el grupo ve que alguien la ha pulsado)
+alter table public.posiciones add column if not exists alarma timestamptz;
 
 drop view if exists public.registros_grupo;
 create view public.registros_grupo as
@@ -128,7 +130,7 @@ drop view if exists public.posiciones_grupo;
 create view public.posiciones_grupo as
 select p.user_id, p.lat, p.lon, p.precision, p.vuelta, p.actualizado,
        coalesce(m.nombre, split_part(m.email,'@',1)) as autor,
-       p.bateria, p.rastro, p.grupos
+       p.bateria, p.rastro, p.grupos, p.alarma
 from public.posiciones p left join public.miembros m on m.user_id = p.user_id
 where p.activo and p.actualizado > now() - interval '12 hours' and public.puede_ver(p.grupos);
 grant select on public.posiciones_grupo to authenticated;

@@ -15,6 +15,8 @@
   new MutationObserver(()=>{if(sh.hidden){sucio=false;avisado=0;}}).observe(sh,{attributes:true,attributeFilter:["hidden"]});
   function cerrarAlgo(){
     if(typeof BOLSI!=="undefined"&&BOLSI)return true;                       // modo bolsillo: atrás no hace nada
+    if(document.getElementById("alarmaOv"))return true;                       // alarma sonando: atrás no la para (se para con PARAR)
+    const ao=document.getElementById("alarmaOtro");if(ao){ao.remove();return true;}
     const ir=document.getElementById("irhacia");if(ir){if(ir._cerrar)ir._cerrar();else ir.remove();return true;}      // flecha «Ir hacia»
     const t14=document.getElementById("tiempo14");if(t14){t14.remove();return true;}      // tiempo 14 días: vuelve a la ficha
     const cam=document.querySelector(".camapp");if(cam){const x=cam.querySelector("[data-x]");if(x)x.click();else cam.remove();return true;}
