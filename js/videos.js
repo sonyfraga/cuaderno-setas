@@ -1,5 +1,5 @@
 /* Cuaderno de Setas · vídeos en los hallazgos.
-   - Grabar dentro del cuaderno (ya sale pequeño) o elegir de la galería (se encoge antes de subirlo).
+   - Se graban con la cámara del cuaderno manteniendo pulsado (js/app.js camaraApp) o se eligen de la galería (se encogen antes de subirlos).
    - Máximo VID.MAX vídeos por hallazgo y VID.SEG segundos cada uno, para no llenar el espacio gratis (1 GB).
    - Sin cobertura se guardan en el móvil (IndexedDB) y se suben solos al volver la señal.
    - Van en extra.videos del registro y se ven en el grupo solo si el hallazgo se comparte. */
@@ -89,39 +89,5 @@ VID.encoger=function(file){
           try{await empezar();}catch(e2){try{v.muted=true;await empezar();}catch(e3){limpiar();ko(new Error("No se puede leer ese vídeo."));}}};
       }
     }catch(e){limpiar();ko(e);}
-  });
-};
-
-/* --- Grabar dentro del cuaderno (ya sale pequeño: 640 px, ~0,7 Mb/s, máximo 1 minuto) --- */
-VID.grabar=function(){
-  return new Promise(async ok=>{
-    let st=null,rec=null,cara="environment",t0=0,tm=0,trozos=[];
-    const tipo=VID.tipo();
-    const w=VID.capa(`<video playsinline autoplay muted></video><p class="camtx">Abriendo la cámara…</p><p class="vidt" hidden>● 0:00 / 1:00</p>
-      <div class="cambar"><button type="button" class="btn ghost" data-x>Cancelar</button><button type="button" class="shot rec" aria-label="Empezar a grabar" data-s></button><button type="button" class="btn ghost" data-f aria-label="Cambiar de cámara">🔄</button></div>`);
-    w.classList.remove("vidwait");
-    const v=w.querySelector("video"),tx=w.querySelector(".camtx"),cr=w.querySelector(".vidt"),bt=w.querySelector("[data-s]");
-    const parar=()=>{clearInterval(tm);if(st)st.getTracks().forEach(t=>t.stop());st=null;};
-    const cerrar=b=>{parar();w.remove();ok(b);};
-    const abrir=async()=>{parar();tx.hidden=false;tx.textContent="Abriendo la cámara…";
-      try{st=await navigator.mediaDevices.getUserMedia({audio:true,video:{facingMode:{ideal:cara},width:{ideal:854},height:{ideal:480},frameRate:{ideal:24,max:30}}});}
-      catch(e){try{st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:cara},width:{ideal:854},height:{ideal:480}}});}
-        catch(e2){tx.textContent=e2&&e2.name==="NotAllowedError"?"El móvil no deja usar la cámara al cuaderno.":"No se ha podido abrir la cámara.";return;}}
-      v.srcObject=st;await v.play().catch(()=>{});tx.hidden=true;};
-    const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
-    w.querySelector("[data-x]").onclick=()=>{if(rec&&rec.state==="recording"){rec.onstop=null;rec.stop();}cerrar(null);};
-    w.querySelector("[data-f]").onclick=()=>{if(rec&&rec.state==="recording")return;cara=cara==="environment"?"user":"environment";abrir();};
-    bt.onclick=()=>{
-      if(!st)return;
-      if(rec&&rec.state==="recording"){rec.stop();return;}
-      trozos=[];
-      try{rec=new MediaRecorder(st,{...(tipo?{mimeType:tipo}:{}),videoBitsPerSecond:VID.BPS,audioBitsPerSecond:48000});}catch(e){tx.hidden=false;tx.textContent="Este móvil no deja grabar vídeo aquí. Usa «Vídeo de la galería».";return;}
-      rec.ondataavailable=e=>{if(e.data&&e.data.size)trozos.push(e.data);};
-      rec.onstop=()=>{const b=new Blob(trozos,{type:(rec.mimeType||tipo||"video/webm").split(";")[0]});cerrar(b.size?b:null);};
-      rec.start(1000);t0=Date.now();if(navigator.vibrate)navigator.vibrate(15);
-      bt.classList.add("on");bt.setAttribute("aria-label","Parar");cr.hidden=false;w.querySelector("[data-f]").disabled=true;
-      tm=setInterval(()=>{const s=(Date.now()-t0)/1000;cr.textContent=`● ${fmt(s)} / ${fmt(VID.SEG)}`;if(s>=VID.SEG&&rec.state==="recording")rec.stop();},250);
-    };
-    abrir();
   });
 };
