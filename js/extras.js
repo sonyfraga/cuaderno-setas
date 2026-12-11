@@ -725,6 +725,7 @@ function openDicen(compartido){
     <p class="h" style="margin-top:-4px">En Instagram: toca el avioncito ➜ «Copiar enlace». Luego vuelve aquí y dale a «Pegar».</p>
     <label class="f">¿Quién lo dice? <span class="h">(opcional)</span><input id="dnota" type="text" maxlength="60" placeholder="p. ej. historia de Instagram de @setero" value="${compartido&&/instagram/i.test(compartido)?"Instagram":""}"></label>
     <div class="switch" role="switch" tabindex="0" id="dsw" aria-checked="true"><span class="k"></span><span class="tx"><b>Avisar también al grupo</b><span>Les subirá la probabilidad a ellos también</span></span></div>
+    ${typeof subsPicker==="function"?subsPicker("dsg",[]):""}
     <p class="err" id="derr"></p><button class="btn primary" id="dok">Guardar</button>
     ${mios.length?`<h3>Lo que has apuntado estos días</h3><div class="members">${mios.map(r=>`<div class="member"><div class="n">${r.no_sale?"❌ No sale: ":""}${esc(r.especie.replace(/ \(.*\)/,""))}<small>${esc((r.zona||"").replace(/ · (\d+) km$/," (zona amplia)"))}${notaTexto(r.nota)?" · "+esc(notaTexto(r.nota)):""}${enlaceDe(r.nota)?` · <a href="${esc(enlaceDe(r.nota))}" target="_blank" rel="noopener">▶️ vídeo</a>`:""} · ${new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short"})}</small></div><button class="btn small ghost" data-del="${esc(r.id)}">Quitar</button></div>`).join("")}</div>`:""}
   </div>`;
@@ -740,12 +741,15 @@ function openDicen(compartido){
   $("#dza").onclick=e=>{const b=e.target.closest("[data-z]");if(!b)return;limpia();b.setAttribute("aria-pressed","true");const [n0,lat,lon,r]=ZONAS_AMPLIAS[+b.dataset.z];const n=n0.replace(/^⭐ /,"").replace(/, no sé dónde/,"");punto={lat,lon,zona:`${n} · ${r} km`};$("#dgps").textContent=`🗺️ ${n}: contará para todos los sitios de esa zona.`;};
   cajaLugar($("#dbus"),x=>{limpia();const n=x.nombre.split(",")[0];const r=Math.min(90,x.radio||0);punto={lat:x.lat,lon:x.lon,zona:r>20?`${n} · ${r} km`:n};$("#dgps").textContent=r>20?`🗺️ ${n}: contará para toda esa zona (unos ${r} km alrededor).`:"📍 "+n;},"…o escribe un pueblo, comarca o provincia");
   $("#dpeg").onclick=async()=>{try{const x=await navigator.clipboard.readText();const u=enlaceDe(x)||x.trim();if(!u){toast("No hay nada copiado");return;}$("#denl").value=u;if(/instagram/i.test(u)&&!$("#dnota").value)$("#dnota").value="Instagram";toast("Enlace pegado");}catch(e){$("#denl").focus();toast("Mantén pulsado en la casilla y elige «Pegar»");}};
-  $("#dsw").onclick=()=>$("#dsw").setAttribute("aria-checked",$("#dsw").getAttribute("aria-checked")!=="true");
+  $("#dsw").onclick=()=>{const on=$("#dsw").getAttribute("aria-checked")!=="true";$("#dsw").setAttribute("aria-checked",on);const p=sh.querySelector('[data-sgp="dsg"]');if(p)p.hidden=!on;};
   sh.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const {error}=await S.sb.from("rumores").delete().eq("id",b.dataset.del);if(error){toast("No se pudo quitar");return;}RUMORES=RUMORES.filter(r=>r.id!==b.dataset.del);LS.set("rumores",RUMORES);toast("Quitado");openDicen();fillPrev();});
   $("#dok").onclick=async()=>{const err=$("#derr");err.textContent="";
     if(!sel){err.textContent="Elige qué seta.";return;}if(!punto){err.textContent="Elige dónde.";return;}
     const en=enlaceDe($("#denl").value.trim())||($("#denl").value.trim()?"https://"+$("#denl").value.trim().replace(/^\/+/,""):null);const nt=[$("#dnota").value.trim(),en].filter(Boolean).join(" ");const rec={especie:sel==="Boletus (todos)"?"Boletus":sel,lat:punto.lat,lon:punto.lon,zona:punto.zona,nota:nt||null,compartir:$("#dsw").getAttribute("aria-checked")==="true"};if(noSale)rec.no_sale=true;
-    $("#dok").disabled=true;const {data,error}=await S.sb.from("rumores").insert(rec).select().single();$("#dok").disabled=false;
+    const dsg=typeof subsLeer==="function"?subsLeer("dsg"):null;if(dsg&&dsg.length&&rec.compartir)rec.grupos=dsg;
+    $("#dok").disabled=true;let {data,error}=await S.sb.from("rumores").insert(rec).select().single();
+    if(error&&rec.grupos&&/grupos/.test(error.message||"")){delete rec.grupos;({data,error}=await S.sb.from("rumores").insert(rec).select().single());}
+    $("#dok").disabled=false;
     if(error){err.textContent=/rumores|no_sale/.test(error.message||"")?"Falta un paso en la base de datos (ejecutar solicitudes.sql). Detalle: "+error.message:isNetErr(error.message||"")?"Sin conexión. Prueba cuando tengas cobertura.":"No se pudo: "+error.message;return;}
     RUMORES.push(data);LS.set("rumores",RUMORES);closeSheet();toast(noSale?"Apuntado. Esa seta bajará en esa zona":"Apuntado. Ya cuenta en «¿Toca ir?»");fillPrev();guardarAvisosCfg();};
 }
