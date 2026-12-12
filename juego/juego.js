@@ -617,10 +617,19 @@ function cerrarReto() {
 }
 $("rSalir").onclick = () => { if (retoActual && !retoActual.resuelto) retoActual.piz.espera = 3; cerrarReto(); };
 $("rLeer").onclick = () => {
+  // lee lo que se ve en pantalla, en el mismo orden, sin decir cuál es la buena
   try {
     const { preg } = retoActual, a = ASIGNATURAS[preg.asig];
+    const botones = [...$("rOps").children].filter(b => !b.disabled);
+    let texto = $("rTexto").textContent + ".";
+    if (retoActual.unir) {
+      const izq = botones.filter(b => b.dataset.lado === "i").map(b => b.textContent), der = botones.filter(b => b.dataset.lado === "d").map(b => b.textContent);
+      texto += " " + izq.join(", ") + ". Y para unir: " + der.join(", ") + ".";
+    } else if (!retoActual.resuelto) {
+      texto += " " + botones.map((b, i) => `${i + 1}: ${b.textContent}`).join(". ") + ".";
+    }
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(preg.texto + ". " + preg.opciones.join(". ")); u.lang = a.voz; u.rate = .9;
+    const u = new SpeechSynthesisUtterance(texto); u.lang = a.voz; u.rate = .9;
     speechSynthesis.speak(u);
   } catch (e) {}
 };
