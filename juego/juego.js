@@ -163,26 +163,30 @@ function nombreDe(tipo) { const n = nombres()[tipo]; return (n && String(n).trim
 function ponerNombre(tipo, txt) { const n = nombres(); n[tipo] = txt.trim().slice(0, 14); LS.set("nombres", n); }
 let compis = null;
 let apagon = { nivel: 0, activo: false, fin: 0, siguiente: 0 };
+// cuántas vidas quita un toque de un malo normal (Margarita Marchita las quita todas)
+const QUITA = 1;
 const MONSTRUOS = {
-  borron: { nombre: "Mochilón", color: "#8b5cf6", vel: 2.2, vista: 5, tam: 1 },
-  chicle: { nombre: "Pegamento", color: "#f5f5f4", vel: 1.9, vista: 7.5, tam: 1 },
-  rayajo: { nombre: "Sacapuntas", color: "#fb923c", vel: 2.9, vista: 4, tam: .95 },
-  pelusa: { nombre: "Tic-Tac", color: "#e2e8f0", vel: 2.5, vista: 5.5, tam: 1.05 },
-  rey:    { nombre: "Rey Tintero", color: "#3b82f6", vel: 2.3, vista: 6.5, tam: 1.5, jefe: "corona" },
-  reina:  { nombre: "Reina Libreta", color: "#ef4444", vel: 2.5, vista: 6, tam: 1.45, jefe: "tiara" },
+  borron: { nombre: "Regalo Trampa", cara: "regalo", vel: 2.2, vista: 5, tam: 1 },
+  chicle: { nombre: "Chicle Pegajoso", cara: "chicle", vel: 1.9, vista: 7.5, tam: 1 },
+  rayajo: { nombre: "Rollo Malo", cara: "brazo", vel: 2.9, vista: 4, tam: .95 },
+  pelusa: { nombre: "Luna Negra", cara: "luna", vel: 2.5, vista: 5.5, tam: 1 },
+  cubo:   { nombre: "Cubo Oscuro", cara: "cubo", vel: 2.4, vista: 6, tam: 1 },
+  tele:   { nombre: "Tele Rota", cara: "tele", vel: 2.4, vista: 6.5, tam: 1.05, alto: .16 },
+  fresa:  { nombre: "Fresa Podrida", cara: "fresa", vel: 2.5, vista: 6, tam: 1.05, alto: .16 },
+  flor:   { nombre: "Margarita Marchita", cara: "margarita", vel: 2.3, vista: 6.5, tam: 1.1, alto: .18, garras: true, quitaTodo: true },
 };
 const PISOS = [
   null,
   { n: 2, tipos: ["borron"], jefes: [] },
   { n: 2, tipos: ["borron", "chicle"], jefes: [] },
   { n: 3, tipos: ["borron", "chicle", "rayajo"], jefes: [] },
-  { n: 3, tipos: ["borron", "chicle", "rayajo"], jefes: ["rey"] },
-  { n: 4, tipos: ["borron", "chicle", "rayajo", "pelusa"], jefes: [] },
-  { n: 4, tipos: ["borron", "chicle", "rayajo", "pelusa"], jefes: ["reina"] },
-  { n: 4, tipos: ["chicle", "rayajo", "pelusa"], jefes: ["rey"] },
-  { n: 5, tipos: ["chicle", "rayajo", "pelusa"], jefes: ["reina"] },
-  { n: 5, tipos: ["rayajo", "pelusa", "borron"], jefes: ["rey"] },
-  { n: 6, tipos: ["rayajo", "pelusa", "chicle", "borron"], jefes: ["rey", "reina"] },
+  { n: 3, tipos: ["borron", "chicle", "rayajo"], jefes: ["tele"] },
+  { n: 4, tipos: ["borron", "chicle", "rayajo", "pelusa"], jefes: ["fresa"] },
+  { n: 4, tipos: ["borron", "chicle", "rayajo", "pelusa"], jefes: ["flor"] },
+  { n: 4, tipos: ["chicle", "rayajo", "pelusa", "cubo"], jefes: ["tele", "fresa"] },
+  { n: 5, tipos: ["chicle", "rayajo", "pelusa", "cubo"], jefes: ["flor"] },
+  { n: 5, tipos: ["rayajo", "pelusa", "borron", "cubo"], jefes: ["fresa", "flor"] },
+  { n: 6, tipos: ["rayajo", "pelusa", "chicle", "borron", "cubo"], jefes: ["tele", "fresa", "flor"] },
 ];
 
 let piso = 1, heroe, amigos, monstruos, retosHechos, estado = "portada", reloj = 0, inicioPiso = 0, retoActual = null, ultimoAviso = 0;
@@ -210,14 +214,15 @@ function empezarPiso() {
   const dIni = bfs(inicio.cx, inicio.cy);
   const lejos = () => { for (let t = 0; t < 500; t++) { const [x, y] = casillaLibreAleatoria(); if (dIni[y][x] > 14) return [x, y]; } return casillaLibreAleatoria(); };
   const extra = piso === 10 ? 1.15 : 1 + .03 * (piso - 1);
-  const crea = (tipo) => { const [x, y] = lejos(); const m = MONSTRUOS[tipo]; monstruos.push({ tipo, ...m, vel: m.vel * extra, vista: m.vista + (piso === 10 ? 1 : 0), x: x + .5, y: y + .5, paso: null, meta: null, presa: null, pensar: 0, para: 0, fase: Math.random() * 6, dir: 1 }); };
+  const crea = (tipo) => { const [x, y] = lejos(); const m = MONSTRUOS[tipo]; monstruos.push({ tipo, ...m, nombre: "Sombra de " + nombreDe(m.cara), vel: m.vel * extra, vista: m.vista + (piso === 10 ? 1 : 0), x: x + .5, y: y + .5, paso: null, meta: null, presa: null, pensar: 0, para: 0, fase: Math.random() * 6, dir: 1 }); };
   for (let i = 0; i < cfg.n; i++) crea(cfg.tipos[i % cfg.tipos.length]);
   cfg.jefes.forEach(crea);
   retosHechos = 0; inicioPiso = reloj;
   LS.set("piso", piso); LS.set("vidas", heroe.vidas);
   let txt = `Piso ${piso}`;
-  if (cfg.jefes.length === 2) txt += " · ¡Último piso! 👑👑 ¡Cuidado con los reyes!";
-  else if (cfg.jefes.length) txt += ` · ¡Cuidado! 👑 ${MONSTRUOS[cfg.jefes[0]].nombre}`;
+  if (piso === 10) txt += " · ¡Último piso! ¡Están todos los malos grandes!";
+  else if (cfg.jefes.includes("flor")) txt += ` · ¡Cuidado! 🥀 La Sombra de ${nombreDe("margarita")} te deja fuera de un toque`;
+  else if (cfg.jefes.length) txt += ` · ¡Cuidado con la Sombra de ${cfg.jefes.map(j => nombreDe(MONSTRUOS[j].cara)).join(" y la de ")}!`;
   if (apagon.activo) { txt += "<br>💡 ¡APAGÓN! Este piso está a oscuras"; setTimeout(SON.apagon, 300); }
   avisar(txt, 3000);
 }
@@ -399,13 +404,13 @@ function actualizar(dt) {
       if (l > .01) { m.x += dx / l * Math.min(l, v * dt); m.y += dy / l * Math.min(l, v * dt); }
     }
     // ¿pilla a alguien?
-    const quita = m.jefe ? 3 : 1;
+    const quita = m.quitaTodo ? 99 : QUITA;
     if (!enReto && h.invul <= 0 && h.efectos.inv <= 0 && dist(m, h) < .55 + .15 * m.tam) {
       h.vidas = Math.max(0, h.vidas - quita); h.invul = 2.5; m.para = 1.5; m.presa = null; m.meta = casillaLibreAleatoria();
       SON.golpe(); vibrar(250);
       LS.set("vidas", h.vidas);
       if (h.vidas <= 0) return perder(m);
-      avisar(quita === 3 ? `¡${m.nombre} te ha pillado! 💔` : `¡Ay! Te ha pillado ${m.nombre}. Te quedan ${h.vidas} ❤️`, 2200);
+      avisar(m.quitaTodo ? `¡${m.nombre} te ha pillado! 💔` : `¡Ay! Te ha pillado ${m.nombre}. Te quedan ${h.vidas} ❤️`, 2200);
     }
     amigos.forEach(a => {
       if (!a.fuera && a.invul <= 0 && dist(m, a) < .55 + .15 * m.tam) {
@@ -800,38 +805,6 @@ function ojosFeliz(x, y, s, t) {
   else { ctx.beginPath(); ctx.arc(x - s * .09, y, s * .045, 0, 7); ctx.arc(x + s * .09, y, s * .045, 0, 7); ctx.fill(); }
   ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03; ctx.beginPath(); ctx.arc(x, y + s * .06, s * .07, .2, Math.PI - .2); ctx.stroke();
 }
-// Protagonista: una tele verde con una antena y una estrella
-function dibujarTele(x, y, s, o, t) {
-  sombra(x, y, s);
-  const bote = o.andando ? Math.abs(Math.sin(o.fase)) * s * .05 : Math.sin(t * 2) * s * .015;
-  piernas(x, y, s, o.fase, o.andando);
-  y -= bote;
-  // antena
-  ctx.strokeStyle = "#374151"; ctx.lineWidth = s * .04;
-  ctx.beginPath(); ctx.moveTo(x + s * .05, y - s * .28); ctx.quadraticCurveTo(x + s * .15, y - s * .45, x + s * .22, y - s * .5); ctx.stroke();
-  estrella(x + s * .22, y - s * .52, s * .08, "#facc15", t * 2);
-  // brazos
-  ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .06;
-  const br = o.andando ? Math.sin(o.fase) * s * .08 : 0;
-  ctx.beginPath(); ctx.moveTo(x - s * .38, y); ctx.lineTo(x - s * .48, y + s * .12 + br); ctx.moveTo(x + s * .38, y); ctx.lineTo(x + s * .48, y + s * .12 - br); ctx.stroke();
-  // caja de la tele
-  ctx.fillStyle = "#4ade80"; ctx.strokeStyle = "#166534"; ctx.lineWidth = s * .04;
-  rrect(x - s * .4, y - s * .3, s * .8, s * .52, s * .12); ctx.fill(); ctx.stroke();
-  // pantalla (a un lado, porque los botones están al otro)
-  const px = o.dir < 0 ? x - s * .1 : x - s * .33;
-  ctx.fillStyle = "#0f172a"; rrect(px, y - s * .23, s * .43, s * .38, s * .09); ctx.fill();
-  // botones redondos
-  const bx = o.dir < 0 ? x - s * .27 : x + s * .23;
-  ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(bx, y - s * .12, s * .05, 0, 7); ctx.fill();
-  ctx.fillStyle = "#f87171"; ctx.beginPath(); ctx.arc(bx, y + s * .03, s * .05, 0, 7); ctx.fill();
-  // cara en la pantalla (cuadraditos de luz)
-  const fx = px + s * .215, fy = y - s * .05, parp = (t % 3.5) < .12;
-  ctx.fillStyle = "#67e8f9";
-  const p = s * .045;
-  if (parp) { ctx.fillRect(fx - s * .12, fy - p / 2, p * 2, p / 2); ctx.fillRect(fx + s * .03, fy - p / 2, p * 2, p / 2); }
-  else { ctx.fillRect(fx - s * .12, fy - p * 1.5, p * 2, p * 2); ctx.fillRect(fx + s * .03, fy - p * 1.5, p * 2, p * 2); }
-  ctx.fillRect(fx - s * .08, fy + p * 1.3, p, p); ctx.fillRect(fx - s * .08 + p, fy + p * 2, p * 2, p); ctx.fillRect(fx - s * .08 + p * 3, fy + p * 1.3, p, p);
-}
 function estrella(x, y, r, c, giro = 0) {
   ctx.fillStyle = c; ctx.beginPath();
   for (let i = 0; i < 10; i++) { const a = giro + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
@@ -839,6 +812,7 @@ function estrella(x, y, r, c, giro = 0) {
 }
 // ---- muñecos de goma: cabeza grande con forma de objeto, cuerpo pequeño y brazos y piernas de fideo ----
 const ESTILO = {
+  tele:      { cuerpo: "#16a34a", zapato: "#f97316", mano: "#fff" },
   regalo:    { cuerpo: "#14b8a6", zapato: "#f43f5e", mano: "#fff" },
   fresa:     { cuerpo: "#22c55e", zapato: "#ef4444", mano: "#fff" },
   margarita: { cuerpo: "#84cc16", zapato: "#facc15", mano: "#fff" },
@@ -847,6 +821,65 @@ const ESTILO = {
   luna:      { cuerpo: "#6366f1", zapato: "#fde047", mano: "#fff" },
   cubo:      { cuerpo: "#38bdf8", zapato: "#f97316", mano: "#fff" },
 };
+// ---- cómo es cada muñeco (se puede cambiar en el taller y se guarda en el aparato) ----
+const COLOR_CABEZA = { tele: "#4ade80", regalo: "#2dd4bf", fresa: "#ef4444", margarita: "#facc15", brazo: "#d97706", chicle: "#ef4444", luna: "#fde047", cubo: "#ffffff" };
+function tono(hex, k) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = c => Math.round(k > 0 ? c + (255 - c) * k : c * (1 + k));
+  return "#" + [f(r), f(g), f(b)].map(c => Math.max(0, Math.min(255, c)).toString(16).padStart(2, "0")).join("");
+}
+function aspectoBase(tipo) {
+  const e = ESTILO[tipo] || ESTILO.regalo;
+  return { cabeza: tipo, cCab: COLOR_CABEZA[tipo] || "#ffffff", cCue: e.cuerpo, cPat: e.cuerpo, cZap: e.zapato, extra: "", cExtra: "#ef4444", petalos: Array(12).fill("#ffffff") };
+}
+let munecos = null;
+function aspecto(tipo) {
+  if (!munecos) { munecos = LS.get("munecos", {}); if (!munecos || typeof munecos !== "object") munecos = {}; }
+  const base = aspectoBase(tipo), m = munecos[tipo];
+  if (!m) return base;
+  const r = { ...base, ...m };
+  if (!COLOR_CABEZA[r.cabeza]) r.cabeza = tipo;
+  if (!Array.isArray(r.petalos) || r.petalos.length !== 12) r.petalos = base.petalos;
+  return r;
+}
+function guardarAspecto(tipo, asp) { aspecto(tipo); munecos[tipo] = asp; LS.set("munecos", munecos); }
+// complementos sencillos que se pueden poner a cualquier muñeco
+function complemento(k, x, hy, cy, s, col, dir, oy, sep, forma) {
+  ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .022; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const arriba = hy - s * (forma === "margarita" ? .36 : forma === "tele" ? .27 : forma === "fresa" ? .3 : .3);
+  if (k === "gorro") {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, arriba + s * .02, s * .2, s * .15, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = tono(col, .4); rrect(x - s * .22, arriba - s * .01, s * .44, s * .07, s * .03); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, arriba - s * .15, s * .05, 0, 7); ctx.fill(); ctx.stroke();
+  } else if (k === "gorra") {
+    const d = dir < 0 ? -1 : 1;
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, arriba + s * .03, s * .2, s * .14, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = tono(col, -.25); ctx.beginPath(); ctx.ellipse(x + d * s * .2, arriba + s * .03, s * .14, s * .035, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, arriba - s * .1, s * .025, 0, 7); ctx.fill();
+  } else if (k === "gafas") {
+    ctx.strokeStyle = col; ctx.lineWidth = s * .025;
+    [-1, 1].forEach(l => { ctx.beginPath(); ctx.arc(x + l * s * sep, oy, s * .1, 0, 7); ctx.stroke(); });
+    ctx.beginPath(); ctx.moveTo(x - s * (sep - .1), oy); ctx.lineTo(x + s * (sep - .1), oy); ctx.stroke();
+  } else if (k === "lazo") {
+    const bx = x - s * .2, by = arriba + s * .04;
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - s * .13, by - s * .08); ctx.lineTo(bx - s * .13, by + s * .08); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + s * .13, by - s * .08); ctx.lineTo(bx + s * .13, by + s * .08); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx, by, s * .035, 0, 7); ctx.fill(); ctx.stroke();
+  } else if (k === "auriculares") {
+    ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .045; ctx.beginPath(); ctx.arc(x, hy, s * .34, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    ctx.fillStyle = col; [-1, 1].forEach(l => { rrect(x + l * s * .34 - s * .06, hy - s * .1, s * .12, s * .18, s * .05); ctx.fill(); ctx.lineWidth = s * .02; ctx.stroke(); });
+  } else if (k === "bufanda") {
+    ctx.fillStyle = col; rrect(x - s * .14, cy - s * .13, s * .28, s * .08, s * .04); ctx.fill(); ctx.stroke();
+    const d = dir < 0 ? -1 : 1;
+    ctx.save(); ctx.translate(x - d * s * .08, cy - s * .08); ctx.rotate(-d * .25); rrect(-s * .035, 0, s * .07, s * .17, s * .02); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = tono(col, .45); ctx.lineWidth = s * .015; ctx.beginPath(); ctx.moveTo(x - s * .1, cy - s * .09); ctx.lineTo(x + s * .1, cy - s * .09); ctx.stroke();
+  } else if (k === "mochila") {
+    const d = dir < 0 ? -1 : 1;
+    ctx.fillStyle = col; rrect(x - d * s * .13 - s * .1, cy - s * .1, s * .2, s * .24, s * .06); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = tono(col, -.2); rrect(x - d * s * .13 - s * .07, cy + s * .02, s * .14, s * .08, s * .03); ctx.fill();
+  }
+}
 function fideo(x1, y1, cx, cy, x2, y2, s, color) {
   ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .055; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2); ctx.stroke();
@@ -878,10 +911,35 @@ function mofletes(x, y, s, sep) {
 function cabezaJuguete(a, x, y, s, t) {
   // y = centro de la cabeza. Devuelve [altura ojos, altura boca, separación ojos, x de la cara]
   ctx.lineWidth = s * .03; ctx.strokeStyle = "#1f2937"; ctx.lineJoin = "round";
-  switch (a.tipo) {
+  const C = a.col; switch (a.forma || a.tipo) {
+    case "tele": { // la tele verde de siempre, ahora como cabeza
+      ctx.strokeStyle = "#374151"; ctx.lineWidth = s * .04;
+      ctx.beginPath(); ctx.moveTo(x + s * .05, y - s * .26); ctx.quadraticCurveTo(x + s * .15, y - s * .43, x + s * .22, y - s * .48); ctx.stroke();
+      estrella(x + s * .22, y - s * .5, s * .08, a.malo ? "#ef4444" : "#facc15", t * 2);
+      ctx.fillStyle = C || "#4ade80"; ctx.strokeStyle = !C || C === "#4ade80" ? "#166534" : "#1f2937"; ctx.lineWidth = s * .04;
+      rrect(x - s * .38, y - s * .27, s * .76, s * .5, s * .12); ctx.fill(); ctx.stroke();
+      const px = a.dir < 0 ? x - s * .1 : x - s * .31;
+      ctx.fillStyle = "#0f172a"; rrect(px, y - s * .2, s * .41, s * .36, s * .09); ctx.fill();
+      const bx = a.dir < 0 ? x - s * .25 : x + s * .22;
+      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(bx, y - s * .09, s * .05, 0, 7); ctx.fill();
+      ctx.fillStyle = "#f87171"; ctx.beginPath(); ctx.arc(bx, y + s * .06, s * .05, 0, 7); ctx.fill();
+      const fx = px + s * .205, fy = y - s * .03, parp = !a.malo && (t % 3.5) < .12, q = s * .045;
+      ctx.fillStyle = a.malo ? "#ef4444" : "#67e8f9";
+      if (a.malo) { ctx.shadowColor = "#ff0000"; ctx.shadowBlur = s * .15; }
+      if (parp) { ctx.fillRect(fx - s * .12, fy - q / 2, q * 2, q / 2); ctx.fillRect(fx + s * .03, fy - q / 2, q * 2, q / 2); }
+      else { ctx.fillRect(fx - s * .12, fy - q * 1.5, q * 2, q * 2); ctx.fillRect(fx + s * .03, fy - q * 1.5, q * 2, q * 2); }
+      if (a.malo) {
+        // cejas enfadadas y boca de dientes, en cuadraditos
+        ctx.fillRect(fx - s * .14, fy - q * 2.6, q, q * .7); ctx.fillRect(fx - s * .14 + q, fy - q * 2.2, q, q * .7);
+        ctx.fillRect(fx + s * .1, fy - q * 2.6, q, q * .7); ctx.fillRect(fx + s * .1 - q, fy - q * 2.2, q, q * .7);
+        for (let i = 0; i < 5; i++) ctx.fillRect(fx - s * .1 + i * q * 1, fy + q * (1.2 + (i % 2) * .6), q * .8, q * .8);
+      } else { ctx.fillRect(fx - s * .08, fy + q * 1.3, q, q); ctx.fillRect(fx - s * .08 + q, fy + q * 2, q * 2, q); ctx.fillRect(fx - s * .08 + q * 3, fy + q * 1.3, q, q); }
+      ctx.shadowBlur = 0;
+      return [null];
+    }
     case "regalo": { // caja de regalo con lazo
-      ctx.fillStyle = "#2dd4bf"; rrect(x - s * .3, y - s * .24, s * .6, s * .5, s * .05); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#5eead4"; rrect(x - s * .33, y - s * .3, s * .66, s * .12, s * .04); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C || "#2dd4bf"; rrect(x - s * .3, y - s * .24, s * .6, s * .5, s * .05); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C ? tono(C, .35) : "#5eead4"; rrect(x - s * .33, y - s * .3, s * .66, s * .12, s * .04); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#fbbf24"; ctx.fillRect(x - s * .05, y - s * .3, s * .1, s * .56); ctx.strokeRect(x - s * .05, y - s * .3, s * .1, s * .56);
       ctx.beginPath(); ctx.ellipse(x - s * .1, y - s * .36, s * .1, s * .06, -.5, 0, 7); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(x + s * .1, y - s * .36, s * .1, s * .06, .5, 0, 7); ctx.fill(); ctx.stroke();
@@ -890,7 +948,7 @@ function cabezaJuguete(a, x, y, s, t) {
       return [y - s * .04, y + s * .12, .14];
     }
     case "fresa": {
-      ctx.fillStyle = "#ef4444";
+      ctx.fillStyle = C || "#ef4444";
       ctx.beginPath(); ctx.moveTo(x, y + s * .32); ctx.bezierCurveTo(x - s * .2, y + s * .25, x - s * .36, y + s * .02, x - s * .32, y - s * .14);
       ctx.bezierCurveTo(x - s * .28, y - s * .3, x - s * .08, y - s * .26, x, y - s * .22); ctx.bezierCurveTo(x + s * .08, y - s * .26, x + s * .28, y - s * .3, x + s * .32, y - s * .14);
       ctx.bezierCurveTo(x + s * .36, y + s * .02, x + s * .2, y + s * .25, x, y + s * .32); ctx.fill(); ctx.stroke();
@@ -902,14 +960,14 @@ function cabezaJuguete(a, x, y, s, t) {
     }
     case "margarita": {
       ctx.lineWidth = s * .018;
-      for (let i = 0; i < 12; i++) { const ang = i * Math.PI / 6 + Math.sin(t) * .05; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(x + Math.cos(ang) * s * .27, y + Math.sin(ang) * s * .27, s * .12, s * .055, ang, 0, 7); ctx.fill(); ctx.stroke(); }
+      for (let i = 0; i < 12; i++) { const ang = i * Math.PI / 6 + Math.sin(t) * .05; ctx.fillStyle = (a.petalos && a.petalos[i]) || "#fff"; ctx.beginPath(); ctx.ellipse(x + Math.cos(ang) * s * .27, y + Math.sin(ang) * s * .27, s * .12, s * .055, ang, 0, 7); ctx.fill(); ctx.stroke(); }
       ctx.lineWidth = s * .03;
-      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(x, y, s * .21, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C || "#facc15"; ctx.beginPath(); ctx.arc(x, y, s * .21, 0, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "rgba(202,138,4,.35)"; for (let i = 0; i < 9; i++) { const ang = i * 2.4, r = s * .17 * Math.sqrt(i / 9); ctx.beginPath(); ctx.arc(x + Math.cos(ang) * r, y + s * .1 + Math.sin(ang) * r * .4, s * .012, 0, 7); ctx.fill(); }
       return [y - s * .04, y + s * .09, .085];
     }
     case "brazo": { // brazo de gitano tumbado, con la espiral de crema en un lado
-      ctx.fillStyle = "#d97706"; rrect(x - s * .3, y - s * .2, s * .62, s * .4, s * .2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C || "#d97706"; rrect(x - s * .3, y - s * .2, s * .62, s * .4, s * .2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "rgba(255,255,255,.85)"; [[-.15, -.17], [.05, -.19], [.2, -.16], [.12, -.12], [-.05, -.13]].forEach(([px, py]) => { ctx.beginPath(); ctx.arc(x + s * px, y + s * py, s * .018, 0, 7); ctx.fill(); });
       // punta cortada con la espiral
       const ex = x - s * .3;
@@ -920,7 +978,7 @@ function cabezaJuguete(a, x, y, s, t) {
       return [y - s * .03, y + s * .1, .085, x + s * .1];
     }
     case "chicle": { // bola de chicle roja y brillante
-      ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(x, y, s * .3, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C || "#ef4444"; ctx.beginPath(); ctx.arc(x, y, s * .3, 0, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.beginPath(); ctx.ellipse(x - s * .15, y - s * .16, s * .07, s * .04, -.7, 0, 7); ctx.fill();
       ctx.beginPath(); ctx.arc(x - s * .05, y - s * .22, s * .02, 0, 7); ctx.fill();
       // globito de chicle que se hincha y se deshincha
@@ -929,7 +987,7 @@ function cabezaJuguete(a, x, y, s, t) {
       return [y - s * .05, y + s * .1, .1];
     }
     case "luna": { // media luna
-      ctx.fillStyle = "#fde047";
+      ctx.fillStyle = C || "#fde047";
       ctx.beginPath(); ctx.arc(x, y, s * .32, Math.PI * .28, Math.PI * 1.72); ctx.arc(x + s * .2, y, s * .27, Math.PI * 1.5 + .25, Math.PI * .5 - .25, true); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "rgba(202,138,4,.3)"; [[-.2, -.12, .04], [-.24, .14, .03]].forEach(([px, py, r]) => { ctx.beginPath(); ctx.arc(x + s * px, y + s * py, s * r, 0, 7); ctx.fill(); });
       estrella(x + s * .26, y - s * .22, s * .05, "#fef9c3", t); estrella(x + s * .3, y + s * .2, s * .035, "#fef9c3", -t);
@@ -937,45 +995,77 @@ function cabezaJuguete(a, x, y, s, t) {
     }
     case "cubo": { // cubo blanco en 3D
       const l = s * .27, d = s * .1;
-      ctx.fillStyle = "#e2e8f0"; ctx.beginPath(); ctx.moveTo(x + l, y - l + d); ctx.lineTo(x + l + d, y - l); ctx.lineTo(x + l + d, y + l - d); ctx.lineTo(x + l, y + l); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#f1f5f9"; ctx.beginPath(); ctx.moveTo(x - l, y - l + d); ctx.lineTo(x - l + d, y - l); ctx.lineTo(x + l + d, y - l); ctx.lineTo(x + l, y - l + d); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#fff"; ctx.fillRect(x - l, y - l + d, l * 2, l * 2 - d); ctx.strokeRect(x - l, y - l + d, l * 2, l * 2 - d);
+      ctx.fillStyle = C ? tono(C, -.12) : "#e2e8f0"; ctx.beginPath(); ctx.moveTo(x + l, y - l + d); ctx.lineTo(x + l + d, y - l); ctx.lineTo(x + l + d, y + l - d); ctx.lineTo(x + l, y + l); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C ? tono(C, .2) : "#f1f5f9"; ctx.beginPath(); ctx.moveTo(x - l, y - l + d); ctx.lineTo(x - l + d, y - l); ctx.lineTo(x + l + d, y - l); ctx.lineTo(x + l, y - l + d); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C || "#fff"; ctx.fillRect(x - l, y - l + d, l * 2, l * 2 - d); ctx.strokeRect(x - l, y - l + d, l * 2, l * 2 - d);
       ctx.fillStyle = "#38bdf8"; ctx.fillRect(x - l, y + l - s * .07, l * 2, s * .04);
       return [y - s * .02, y + s * .12, .1];
     }
   }
   return [y, y + s * .1, .1];
 }
-function dibujarJuguete(x, y, s, a, t, andando) {
-  const e = ESTILO[a.tipo] || ESTILO.gota, f = a.fase || 0;
+function ojosMalos(x, y, s, sep, enfado, mira) {
+  [-1, 1].forEach(l => {
+    const ox = x + l * s * sep;
+    ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(ox, y, s * .08, s * .085, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = enfado ? "#ff2d2d" : "#dc2626"; ctx.shadowColor = "#ff0000"; ctx.shadowBlur = enfado ? s * .22 : s * .08;
+    ctx.beginPath(); ctx.arc(ox + Math.cos(mira) * s * .018, y + Math.sin(mira) * s * .018, s * .045, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ox + Math.cos(mira) * s * .025 - s * .012, y + Math.sin(mira) * s * .02 - s * .012, s * .014, 0, 7); ctx.fill();
+    // ceja enfadada
+    ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .03; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(ox - l * s * .08, y - s * .11); ctx.lineTo(ox + l * s * .06, y - s * .065); ctx.stroke();
+  });
+}
+function dientes(x, y, s, enfado) {
+  const an = enfado ? s * .12 : s * .1, al = enfado ? s * .07 : s * .045;
+  ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.moveTo(x - an, y - al * .3); ctx.quadraticCurveTo(x, y + al * 2, x + an, y - al * .3); ctx.quadraticCurveTo(x, y + al * .4, x - an, y - al * .3); ctx.fill();
+  ctx.fillStyle = "#fff";
+  for (let i = 0; i < 5; i++) { const tx = x - an * .75 + i * an * 1.5 / 5, ty = y - al * .05 + Math.sin(i / 4 * Math.PI) * al * .35; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + an * .15, ty + al * .55); ctx.lineTo(tx + an * .3, ty); ctx.fill(); }
+}
+// mal = { alto, negro, garras, enfado, mira } para los malos
+function dibujarJuguete(x, y, s, a, t, andando, mal) {
+  const asp = a.asp || aspecto(a.tipo), f = a.fase || 0;
   const pas = andando ? Math.sin(f) : 0, bote = andando ? Math.abs(Math.sin(f)) * s * .05 : Math.sin(t * 2 + x) * s * .012;
-  const cy = y + s * .12 - bote; // centro del cuerpecito
+  const alto = mal ? mal.alto || 0 : 0;
+  const cy = y + s * .12 - bote - alto * s; // centro del cuerpecito
+  const colPat = mal && mal.negro ? "#111114" : asp.cPat;
+  if (asp.extra === "mochila") complemento("mochila", x, cy - s * .34, cy, s, asp.cExtra, a.dir);
   // piernas de fideo
   [-1, 1].forEach(l => {
     const px = x + l * s * .06, pie = x + l * s * .13 + l * pas * s * .07 * (l < 0 ? 1 : -1);
-    fideo(px, cy + s * .08, px + l * s * .09, cy + s * .2, pie, y + s * .41, s, e.cuerpo);
-    ctx.fillStyle = e.zapato; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .018;
+    fideo(px, cy + s * .08, px + l * s * .09, (cy + y) / 2 + s * .14, pie, y + s * .41, s, colPat);
+    ctx.fillStyle = mal && mal.negro ? "#111114" : asp.cZap; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .018;
     ctx.beginPath(); ctx.ellipse(pie + l * s * .02, y + s * .44, s * .075, s * .045, 0, 0, 7); ctx.fill(); ctx.stroke();
   });
   // brazos de fideo que se mueven
   [-1, 1].forEach(l => {
     const sw = (andando ? pas * l : Math.sin(t * 2.2 + l)) * s * .09;
-    const hx = x + l * s * .3, hy = cy + s * .06 + sw;
-    fideo(x + l * s * .08, cy - s * .04, x + l * s * .28, cy - s * .12, hx, hy, s, e.cuerpo);
-    ctx.fillStyle = e.mano; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .016;
-    ctx.beginPath(); ctx.arc(hx, hy, s * .045, 0, 7); ctx.fill(); ctx.stroke();
+    const largo = mal && mal.negro ? .08 : 0;
+    const hx = x + l * s * (.3 + largo), hy = cy + s * (.06 + largo) + sw;
+    fideo(x + l * s * .08, cy - s * .04, x + l * s * (.28 + largo), cy - s * .12, hx, hy, s, colPat);
+    if (mal && mal.garras) {
+      ctx.strokeStyle = "#111114"; ctx.lineWidth = s * .025; ctx.lineCap = "round";
+      ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(hx, hy); ctx.quadraticCurveTo(hx + l * s * .05 + k * s * .03, hy + s * .03, hx + l * s * .03 + k * s * .05, hy + s * .11); } ctx.stroke();
+      ctx.fillStyle = "#111114"; ctx.beginPath(); ctx.arc(hx, hy, s * .04, 0, 7); ctx.fill();
+    } else {
+      ctx.fillStyle = mal && mal.negro ? "#111114" : "#fff"; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .016;
+      ctx.beginPath(); ctx.arc(hx, hy, s * .045, 0, 7); ctx.fill(); ctx.stroke();
+    }
   });
   // cuerpecito
-  ctx.fillStyle = e.cuerpo; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .025;
+  ctx.fillStyle = asp.cCue; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .025;
   rrect(x - s * .1, cy - s * .08, s * .2, s * .2, s * .07); ctx.fill(); ctx.stroke();
   ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.arc(x, cy + s * .02, s * .035, 0, 7); ctx.fill();
   // cabezón
   const hy = cy - s * .34;
-  const [oy, by, sep, ox] = cabezaJuguete(a, x, hy, s, t);
+  if (asp.extra === "bufanda") complemento("bufanda", x, hy, cy, s, asp.cExtra, a.dir);
+  const [oy, by, sep, ox] = cabezaJuguete({ ...a, malo: !!mal, forma: asp.cabeza, col: asp.cCab, petalos: asp.petalos }, x, hy, s, t);
   const fx = ox !== undefined ? ox : x;
-  ojazos(fx, oy, s, t + a.tipo.length, a.dir, sep);
-  mofletes(fx, by - s * .015, s, sep + .07);
-  sonrisa(fx, by, s, andando);
+  if (oy !== null) {
+    if (mal) { ojosMalos(fx, oy, s, sep, mal.enfado, mal.mira); dientes(fx, by + s * .01, s, mal.enfado); }
+    else { ojazos(fx, oy, s, t + a.tipo.length, a.dir, sep); mofletes(fx, by - s * .015, s, sep + .07); sonrisa(fx, by, s, andando); }
+  }
+  if (asp.extra && asp.extra !== "mochila" && asp.extra !== "bufanda") complemento(asp.extra, oy === null ? x - s * .1 : fx, hy, cy, s, asp.cExtra, a.dir, oy === null ? hy - s * .06 : oy, oy === null ? .1 : sep, asp.cabeza);
   return hy;
 }
 function dibujarAmigo(x, y, s, a, t) {
@@ -986,108 +1076,23 @@ function dibujarAmigo(x, y, s, a, t) {
     ctx.globalAlpha = 1; return;
   }
   sombra(x, y, s);
-  if (a.tipo === "tele") return dibujarTele(x, y, s, a, t);
   const andando = a.andando !== undefined ? a.andando : !!a.paso;
   const hy = dibujarJuguete(x, y, s, a, t, andando);
   if (a.invul > 0 && Math.floor(t * 10) % 2) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.arc(x, hy + s * .2, s * .45, 0, 7); ctx.fill(); }
 }
 // Los malos: cosas del cole "estropeadas" por tinta negra que gotea, con ojos rojos y dientes
-function cuerpoMonstruo(m, x, cy, s, t) {
-  ctx.beginPath();
-  switch (m.tipo) {
-    case "borron": // mochila
-      rrect(x - s * .32, cy - s * .36, s * .64, s * .72, s * .16); break;
-    case "chicle": // bote de pegamento
-      rrect(x - s * .24, cy - s * .22, s * .48, s * .6, s * .1); ctx.rect(x - s * .1, cy - s * .38, s * .2, s * .18); break;
-    case "rayajo": // sacapuntas
-      rrect(x - s * .3, cy - s * .26, s * .6, s * .56, s * .05); break;
-    case "pelusa": // reloj de pared
-      ctx.arc(x, cy, s * .34, 0, 7); break;
-    case "rey": // tintero
-      ctx.moveTo(x - s * .12, cy - s * .38); ctx.lineTo(x + s * .12, cy - s * .38); ctx.lineTo(x + s * .12, cy - s * .26);
-      ctx.quadraticCurveTo(x + s * .36, cy - s * .22, x + s * .36, cy + s * .05); ctx.lineTo(x + s * .36, cy + s * .3);
-      ctx.quadraticCurveTo(x + s * .36, cy + s * .38, x + s * .28, cy + s * .38); ctx.lineTo(x - s * .28, cy + s * .38);
-      ctx.quadraticCurveTo(x - s * .36, cy + s * .38, x - s * .36, cy + s * .3); ctx.lineTo(x - s * .36, cy + s * .05);
-      ctx.quadraticCurveTo(x - s * .36, cy - s * .22, x - s * .12, cy - s * .26); ctx.closePath(); break;
-    case "reina": // libreta
-      rrect(x - s * .3, cy - s * .38, s * .6, s * .74, s * .05); break;
-  }
-}
-function detallesMonstruo(m, x, cy, s, t) {
-  ctx.lineWidth = s * .025; ctx.strokeStyle = "#0b0b12";
-  if (m.tipo === "borron") { ctx.fillStyle = "rgba(0,0,0,.2)"; rrect(x - s * .2, cy + s * .08, s * .4, s * .22, s * .06); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - s * .2, cy + s * .15); ctx.lineTo(x + s * .2, cy + s * .15); ctx.stroke(); ctx.fillStyle = "#facc15"; ctx.fillRect(x - s * .02, cy + s * .13, s * .04, s * .05); }
-  if (m.tipo === "chicle") { ctx.fillStyle = "#f472b6"; ctx.fillRect(x - s * .1, cy - s * .38, s * .2, s * .18); ctx.fillStyle = "#fff"; ctx.fillRect(x - s * .2, cy + s * .14, s * .4, s * .14); ctx.fillStyle = "#0b0b12"; ctx.font = `bold ${s * .08}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("COLA", x, cy + s * .24); }
-  if (m.tipo === "rayajo") { ctx.fillStyle = "#9ca3af"; ctx.fillRect(x - s * .3, cy + s * .14, s * .6, s * .08); ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.arc(x + s * .3, cy + s * .02, s * .07, -Math.PI / 2, Math.PI / 2); ctx.fill(); }
-  if (m.tipo === "pelusa") { ctx.strokeStyle = "#475569"; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * s * .28, cy + Math.sin(a) * s * .28); ctx.lineTo(x + Math.cos(a) * s * .32, cy + Math.sin(a) * s * .32); ctx.stroke(); }
-    ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .03; ctx.beginPath(); ctx.moveTo(x, cy + s * .14); ctx.lineTo(x + Math.cos(t * 3) * s * .1, cy + s * .14 + Math.sin(t * 3) * s * .1); ctx.stroke(); }
-  if (m.tipo === "rey") { ctx.fillStyle = "#1e3a8a"; ctx.fillRect(x - s * .12, cy - s * .38, s * .24, s * .1); ctx.fillStyle = "#fff"; rrect(x - s * .2, cy + s * .14, s * .4, s * .14, s * .03); ctx.fill(); ctx.fillStyle = "#0b0b12"; ctx.font = `bold ${s * .08}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("TINTA", x, cy + s * .24); }
-  if (m.tipo === "reina") { ctx.fillStyle = "#e5e7eb"; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(x - s * .3, cy - s * .3 + i * s * .13, s * .04, 0, 7); ctx.fill(); ctx.stroke(); } ctx.fillStyle = "#fff"; ctx.fillRect(x - s * .12, cy + s * .14, s * .32, s * .1); }
-}
 function dibujarMonstruo(x, y, s0, m, t) {
-  const s = s0 * m.tam;
-  sombra(x, y + s0 * (m.tam - 1) * .4, s);
-  const cyy = y - s * .08, enfado = !!m.presa;
-  const b = Math.sin(m.fase * 3) * s * .05;
-  // patas y brazos de tinta con garras
-  ctx.strokeStyle = "#0b0b12"; ctx.fillStyle = "#0b0b12"; ctx.lineCap = "round";
-  ctx.lineWidth = s * .06;
-  ctx.beginPath(); ctx.moveTo(x - s * .13, cyy + s * .3); ctx.lineTo(x - s * .15, y + s * .34 + b); ctx.moveTo(x + s * .13, cyy + s * .3); ctx.lineTo(x + s * .15, y + s * .34 - b); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(x - s * .16, y + s * .36 + b, s * .09, s * .05, 0, 0, 7); ctx.ellipse(x + s * .16, y + s * .36 - b, s * .09, s * .05, 0, 0, 7); ctx.fill();
-  const br = Math.sin(m.fase * 3) * s * .06, ax = s * .32;
-  ctx.lineWidth = s * .05;
-  ctx.beginPath(); ctx.moveTo(x - ax, cyy); ctx.quadraticCurveTo(x - ax - s * .16, cyy + s * .05, x - ax - s * .1, cyy + s * .24 + br);
-  ctx.moveTo(x + ax, cyy); ctx.quadraticCurveTo(x + ax + s * .16, cyy + s * .05, x + ax + s * .1, cyy + s * .24 - br); ctx.stroke();
-  ctx.lineWidth = s * .022;
-  [-1, 1].forEach(lado => { const hx = x + lado * (ax + s * .1), hy = cyy + s * .24 + (lado < 0 ? br : -br); ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(hx, hy); ctx.lineTo(hx + lado * s * .02 + k * s * .04, hy + s * .08); } ctx.stroke(); });
-  // cuerpo de color
-  ctx.fillStyle = m.color; cuerpoMonstruo(m, x, cyy, s, t); ctx.fill();
-  ctx.strokeStyle = "#0b0b12"; ctx.lineWidth = s * .03; ctx.stroke();
-  detallesMonstruo(m, x, cyy, s, t);
-  // tinta negra que le cae por la cabeza
-  ctx.save(); cuerpoMonstruo(m, x, cyy, s, t); ctx.clip();
-  ctx.fillStyle = "#0b0b12";
-  ctx.beginPath(); ctx.moveTo(x - s * .5, cyy - s * .6);
-  for (let i = 0; i <= 8; i++) {
-    const gx = x - s * .42 + i * s * .1, largo = (i % 3 === 0 ? .2 : i % 2 ? .04 : .11) + Math.sin(t * 2 + i + m.fase * .3) * .02;
-    ctx.lineTo(gx, cyy - s * .2); ctx.quadraticCurveTo(gx + s * .025, cyy - s * .2 + s * largo * 2, gx + s * .05, cyy - s * .2);
-  }
-  ctx.lineTo(x + s * .5, cyy - s * .6); ctx.closePath(); ctx.fill();
-  ctx.restore();
-  const g = (t * 1.3 + m.fase) % 1;
-  ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(x + s * .2, cyy + s * .3 + g * s * .2, s * .022, s * .035, 0, 0, 7); ctx.fill();
-  // ojos: agujeros negros con luz roja
+  const s = s0 * m.tam, enfado = !!m.presa;
+  sombra(x, y, s);
   const mira = m.presa ? Math.atan2(m.presa.y - m.y, m.presa.x - m.x) : Math.sin(t) * .5;
-  const ey = cyy - s * .08;
-  [-1, 1].forEach(lado => {
-    const ex = x + lado * s * .12;
-    ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.ellipse(ex, ey, s * .09, s * .1, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = enfado ? "#ff2d2d" : "#c81e1e";
-    ctx.shadowColor = "#ff0000"; ctx.shadowBlur = enfado ? s * .25 : s * .08;
-    ctx.beginPath(); ctx.arc(ex + Math.cos(mira) * s * .02, ey + Math.sin(mira) * s * .02, s * .058, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex + Math.cos(mira) * s * .03, ey + Math.sin(mira) * s * .03, s * .02, 0, 7); ctx.fill();
-  });
-  // sonrisa de dientes afilados
-  const ancho = enfado ? s * .17 : s * .14, alto = enfado ? s * .09 : s * .055, my = cyy + s * .05;
-  ctx.fillStyle = "#0b0b12"; ctx.beginPath(); ctx.moveTo(x - ancho, my - alto * .3); ctx.quadraticCurveTo(x, my + alto * 2, x + ancho, my - alto * .3); ctx.quadraticCurveTo(x, my + alto * .4, x - ancho, my - alto * .3); ctx.fill();
-  ctx.fillStyle = "#fff";
-  for (let i = 0; i < 6; i++) { const tx = x - ancho * .8 + i * ancho * 1.6 / 6, ty = my - alto * .1 + Math.sin(i / 5 * Math.PI) * alto * .35; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + ancho * .13, ty + alto * .55); ctx.lineTo(tx + ancho * .26, ty); ctx.fill(); }
-  // corona o tiara de los reyes
-  if (m.jefe === "corona") {
-    ctx.fillStyle = "#facc15"; ctx.beginPath();
-    const cy0 = cyy - s * .38; ctx.moveTo(x - s * .16, cy0); ctx.lineTo(x - s * .16, cy0 - s * .16); ctx.lineTo(x - s * .08, cy0 - s * .07); ctx.lineTo(x, cy0 - s * .2); ctx.lineTo(x + s * .08, cy0 - s * .07); ctx.lineTo(x + s * .16, cy0 - s * .16); ctx.lineTo(x + s * .16, cy0); ctx.fill();
-    ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(x, cy0 - s * .05, s * .03, 0, 7); ctx.fill();
-  } else if (m.jefe === "tiara") {
-    ctx.strokeStyle = "#f9a8d4"; ctx.lineWidth = s * .04; ctx.beginPath(); ctx.arc(x, cyy - s * .3, s * .2, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-    estrella(x, cyy - s * .52, s * .07, "#f9a8d4", 0);
-  }
-  if (m.para > 0) { ctx.font = `bold ${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("😵", x, cyy - s * .5); }
+  if (m.alto) { ctx.fillStyle = "rgba(20,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x, y - s * .2, s * .45, s * .6, 0, 0, 7); ctx.fill(); }
+  dibujarJuguete(x, y, s, { tipo: m.cara, fase: m.fase * 2, dir: m.dir }, t, true, { alto: m.alto || 0, negro: !!m.alto, garras: !!m.garras, enfado, mira });
+  if (m.para > 0) { ctx.font = `bold ${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("😵", x, y - s * (.9 + (m.alto || 0))); }
 }
-// solo los ojos rojos, para que se vean en los apagones
 function ojosEnLaOscuridad(x, y, s0, m) {
-  const s = s0 * m.tam, cyy = y - s * .11;
+  const s = s0 * m.tam, hy = y + s * .12 - (m.alto || 0) * s - s * .34, ey = hy - s * .03;
   ctx.fillStyle = "#ff2d2d"; ctx.shadowColor = "#ff0000"; ctx.shadowBlur = s * .3;
-  ctx.beginPath(); ctx.arc(x - s * .12, cyy - s * .05, s * .06, 0, 7); ctx.arc(x + s * .12, cyy - s * .05, s * .06, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x - s * .1, ey, s * .05, 0, 7); ctx.arc(x + s * .1, ey, s * .05, 0, 7); ctx.fill();
   ctx.shadowBlur = 0;
 }
 function dibujarPizarra(x, y, s, p, t) {
@@ -1143,7 +1148,7 @@ function dibujar(t) {
   cosas.push([ascensor.y, () => dibujarAscensor(sx(ascensor.x), sy(ascensor.y), TS * 1.1, t)]);
   premiosSuelo.forEach(p => cosas.push([p.y, () => dibujarRegalo(sx(p.x), sy(p.y), TS, p, t)]));
   amigos.forEach(a => cosas.push([a.y, () => { dibujarAmigo(sx(a.x), sy(a.y), TS * .95, a, t); etiqueta(a.nombre, sx(a.x), sy(a.y) - TS * .82, "#e0e7ff"); }]));
-  monstruos.forEach(m => cosas.push([m.y, () => dibujarMonstruo(sx(m.x), sy(m.y), TS * 1.2, m, t)]));
+  monstruos.forEach(m => cosas.push([m.y, () => dibujarMonstruo(sx(m.x), sy(m.y), TS * 1.05, m, t)]));
   cosas.push([h.y, () => {
     const parp = h.invul > 0 && Math.floor(t * 10) % 2;
     ctx.globalAlpha = h.efectos.inv > 0 ? .35 : parp ? .4 : 1;
@@ -1182,7 +1187,7 @@ function dibujar(t) {
     ctx.fillStyle = ga; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = apagon.nivel;
-    monstruos.forEach(m => ojosEnLaOscuridad(sx(m.x), sy(m.y), TS, m));
+    monstruos.forEach(m => ojosEnLaOscuridad(sx(m.x), sy(m.y), TS * 1.05, m));
     ctx.globalAlpha = 1;
   }
   // la vista de los monstruos se nota oscureciendo los bordes (más tensión)
@@ -1284,6 +1289,7 @@ $("bMenu").onclick = () => { $("pausa").classList.remove("ver"); irPortada(); };
 $("bSonido").textContent = "🔊 Sonido: " + (sonido ? "sí" : "no");
 document.addEventListener("visibilitychange", () => { if (document.hidden) pausar(); });
 
+let pintaId = 0;
 function irPortada() {
   estado = "portada"; mostrarBotones(false); ponerCorrer(false);
   $("portada").classList.add("ver");
@@ -1305,8 +1311,9 @@ function irPortada() {
   ponCaja();
   $("nombre").oninput = () => { const tp = tiposValido(); ponerNombre(tp, $("nombre").value); etiquetas[tp].textContent = nombreDe(tp); };
   const hc = $("heroe"), hx = hc.getContext("2d");
+  const miPinta = ++pintaId;
   const pinta = () => {
-    if (estado !== "portada") return;
+    if (estado !== "portada" || miPinta !== pintaId) return;
     const t = performance.now() / 1000, viejo = ctx;
     const tipo = tiposValido();
     ctx = hx; hx.setTransform(1, 0, 0, 1, 0, 0); hx.clearRect(0, 0, 360, 360);
@@ -1317,4 +1324,69 @@ function irPortada() {
   };
   pinta();
 }
+// ---------- taller: crear tu muñeco ----------
+const PALETA = ["#ef4444", "#f97316", "#facc15", "#fde047", "#84cc16", "#22c55e", "#14b8a6", "#38bdf8", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#f9a8d4", "#ffffff", "#e7d5b5", "#a16207", "#6b7280", "#111827"];
+const FORMAS = [["tele", "Tele"], ["regalo", "Caja"], ["fresa", "Fresa"], ["margarita", "Flor"], ["brazo", "Pastel"], ["chicle", "Bola"], ["luna", "Luna"], ["cubo", "Cubo"]];
+const COSAS = [["", "Nada"], ["gorro", "🧢 Gorro"], ["gorra", "Gorra"], ["gafas", "👓 Gafas"], ["lazo", "🎀 Lazo"], ["bufanda", "🧣 Bufanda"], ["mochila", "🎒 Mochila"], ["auriculares", "🎧 Cascos"]];
+let taller = null;
+function abrirTaller() {
+  const tipo = tiposValido();
+  taller = { tipo, asp: JSON.parse(JSON.stringify(aspecto(tipo))), petalo: -1 };
+  $("tNombre").value = nombres()[tipo] || "";
+  $("tNombre").placeholder = PERSONAJES.find(p => p.tipo === tipo).nombre;
+  pintarPanel();
+  $("taller").classList.add("ver");
+  const cv = $("tLienzo"), cx = cv.getContext("2d");
+  const anima = () => {
+    if (!taller) return;
+    const t = performance.now() / 1000, viejo = ctx; ctx = cx;
+    cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, 600, 600);
+    dibujarJuguete(300, 380, 400, { tipo: taller.tipo, asp: taller.asp, fase: 0, dir: 1 }, t, false);
+    ctx = viejo; requestAnimationFrame(anima);
+  };
+  anima();
+}
+function pintarPanel() {
+  const a = taller.asp, P = $("tPanel"); P.innerHTML = "";
+  const titulo = txt => { const h = document.createElement("h3"); h.textContent = txt; P.appendChild(h); };
+  const fila = () => { const d = document.createElement("div"); d.className = "fila2"; P.appendChild(d); return d; };
+  const colores = (clave, txt) => {
+    titulo(txt); const f = fila();
+    PALETA.forEach(c => { const b = document.createElement("button"); b.className = "color" + (a[clave] === c ? " sel" : ""); b.style.background = c; b.onclick = () => { a[clave] = c; pintarPanel(); }; f.appendChild(b); });
+  };
+  titulo("Cabeza");
+  const ff = fila();
+  FORMAS.forEach(([forma, txt]) => {
+    const b = document.createElement("button"); b.className = "forma" + (a.cabeza === forma ? " sel" : ""); b.title = txt;
+    const c = document.createElement("canvas"); c.width = c.height = 124; b.appendChild(c); ff.appendChild(b);
+    const viejo = ctx; ctx = c.getContext("2d");
+    cabezaJuguete({ tipo: forma, forma, col: forma === a.cabeza ? a.cCab : COLOR_CABEZA[forma], petalos: a.petalos, dir: 1 }, 62, 68, 150, 1);
+    ctx = viejo;
+    b.onclick = () => { if (a.cabeza !== forma) { a.cabeza = forma; a.cCab = COLOR_CABEZA[forma]; } pintarPanel(); };
+  });
+  colores("cCab", a.cabeza === "margarita" ? "Color del centro de la flor" : "Color de la cabeza");
+  if (a.cabeza === "margarita") {
+    titulo("Pétalos: toca un pétalo y luego un color (o «Todos»)");
+    const fp = fila();
+    a.petalos.forEach((c, i) => { const b = document.createElement("button"); b.className = "petalo" + (taller.petalo === i ? " sel" : ""); b.style.background = c; b.onclick = () => { taller.petalo = i; pintarPanel(); }; fp.appendChild(b); });
+    const bt = document.createElement("button"); bt.className = "cosa" + (taller.petalo === -1 ? " sel" : ""); bt.textContent = "Todos"; bt.onclick = () => { taller.petalo = -1; pintarPanel(); }; fp.appendChild(bt);
+    const fc = fila();
+    PALETA.forEach(c => { const b = document.createElement("button"); b.className = "color"; b.style.background = c; b.onclick = () => { if (taller.petalo < 0) a.petalos = a.petalos.map(() => c); else { a.petalos[taller.petalo] = c; taller.petalo = (taller.petalo + 1) % 12; } pintarPanel(); }; fc.appendChild(b); });
+  }
+  colores("cCue", "Color del cuerpo");
+  colores("cPat", "Color de brazos y piernas");
+  colores("cZap", "Color de los zapatos");
+  titulo("Complemento");
+  const fx = fila();
+  COSAS.forEach(([k, txt]) => { const b = document.createElement("button"); b.className = "cosa" + (a.extra === k ? " sel" : ""); b.textContent = txt; b.onclick = () => { a.extra = k; pintarPanel(); }; fx.appendChild(b); });
+  if (a.extra) colores("cExtra", "Color del complemento");
+}
+$("bTaller").onclick = abrirTaller;
+$("tListo").onclick = () => {
+  guardarAspecto(taller.tipo, taller.asp);
+  ponerNombre(taller.tipo, $("tNombre").value);
+  taller = null; $("taller").classList.remove("ver"); irPortada();
+};
+$("tBorrar").onclick = () => { taller.asp = aspectoBase(taller.tipo); taller.petalo = -1; pintarPanel(); };
+
 irPortada();
