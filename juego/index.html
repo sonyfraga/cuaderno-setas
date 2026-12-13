@@ -96,7 +96,7 @@ h1 .l{color:#fde047}
     <button id="bSeguir" class="boton verde" style="display:none">Seguir</button>
     <button id="bRecords" class="boton gris">🏆 Récords</button>
   </div>
-  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Espacio</b> para correr (o abrir el reto si estás al lado), <b>C</b> para dejar el correr puesto, <b>X</b> para estirar el brazo (cabeza de cubo) y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un malo te pilla pierdes 1 ❤️. ¡La sombra de la flor 🥀 te las quita todas! · 📝 Cada 3 pisos hay examen: si apruebas, punto de control 🚩 · 🎓 En el piso 10, examen final con lo que hayas fallado</div>
+  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Espacio</b> para correr (o abrir el reto si estás al lado), <b>C</b> para dejar el correr puesto, <b>X</b> para estirar el brazo (cabeza de cubo), <b>T</b> para lanzar tarta (cabeza de fresa o de pastel) y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un malo te pilla pierdes 1 ❤️. ¡La sombra de la flor 🥀 te las quita todas! · 📝 Cada 3 pisos hay examen: si apruebas, punto de control 🚩 · 🎓 En el piso 10, examen final con lo que hayas fallado</div>
 </div>
 
 <div id="taller" class="capa">
@@ -141,13 +141,14 @@ h1 .l{color:#fde047}
 <button id="bPausa">⏸</button>
 <div id="botones">
   <button id="bReto" class="redondo"><b>⭐</b>Reto</button>
+  <button id="bTarta" class="redondo" style="display:none;background:rgba(236,72,153,.7)"><b>🍰</b><span>Tarta</span></button>
   <button id="bBrazo" class="redondo" style="display:none;background:rgba(14,165,233,.7)"><b>💪</b><span>Brazo</span></button>
   <button id="bCorrer" class="redondo"><b>🏃</b>Correr</button>
 </div>
 <div id="girar">📱↻<br>Gira la tablet para jugar</div>
 
-<script src="preguntas.js?v=12"></script>
-<script src="juego.js?v=12"></script>
+<script src="preguntas.js?v=13"></script>
+<script src="juego.js?v=13"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>

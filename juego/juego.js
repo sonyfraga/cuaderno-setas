@@ -209,7 +209,7 @@ function empezarPiso() {
   amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y + .5; } });
   const oscuroPiso = piso >= 4 && Math.random() < .45;
   apagon = { nivel: oscuroPiso ? 1 : 0, activo: oscuroPiso };
-  monstruos = [];
+  monstruos = []; tartas = [];
   const cfg = PISOS[piso];
   const dIni = bfs(inicio.cx, inicio.cy);
   const lejos = () => { for (let t = 0; t < 500; t++) { const [x, y] = casillaLibreAleatoria(); if (dIni[y][x] > 14) return [x, y]; } return casillaLibreAleatoria(); };
@@ -248,6 +248,7 @@ const bC = $("bCorrer");
 bC.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); ponerCorrer(!correr); });
 function ponerCorrer(si) { correr = si; bC.classList.toggle("on", si); }
 $("bReto").addEventListener("pointerdown", e => { e.stopPropagation(); abrirReto(); });
+$("bTarta").addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); lanzarTarta(); });
 $("bBrazo").addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); lanzarBrazo(); });
 addEventListener("keydown", e => {
   teclas[e.key.toLowerCase()] = true;
@@ -259,6 +260,7 @@ addEventListener("keydown", e => {
   }
   if (estado === "jugando" && (k === "c" || k === "control")) ponerCorrer(!correr);
   if (estado === "jugando" && (k === "x" || k === "b") && !e.repeat) lanzarBrazo();
+  if (estado === "jugando" && (k === "t" || k === "v") && !e.repeat) lanzarTarta();
   if ((estado === "reto" || estado === "examen") && teclaEntendido && (k === "enter" || k === " ")) { e.preventDefault(); teclaEntendido(); return; }
   if ((estado === "reto" || estado === "examen") && retoActual && !retoActual.resuelto && /^[1-4]$/.test(e.key)) { const b = $("rOps").children[+e.key - 1]; if (b) b.click(); }
   if (estado === "reto" && k === "escape") cerrarReto();
@@ -376,6 +378,7 @@ function actualizar(dt) {
     seguirCamino(a, amenaza ? 3.7 : a.provoca > 0 ? 3.2 : 2.4, dt);
   });
   estirarBrazos(dt, enReto);
+  repartirTartas(dt, enReto);
 
   // --- monstruos
   if (!congelados) monstruos.forEach(m => {
@@ -486,6 +489,70 @@ function dibujarBrazoLargo(c, t, sx, sy, s) {
   const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - s * .3;
   fideo(x1, y1, mx, my, x2, y2, s * 1.1, aspecto(c.tipo).cPat);
   ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x2, y2, s * .06, 0, 7); ctx.fill(); ctx.stroke();
+}
+// ---- tartas que curan: la cabeza de fresa lanza tarta de fresa y la de brazo de gitano, de chocolate ----
+let tartas = [];
+function saborDe(o) { const c = o && !o.fuera ? aspecto(o.tipo).cabeza : ""; return c === "fresa" ? "fresa" : c === "brazo" ? "chocolate" : null; }
+function necesitaVida(o) { return o.fuera || o.vidas < 3; }
+function tirarTarta(c, o, cd) {
+  c.tartaCd = cd;
+  tartas.push({ de: { x: c.x, y: c.y }, a: o, t: 0, dur: .3 + dist(c, o) * .08, sabor: saborDe(c), quien: c });
+  if (Math.abs(o.x - c.x) > .1) c.dir = Math.sign(o.x - c.x);
+  bip(660, .08, "sine", .1);
+}
+function lanzarTarta() {
+  const c = heroe;
+  if (estado !== "jugando" || !saborDe(c) || (c.tartaCd || 0) > 0) return;
+  const op = amigos.filter(o => necesitaVida(o) && dist(c, o) < 8.5 && lineaLibre(c, o)).sort((p, q) => (q.fuera - p.fuera) || p.vidas - q.vidas || dist(c, p) - dist(c, q));
+  if (!op.length) {
+    const hay = amigos.some(necesitaVida);
+    avisar(hay ? "🍰 Acércate más a quien le falten vidas" : "🍰 Tus compañeros tienen todas las vidas. ¡Guárdala para luego!", 1700);
+    c.tartaCd = .6; return;
+  }
+  tirarTarta(c, op[0], 15);
+}
+function repartirTartas(dt, enReto) {
+  const todos = [heroe, ...amigos];
+  todos.forEach(c => {
+    c.tartaCd = Math.max(0, (c.tartaCd || 0) - dt);
+    if (c === heroe || !saborDe(c) || c.tartaCd > 0) return;
+    const op = todos.filter(o => o !== c && necesitaVida(o) && !(o === heroe && enReto && false) && dist(c, o) < 7.5 && lineaLibre(c, o)).sort((p, q) => (q === heroe) - (p === heroe) || (q.fuera - p.fuera) || dist(c, p) - dist(c, q));
+    if (op.length) tirarTarta(c, op[0], 20);
+  });
+  tartas.forEach(tt => {
+    tt.t += dt;
+    if (tt.t >= tt.dur && !tt.hecha) {
+      tt.hecha = true; const o = tt.a;
+      if (o.fuera) { o.fuera = false; o.vidas = 1; o.invul = 2; }
+      else o.vidas = Math.min(Math.max(o.vidas, 3), o.vidas + 1);
+      if (o === heroe) LS.set("vidas", heroe.vidas);
+      SON.premio();
+      avisar(`🍰 ¡${tt.quien.nombre} le ha dado una tarta de ${tt.sabor} a ${o === heroe && tt.quien !== heroe ? "ti" : o.nombre}! +1 ❤️`, 1800);
+    }
+  });
+  tartas = tartas.filter(tt => !tt.hecha);
+  const bt = $("bTarta");
+  if (bt) {
+    const si = !!saborDe(heroe); bt.style.display = si ? "flex" : "none";
+    if (si) { const cd = heroe.tartaCd || 0; bt.classList.toggle("espera", cd > .7); bt.querySelector("span").textContent = cd > .7 ? Math.ceil(cd) + " s" : "Tarta"; }
+  }
+}
+function dibujarTarta(x, y, s, sabor, giro) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(giro) * .25);
+  const bizcocho = sabor === "fresa" ? "#fde68a" : "#8b5a2b", crema = sabor === "fresa" ? "#f472b6" : "#3b1d0a", cobertura = sabor === "fresa" ? "#fbcfe8" : "#5b3415";
+  ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .05; ctx.lineJoin = "round";
+  // porción de tarta: la punta a la izquierda y la parte gorda a la derecha
+  const forma = () => { ctx.beginPath(); ctx.moveTo(-s * .5, s * .05); ctx.lineTo(s * .45, -s * .25); ctx.lineTo(s * .45, s * .3); ctx.lineTo(-s * .5, s * .3); ctx.closePath(); };
+  forma(); ctx.fillStyle = bizcocho; ctx.fill();
+  ctx.save(); forma(); ctx.clip();
+  ctx.fillStyle = crema; ctx.fillRect(-s * .6, s * .08, s * 1.2, s * .08);
+  ctx.fillStyle = cobertura; ctx.beginPath(); ctx.moveTo(-s * .55, s * .02); ctx.lineTo(s * .5, -s * .3); ctx.lineTo(s * .5, -s * .17); ctx.lineTo(-s * .55, s * .12); ctx.closePath(); ctx.fill();
+  ctx.restore(); forma(); ctx.stroke();
+  // nata y la fruta de arriba
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s * .25, -s * .26, s * .09, 0, 7); ctx.fill(); ctx.stroke();
+  if (sabor === "fresa") { ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.moveTo(s * .14, -s * .34); ctx.quadraticCurveTo(s * .25, -s * .62, s * .36, -s * .34); ctx.quadraticCurveTo(s * .25, -s * .3, s * .14, -s * .34); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#16a34a"; ctx.fillRect(s * .21, -s * .4, s * .08, s * .05); }
+  else { ctx.fillStyle = "#3b1d0a"; ctx.beginPath(); ctx.arc(s * .25, -s * .38, s * .07, 0, 7); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
 }
 function vibrar(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
@@ -727,17 +794,10 @@ function cerrarReto() {
 }
 $("rSalir").onclick = () => { if (retoActual && !retoActual.resuelto) retoActual.piz.espera = 3; cerrarReto(); };
 $("rLeer").onclick = () => {
-  // lee lo que se ve en pantalla, en el mismo orden, sin decir cuál es la buena
+  // lee SOLO la pregunta: nunca las respuestas ni las palabras para unir
   try {
     const { preg } = retoActual, a = ASIGNATURAS[preg.asig];
-    const botones = [...$("rOps").children].filter(b => !b.disabled);
-    let texto = $("rTexto").textContent + ".";
-    if (retoActual.unir) {
-      const izq = botones.filter(b => b.dataset.lado === "i").map(b => b.textContent), der = botones.filter(b => b.dataset.lado === "d").map(b => b.textContent);
-      texto += " " + izq.join(", ") + ". Y para unir: " + der.join(", ") + ".";
-    } else if (!retoActual.resuelto) {
-      texto += " " + botones.map((b, i) => `${i + 1}: ${b.textContent}`).join(". ") + ".";
-    }
+    const texto = retoActual.unir ? $("rTexto").textContent : (preg.texto || $("rTexto").textContent);
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texto); u.lang = a.voz; u.rate = .9;
     speechSynthesis.speak(u);
@@ -1188,6 +1248,7 @@ function dibujar(t) {
   }]);
   cosas.sort((a, b) => a[0] - b[0]).forEach(c => c[1]());
   amigos.forEach(c => dibujarBrazoLargo(c, t, sx, sy, TS * .95)); dibujarBrazoLargo(h, t, sx, sy, TS * 1.05);
+  tartas.forEach(tt => { const k = Math.min(1, tt.t / tt.dur), x = tt.de.x + (tt.a.x - tt.de.x) * k, y = tt.de.y + (tt.a.y - tt.de.y) * k; dibujarTarta(sx(x), sy(y) - TS * .3 - Math.sin(k * Math.PI) * TS * 1.2, TS * .8, tt.sabor, tt.t * 8); });
   amigos.forEach(a => { if (a.bocadillo && reloj < a.bocadillo.hasta && !a.fuera) etiqueta(a.bocadillo.txt, sx(a.x), sy(a.y) - TS * 1.15, "#fef08a"); });
   // apagón: todo a oscuras salvo una lucecita alrededor de cada personaje
   if (apagon.nivel > 0) {
