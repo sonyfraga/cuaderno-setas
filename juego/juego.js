@@ -274,7 +274,8 @@ addEventListener("keydown", e => {
   if (estado === "jugando" && (k === "t" || k === "v") && !e.repeat) lanzarTarta();
   if (estado === "jugando" && k === "i" && !e.repeat) { abrirInventario(); return; }
   if (estado === "inventario") { if (/^[1-3]$/.test(e.key)) usarCosa(+e.key - 1); else if (k === "escape" || k === "i") cerrarInventario(); return; }
-  if (estado === "tienda" && k === "enter") { cerrarTienda(); return; }
+  if (estado === "tienda" && $("tPreg").style.display === "block" && tiendaTeclas && /^[1-4]$/.test(e.key)) { const b = tiendaTeclas.children[+e.key - 1]; if (b) b.click(); return; }
+  if (estado === "tienda" && k === "enter" && $("tPreg").style.display !== "block") { cerrarTienda(); return; }
   if ((estado === "reto" || estado === "examen") && teclaEntendido && (k === "enter" || k === " ")) { e.preventDefault(); teclaEntendido(); return; }
   if ((estado === "reto" || estado === "examen") && retoActual && !retoActual.resuelto && /^[1-4]$/.test(e.key)) { const b = $("rOps").children[+e.key - 1]; if (b) b.click(); }
   if (estado === "reto" && k === "escape") cerrarReto();
@@ -662,12 +663,42 @@ function pintarTienda(msg) {
     b.onclick = () => {
       if (lleno) return pintarTienda("🎒 La mochila está llena (máximo 3 cosas). Usa alguna antes de comprar más.");
       if (pobre) { SON.mal(); return pintarTienda(`Te faltan ${it.precio - dinero} 🪙 para comprar ${it.art}: tienes ${dinero} y cuesta${it.art.startsWith("los") ? "n" : ""} ${it.precio}.`); }
-      const antes = dinero; dinero -= it.precio; inventario.push(it.id); SON.premio();
-      pintarTienda(`${it.ic} ¡Has comprado ${it.art}! ${antes} − ${it.precio} = <b>${dinero}</b> 🪙`);
+      preguntarCompra(it);
     };
     d.appendChild(b); L.appendChild(d);
   });
 }
+// para comprar hay que acertar una pregunta corta de cualquier asignatura
+function preguntarCompra(it) {
+  const asigs = Object.keys(ASIGNATURAS), asig = asigs[Math.floor(Math.random() * asigs.length)];
+  let preg, n = 0;
+  do { preg = sacarPregunta(asig); } while (n++ < 20 && (preg.reloj || preg.texto.length > 90));
+  const a = ASIGNATURAS[asig];
+  $("tLista").style.display = "none"; $("tSeguir").style.display = "none";
+  const P = $("tPreg"); P.style.display = "block";
+  P.innerHTML = `<div style="font-size:18px;color:${a.color};font-weight:bold">${a.icono} Para comprar ${it.art} ${it.ic}, contesta bien:</div><div class="texto" style="margin:8px 0">${preg.texto}</div>`;
+  if (preg.reloj) P.insertAdjacentHTML("beforeend", relojSVG(preg.reloj.h, preg.reloj.m));
+  const ops = document.createElement("div"); ops.className = "ops"; P.appendChild(ops);
+  preg.opciones.forEach((o, i) => {
+    const b = document.createElement("button"); b.textContent = o; b.dataset.n = i + 1;
+    b.onclick = () => {
+      if (ops.dataset.hecho) return; ops.dataset.hecho = "1";
+      const bien = o === preg.bien;
+      [...ops.children].forEach(x => { if (x.textContent === preg.bien) x.classList.add("bien"); });
+      if (!bien) b.classList.add("mal");
+      setTimeout(() => {
+        P.style.display = "none"; $("tLista").style.display = ""; $("tSeguir").style.display = "";
+        if (bien) {
+          const antes = dinero; dinero -= it.precio; inventario.push(it.id); SON.premio();
+          pintarTienda(`✅ ¡Bien! ${it.ic} Has comprado ${it.art}: ${antes} − ${it.precio} = <b>${dinero}</b> 🪙`);
+        } else { SON.mal(); apuntarFallo(preg); pintarTienda(`❌ ¡Casi! La buena era «${preg.bien}». No has gastado nada: puedes volver a intentarlo.`); }
+      }, bien ? 700 : 1600);
+    };
+    ops.appendChild(b);
+  });
+  tiendaTeclas = ops;
+}
+let tiendaTeclas = null;
 function cerrarTienda() { $("tienda").classList.remove("ver"); estado = "jugando"; mostrarBotones(true); antes = performance.now(); subirAscensor(); }
 function usarCosa(i) {
   const id = inventario[i], h = heroe; if (!id) return;
@@ -943,7 +974,9 @@ $("rLeer").onclick = () => {
   // lee SOLO la pregunta: nunca las respuestas ni las palabras para unir
   try {
     const { preg } = retoActual, a = ASIGNATURAS[preg.asig];
-    const texto = retoActual.unir ? $("rTexto").textContent : (preg.texto || $("rTexto").textContent);
+    let texto = retoActual.unir ? $("rTexto").textContent : (preg.texto || $("rTexto").textContent);
+    // los números romanos se deletrean (si no, la voz diría el número y chivaría la respuesta)
+    if (/romano/i.test(texto)) texto = texto.replace(/\b([IVXL]+)\b/g, m => m.split("").join(", "));
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texto); u.lang = a.voz; u.rate = .9;
     speechSynthesis.speak(u);

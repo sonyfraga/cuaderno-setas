@@ -614,6 +614,7 @@ const UNIR = {
     { titulo: "Une cada figura con lo que dura", pares: [["redonda", "4 tiempos"], ["blanca", "2 tiempos"], ["negra", "1 tiempo"], ["corchea", "medio tiempo"]] },
   ],
   sociales: [
+    { titulo: "Une cada cosa de los romanos con lo que es", pares: [["Coliseo", "anfiteatro de Roma"], ["gladiador", "luchador"], ["teatro", "medio círculo con escenario"], ["anfiteatro", "óvalo con arena"], ["gradas", "donde se sienta el público"], ["latín", "idioma de los romanos"], ["Caesaraugusta", "Zaragoza romana"], ["emperador", "mandaba en Roma"]] },
     { titulo: "Une cada cosa con lo que es", pares: [["Zaragoza", "capital de Aragón"], ["Ebro", "río"], ["Aneto", "montaña"], ["Sol", "estrella"], ["Luna", "satélite"], ["brújula", "marca el norte"], ["alcalde", "dirige el ayuntamiento"], ["Huesca", "provincia"], ["mapa", "dibujo visto desde arriba"]] },
   ],
   mates: [{ titulo: "Une cada multiplicación con su resultado", mates: true }],
@@ -622,7 +623,10 @@ function sacarUnir(asig) {
   const lista = UNIR[asig], u = lista[Math.floor(Math.random() * lista.length)];
   let pares;
   if (u.grupos) pares = u.grupos.map(([g, animales]) => [animales[Math.floor(Math.random() * animales.length)], g]);
-  else if (u.mates) {
+  else if (u.romanos) {
+    const usados = new Set(); pares = [];
+    while (pares.length < 5) { const n = 1 + Math.floor(Math.random() * 30); if (usados.has(n)) continue; usados.add(n); pares.push([aRomano(n), String(n)]); }
+  } else if (u.mates) {
     const usados = new Set(); pares = [];
     while (pares.length < 5) { const a = 2 + Math.floor(Math.random() * 9), b = 2 + Math.floor(Math.random() * 9); if (usados.has(a * b)) continue; usados.add(a * b); pares.push([`${a} × ${b}`, String(a * b)]); }
   } else {
@@ -632,12 +636,71 @@ function sacarUnir(asig) {
   return { titulo: u.titulo, pares: pares.sort(() => Math.random() - .5).slice(0, 5) };
 }
 
+// los romanos (3º de primaria)
+const ROMANOS = [
+    EX(["¿Qué era el Coliseo?", "Un anfiteatro romano", "Un templo griego", "Un castillo", "Una iglesia"], "El Coliseo es el anfiteatro más famoso de los romanos. Allí luchaban los gladiadores."),
+    EX(["¿En qué ciudad está el Coliseo?", "Roma", "Atenas", "Zaragoza", "París"], "El Coliseo está en Roma, la capital de los romanos (hoy es la capital de Italia)."),
+    EX(["¿Qué se veía en un anfiteatro romano?", "Luchas de gladiadores", "Obras de teatro", "Carreras de coches", "Conciertos"], "En el anfiteatro se veían luchas de gladiadores y con animales. Las obras de teatro se veían en el teatro."),
+    EX(["¿Qué se veía en un teatro romano?", "Obras de teatro (comedias y tragedias)", "Luchas de gladiadores", "Carreras de caballos", "Partidos de fútbol"], "En el teatro los actores representaban comedias y tragedias. Las luchas eran en el anfiteatro."),
+    EX(["¿Qué forma tiene un anfiteatro como el Coliseo?", "Ovalada, como un círculo alargado", "De media luna", "Cuadrada", "De triángulo"], "El anfiteatro es como dos teatros juntos: un óvalo cerrado con gradas alrededor de la arena."),
+    EX(["¿Qué forma tiene un teatro romano?", "De medio círculo (media luna)", "Ovalada y cerrada", "Cuadrada", "De estrella"], "El teatro es medio círculo: las gradas miran al escenario. El anfiteatro, en cambio, es un óvalo cerrado."),
+    EX(["¿En qué se diferencian el teatro y el anfiteatro?", "El teatro es medio círculo y el anfiteatro un óvalo entero", "Son exactamente iguales", "El teatro es cuadrado", "El anfiteatro no tiene gradas"], "Teatro = medio círculo con escenario. Anfiteatro = óvalo cerrado con la arena en el centro."),
+    EX(["¿Cómo se llamaban los luchadores del Coliseo?", "Gladiadores", "Caballeros", "Piratas", "Vikingos"], "Los gladiadores luchaban en la arena del anfiteatro para que el público los viera."),
+    EX(["¿Cómo se llama el centro del anfiteatro, cubierto de arena, donde luchaban?", "La arena", "El escenario", "El tejado", "La cocina"], "El suelo del centro se cubría de arena, y por eso se llama «la arena»."),
+    EX(["¿Dónde se sentaba el público en el anfiteatro y en el teatro?", "En las gradas", "En la arena", "En el escenario", "En el tejado"], "El público se sentaba en las gradas, unos escalones grandes que rodean la arena o miran al escenario."),
+    EX(["¿Qué llevaba un gladiador para protegerse?", "Un escudo y un casco", "Un paraguas", "Una mochila", "Unas gafas de sol"], "Los gladiadores se protegían con escudo y casco, y luchaban con espadas, lanzas o redes."),
+    EX(["¿Dónde actuaban los actores en el teatro romano?", "En el escenario", "En la arena", "En las gradas", "En el río"], "En el teatro, los actores actuaban en el escenario, delante de las gradas."),
+    EX(["¿Cómo se llamaba Zaragoza en tiempos de los romanos?", "Caesaraugusta", "Roma", "Tarraco", "Atenas"], "Los romanos fundaron Caesaraugusta, que hoy es Zaragoza. ¡Allí se conserva un teatro romano!"),
+    EX(["¿Qué se conserva de los romanos en Zaragoza?", "Un teatro romano", "Un coliseo", "Una pirámide", "Un castillo vikingo"], "En Zaragoza está el Teatro de Caesaraugusta, que construyeron los romanos."),
+    EX(["¿Qué idioma hablaban los romanos?", "Latín", "Inglés", "Árabe", "Chino"], "Los romanos hablaban latín. ¡El castellano y el catalán vienen del latín!"),
+    EX(["¿Quién mandaba en el Imperio romano?", "El emperador", "El alcalde", "El profesor", "El gladiador"], "El Imperio romano lo gobernaba el emperador.")
+];
+// ---- números romanos (I, V, X, L; empezando) ----
+function aRomano(n) {
+  const t = [[50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+  let r = ""; for (const [v, l] of t) while (n >= v) { r += l; n -= v; } return r;
+}
+function explicaRomano(n) {
+  const V = { I: 1, V: 5, X: 10, L: 50 };
+  const t = [[50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]], trozos = [];
+  let m = n; for (const [v, l] of t) while (m >= v) { trozos.push([l, v]); m -= v; }
+  const txt = trozos.map(([l, v]) => l.length === 2 ? `${l} = ${v} (si la ${l[0]} va delante de la ${l[1]}, se resta: ${V[l[1]]} − ${V[l[0]]})` : `${l} = ${v}`).join(", ");
+  return `Recuerda: I = 1, V = 5, X = 10, L = 50. ${aRomano(n)} → ${txt}.` + (trozos.length > 1 ? ` Sumando: ${trozos.map(x => x[1]).join(" + ")} = ${n}.` : "");
+}
+function romanoSinRestar(n) { // error típico: IIII en vez de IV
+  const t = [[50, "L"], [10, "X"], [5, "V"], [1, "I"]]; let r = ""; for (const [v, l] of t) while (n >= v) { r += l; n -= v; } return r;
+}
+function preguntaRomano() {
+  const n = Math.random() < .85 ? 1 + Math.floor(Math.random() * 30) : [40, 50, 35, 45][Math.floor(Math.random() * 4)];
+  const r = aRomano(n);
+  if (Math.random() < .5) {
+    const malas = new Set();
+    for (const d of [1, -1, 5, -5, 10, -10, 2]) { const v = n + d; if (v > 0 && v <= 60 && v !== n) malas.add(String(v)); if (malas.size >= 3) break; }
+    return EX([`¿Qué número es ${r} en números romanos?`, String(n), ...[...malas].slice(0, 3)], explicaRomano(n));
+  }
+  // al revés: escribir el número en romanos (con errores típicos)
+  const malas = new Set();
+  [romanoSinRestar(n), r.length > 1 ? r.split("").reverse().join("") : "", aRomano(n + 1), n > 1 ? aRomano(n - 1) : "", aRomano(n + 10), aRomano(n + 5), aRomano(n + 2)]
+    .forEach(x => { if (x && x !== r && malas.size < 3) malas.add(x); });
+  return EX([`¿Cómo se escribe ${n} en números romanos?`, r, ...malas], explicaRomano(n));
+}
+
 // Devuelve {asig, texto, opciones:[...], bien:"..."}
 const usadas = {};
 function sacarPregunta(asig) {
   let p;
-  if (asig === "mates") p = preguntaMates();
+  if (asig === "mates") p = Math.random() < .05 ? preguntaRomano() : preguntaMates();
   else if (asig === "ingles" && Math.random() < .2) p = preguntaReloj("en");
+  else if (asig === "sociales" && Math.random() < .3) {
+    // los romanos: un tema más que se mezcla con los demás (no en todas)
+    if (Math.random() < .35) p = preguntaRomano();
+    else {
+      usadas.romanos = usadas.romanos || [];
+      if (usadas.romanos.length >= ROMANOS.length) usadas.romanos = [];
+      let i; do { i = Math.floor(Math.random() * ROMANOS.length); } while (usadas.romanos.includes(i));
+      usadas.romanos.push(i); p = ROMANOS[i];
+    }
+  }
   else {
     const lista = PREGUNTAS[asig];
     usadas[asig] = usadas[asig] || [];
