@@ -66,6 +66,15 @@ h1 .l{color:#fde047}
 #botones{position:fixed;right:18px;bottom:22px;display:none;flex-direction:column;align-items:flex-end;gap:14px;z-index:4}
 .redondo{width:clamp(84px,13vh,120px);height:clamp(84px,13vh,120px);border-radius:50%;border:5px solid rgba(255,255,255,.8);font:inherit;font-weight:bold;font-size:clamp(15px,2.2vh,20px);color:#fff;background:rgba(59,130,246,.55);display:flex;align-items:center;justify-content:center;flex-direction:column;line-height:1.1}
 .redondo.espera{opacity:.45}
+#tienda,#inventario{background:rgba(15,12,51,.82)}
+.lista{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.articulo{display:flex;align-items:center;gap:10px;background:#fef9c3;border:3px solid #facc15;border-radius:16px;padding:8px 10px;text-align:left}
+.aIc{font-size:36px}
+.aTxt{flex:1;font-size:18px;line-height:1.2}
+.aTxt small{font-size:14px;color:#57534e}
+.aBoton{font:inherit;font-weight:bold;font-size:18px;border:0;border-radius:12px;padding:10px 12px;background:#22c55e;color:#fff;cursor:pointer;white-space:nowrap}
+.aBoton.no{background:#a8a29e}
+.ops button.quitada{opacity:.3;text-decoration:line-through}
 .redondo b{font-size:clamp(28px,4.5vh,40px)}
 #bReto{background:rgba(234,179,8,.9);color:#1e1b4b;display:none;animation:lat 0.8s infinite alternate}
 @keyframes lat{to{transform:scale(1.08)}}
@@ -96,7 +105,7 @@ h1 .l{color:#fde047}
     <button id="bSeguir" class="boton verde" style="display:none">Seguir</button>
     <button id="bRecords" class="boton gris">🏆 Récords</button>
   </div>
-  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Espacio</b> para correr (o abrir el reto si estás al lado), <b>C</b> para dejar el correr puesto, <b>X</b> para estirar el brazo (cabeza de cubo), <b>T</b> para lanzar tarta (cabeza de fresa o de pastel) y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un malo te pilla pierdes 1 ❤️. ¡La sombra de la flor 🥀 te las quita todas! · 📝 Cada 3 pisos hay examen: si apruebas, punto de control 🚩 · 🎓 En el piso 10, examen final con lo que hayas fallado</div>
+  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Espacio</b> para correr (o abrir el reto si estás al lado), <b>C</b> para dejar el correr puesto, <b>X</b> para estirar el brazo (cabeza de cubo), <b>T</b> para lanzar tarta (cabeza de fresa o de pastel), <b>I</b> para abrir la mochila y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un malo te pilla pierdes 1 ❤️. ¡La sombra de la flor 🥀 te las quita todas! · 📝 Cada 3 pisos hay examen: si apruebas, punto de control 🚩 · 🎓 En el piso 10, examen final con lo que hayas fallado · 📼 Coge cintas para ganar monedas 🪙 y compra en la tienda del ascensor cada 2 pisos</div>
 </div>
 
 <div id="taller" class="capa">
@@ -106,6 +115,24 @@ h1 .l{color:#fde047}
     <div><button id="tListo" class="boton" style="font-size:22px;padding:10px 26px">✔ Listo</button><button id="tBorrar" class="boton gris" style="font-size:16px;padding:8px 14px">↺ Como al principio</button></div>
   </div>
   <div id="tPanel"></div>
+</div>
+
+<div id="tienda" class="capa">
+  <div class="tarjeta" style="--c:#ca8a04">
+    <div class="cab"><span class="ic">🛗</span><span>Tienda del ascensor</span></div>
+    <div id="tDinero" class="sub" style="color:#1e1b4b;margin:8px 0"></div>
+    <div id="tMsg" style="min-height:26px;font-size:18px;color:#0369a1;margin-bottom:6px"></div>
+    <div id="tLista" class="lista"></div>
+    <button id="tSeguir" class="boton" style="margin-top:12px">Seguir subiendo ▶</button>
+  </div>
+</div>
+
+<div id="inventario" class="capa">
+  <div class="tarjeta" style="--c:#ca8a04">
+    <div class="cab"><span class="ic">🎒</span><span>Tu mochila</span></div>
+    <div id="iLista" class="lista" style="margin-top:10px"></div>
+    <button id="iCerrar" class="boton gris" style="margin-top:12px">Cerrar</button>
+  </div>
 </div>
 
 <div id="reto" class="capa">
@@ -141,14 +168,15 @@ h1 .l{color:#fde047}
 <button id="bPausa">⏸</button>
 <div id="botones">
   <button id="bReto" class="redondo"><b>⭐</b>Reto</button>
+  <button id="bInv" class="redondo" style="display:none;background:rgba(202,138,4,.8)"><b>🎒</b><span>Mochila</span></button>
   <button id="bTarta" class="redondo" style="display:none;background:rgba(236,72,153,.7)"><b>🍰</b><span>Tarta</span></button>
   <button id="bBrazo" class="redondo" style="display:none;background:rgba(14,165,233,.7)"><b>💪</b><span>Brazo</span></button>
   <button id="bCorrer" class="redondo"><b>🏃</b>Correr</button>
 </div>
 <div id="girar">📱↻<br>Gira la tablet para jugar</div>
 
-<script src="preguntas.js?v=14"></script>
-<script src="juego.js?v=14"></script>
+<script src="preguntas.js?v=15"></script>
+<script src="juego.js?v=15"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
