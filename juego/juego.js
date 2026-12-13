@@ -248,6 +248,7 @@ const bC = $("bCorrer");
 bC.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); ponerCorrer(!correr); });
 function ponerCorrer(si) { correr = si; bC.classList.toggle("on", si); }
 $("bReto").addEventListener("pointerdown", e => { e.stopPropagation(); abrirReto(); });
+$("bBrazo").addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); lanzarBrazo(); });
 addEventListener("keydown", e => {
   teclas[e.key.toLowerCase()] = true;
   const k = e.key.toLowerCase();
@@ -257,6 +258,7 @@ addEventListener("keydown", e => {
     if (cerca && !e.repeat) { teclas[" "] = false; abrirReto(); }
   }
   if (estado === "jugando" && (k === "c" || k === "control")) ponerCorrer(!correr);
+  if (estado === "jugando" && (k === "x" || k === "b") && !e.repeat) lanzarBrazo();
   if ((estado === "reto" || estado === "examen") && teclaEntendido && (k === "enter" || k === " ")) { e.preventDefault(); teclaEntendido(); return; }
   if ((estado === "reto" || estado === "examen") && retoActual && !retoActual.resuelto && /^[1-4]$/.test(e.key)) { const b = $("rOps").children[+e.key - 1]; if (b) b.click(); }
   if (estado === "reto" && k === "escape") cerrarReto();
@@ -426,38 +428,64 @@ function lineaLibre(a, b) {
   for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; if (!libreT(Math.floor(x), Math.floor(y))) return false; }
   return true;
 }
+function esCubo(o) { return o && !o.fuera && aspecto(o.tipo).cabeza === "cubo"; }
+function empezarBrazo(c, o, cd) {
+  c.brazo = { obj: o, t: 0, lado: Math.sign(o.x - c.x) || c.dir || 1 }; c.brazoCd = cd; o.invul = Math.max(o.invul, 1.5);
+  if (Math.abs(o.x - c.x) > .1) c.dir = Math.sign(o.x - c.x);
+  SON.premio && SON.premio();
+}
+// el jugador con cabeza de cubo estira el brazo cuando quiere (botón 💪 o tecla X)
+function lanzarBrazo() {
+  const c = heroe;
+  if (estado !== "jugando" || !esCubo(c) || c.brazo || (c.brazoCd || 0) > 0) return;
+  const opciones = amigos.filter(o => !o.fuera && dist(c, o) > 1.2 && dist(c, o) < 7.5 && lineaLibre(c, o))
+    .sort((p, q) => (monstruos.some(m => m.presa === q) - monstruos.some(m => m.presa === p)) || dist(c, p) - dist(c, q));
+  if (!opciones.length) { avisar("💪 No hay ningún compañero a tu alcance. ¡Acércate un poco más!", 1600); c.brazoCd = .6; return; }
+  empezarBrazo(c, opciones[0], 5);
+  avisar(`💪 ¡Has estirado el brazo y te traes a ${opciones[0].nombre}!`, 1600);
+}
 function estirarBrazos(dt, enReto) {
   const todos = [heroe, ...amigos];
-  const c = todos.find(o => o.tipo === "cubo" && !o.fuera);
-  if (!c) return;
-  c.brazoCd = Math.max(0, (c.brazoCd || 0) - dt);
-  const b = c.brazo;
-  if (b) {
-    b.t += dt;
-    const o = b.obj, dx = c.x - o.x, dy = c.y - o.y, l = Math.hypot(dx, dy);
-    if (b.t > .2 && l > .8) { const v = Math.min(l - .8, 9 * dt); o.x += dx / l * v; o.y += dy / l * v; o.meta = null; o.paso = null; }
-    if (b.t > 1.2 || (b.t > .2 && l <= .8)) c.brazo = null;
-    return;
-  }
-  if (c.brazoCd > 0) return;
-  for (const o of todos) {
-    if (o === c || o.fuera || (o === heroe && enReto)) continue;
-    const d = dist(c, o);
-    if (d < 1.6 || d > 6.5) continue;
-    if (!monstruos.some(m => m.presa === o && dist(m, o) < 2.2 && dist(m, c) > 1.5)) continue;
-    if (!lineaLibre(c, o)) continue;
-    c.brazo = { obj: o, t: 0 }; c.brazoCd = 9; o.invul = Math.max(o.invul, 1.5);
-    avisar(`💪 ¡${c.nombre} ha estirado los brazos y ha salvado a ${o.nombre}!`, 2000);
-    return;
+  todos.forEach(c => {
+    if (!esCubo(c)) { c.brazo = null; return; }
+    c.brazoCd = Math.max(0, (c.brazoCd || 0) - dt);
+    const b = c.brazo;
+    if (b) {
+      b.t += dt;
+      const o = b.obj, dx = c.x - o.x, dy = c.y - o.y, l = Math.hypot(dx, dy);
+      if (b.t > .2 && l > .8) { const v = Math.min(l - .8, 9 * dt); o.x += dx / l * v; o.y += dy / l * v; o.meta = null; o.paso = null; }
+      if (b.t > 1.2 || (b.t > .2 && l <= .8)) c.brazo = null;
+      return;
+    }
+    if (c === heroe || c.brazoCd > 0) return; // el jugador lo hace con el botón
+    for (const o of todos) {
+      if (o === c || o.fuera || (o === heroe && enReto)) continue;
+      const d = dist(c, o);
+      if (d < 1.6 || d > 6.5) continue;
+      if (!monstruos.some(m => m.presa === o && dist(m, o) < 2.2 && dist(m, c) > 1.5)) continue;
+      if (!lineaLibre(c, o)) continue;
+      empezarBrazo(c, o, 9);
+      avisar(`💪 ¡${c.nombre} ha estirado el brazo y ha salvado a ${o.nombre}!`, 2000);
+      return;
+    }
+  });
+  // el botón solo sale si juegas con cabeza de cubo
+  const bb = $("bBrazo");
+  if (bb) {
+    const si = esCubo(heroe); bb.style.display = si ? "flex" : "none";
+    if (si) { const cd = heroe.brazoCd || 0; bb.classList.toggle("espera", cd > .7); bb.querySelector("span").textContent = cd > .7 ? Math.ceil(cd) + " s" : "Brazo"; }
   }
 }
-function dibujarBrazoLargo(c, t, sx, sy) {
+// el brazo largo sale del hombro del muñeco
+function dibujarBrazoLargo(c, t, sx, sy, s) {
   if (!c.brazo) return;
-  const o = c.brazo.obj, ext = Math.min(1, c.brazo.t / .2);
-  const x1 = sx(c.x), y1 = sy(c.y) - TS * .1, x2 = x1 + (sx(o.x) - x1) * ext, y2 = y1 + (sy(o.y) - TS * .1 - y1) * ext;
-  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - TS * .4;
-  fideo(x1, y1, mx, my, x2, y2, TS * 1.2, ESTILO.cubo.cuerpo);
-  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x2, y2, TS * .09, 0, 7); ctx.fill(); ctx.stroke();
+  const o = c.brazo.obj, ext = Math.min(1, c.brazo.t / .2), l = c.brazo.lado;
+  const x1 = sx(c.x) + l * s * .08, y1 = sy(c.y) + s * .08;
+  const xo = sx(o.x) - l * s * .15, yo = sy(o.y) + s * .05;
+  const x2 = x1 + (xo - x1) * ext, y2 = y1 + (yo - y1) * ext;
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - s * .3;
+  fideo(x1, y1, mx, my, x2, y2, s * 1.1, aspecto(c.tipo).cPat);
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x2, y2, s * .06, 0, 7); ctx.fill(); ctx.stroke();
 }
 function vibrar(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
@@ -1039,6 +1067,7 @@ function dibujarJuguete(x, y, s, a, t, andando, mal) {
   });
   // brazos de fideo que se mueven
   [-1, 1].forEach(l => {
+    if (a.brazo && a.brazo.lado === l) return;
     const sw = (andando ? pas * l : Math.sin(t * 2.2 + l)) * s * .09;
     const largo = mal && mal.negro ? .08 : 0;
     const hx = x + l * s * (.3 + largo), hy = cy + s * (.06 + largo) + sw;
@@ -1158,7 +1187,7 @@ function dibujar(t) {
     etiqueta(h.nombre, sx(h.x), sy(h.y) - TS * .9, "#fde047");
   }]);
   cosas.sort((a, b) => a[0] - b[0]).forEach(c => c[1]());
-  [h, ...amigos].forEach(c => { if (c.tipo === "cubo") dibujarBrazoLargo(c, t, sx, sy); });
+  amigos.forEach(c => dibujarBrazoLargo(c, t, sx, sy, TS * .95)); dibujarBrazoLargo(h, t, sx, sy, TS * 1.05);
   amigos.forEach(a => { if (a.bocadillo && reloj < a.bocadillo.hasta && !a.fuera) etiqueta(a.bocadillo.txt, sx(a.x), sy(a.y) - TS * 1.15, "#fef08a"); });
   // apagón: todo a oscuras salvo una lucecita alrededor de cada personaje
   if (apagon.nivel > 0) {
