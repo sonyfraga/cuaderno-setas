@@ -65,6 +65,7 @@ h1 .l{color:#fde047}
 #aviso{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#fff;color:#1e1b4b;border-radius:22px;padding:12px 26px;font-size:clamp(20px,3vw,30px);font-weight:bold;z-index:6;display:none;box-shadow:0 6px 0 rgba(0,0,0,.3);text-align:center;border:5px solid #fde047}
 #botones{position:fixed;right:18px;bottom:22px;display:none;flex-direction:column;align-items:flex-end;gap:14px;z-index:4}
 .redondo{width:clamp(84px,13vh,120px);height:clamp(84px,13vh,120px);border-radius:50%;border:5px solid rgba(255,255,255,.8);font:inherit;font-weight:bold;font-size:clamp(15px,2.2vh,20px);color:#fff;background:rgba(59,130,246,.55);display:flex;align-items:center;justify-content:center;flex-direction:column;line-height:1.1}
+.redondo.espera{opacity:.45}
 .redondo b{font-size:clamp(28px,4.5vh,40px)}
 #bReto{background:rgba(234,179,8,.9);color:#1e1b4b;display:none;animation:lat 0.8s infinite alternate}
 @keyframes lat{to{transform:scale(1.08)}}
@@ -95,7 +96,7 @@ h1 .l{color:#fde047}
     <button id="bSeguir" class="boton verde" style="display:none">Seguir</button>
     <button id="bRecords" class="boton gris">🏆 Récords</button>
   </div>
-  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Espacio</b> para correr (o abrir el reto si estás al lado), <b>C</b> para dejar el correr puesto y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un malo te pilla pierdes 1 ❤️. ¡La sombra de la flor 🥀 te las quita todas! · 📝 Cada 3 pisos hay examen: si apruebas, punto de control 🚩 · 🎓 En el piso 10, examen final con lo que hayas fallado</div>
+  <div class="ayuda">🕹️ Tablet: arrastra el dedo para moverte · 💻 Ordenador: flechas o W A S D, <b>Espacio</b> para correr (o abrir el reto si estás al lado), <b>C</b> para dejar el correr puesto, <b>X</b> para estirar el brazo (cabeza de cubo) y <b>1 2 3 4</b> para contestar.<br>⭐ Ponte encima de una pizarra y el reto se abre solo · Con todos los retos, vuelve al 🛗 ascensor.<br>Si un malo te pilla pierdes 1 ❤️. ¡La sombra de la flor 🥀 te las quita todas! · 📝 Cada 3 pisos hay examen: si apruebas, punto de control 🚩 · 🎓 En el piso 10, examen final con lo que hayas fallado</div>
 </div>
 
 <div id="taller" class="capa">
@@ -140,12 +141,13 @@ h1 .l{color:#fde047}
 <button id="bPausa">⏸</button>
 <div id="botones">
   <button id="bReto" class="redondo"><b>⭐</b>Reto</button>
+  <button id="bBrazo" class="redondo" style="display:none;background:rgba(14,165,233,.7)"><b>💪</b><span>Brazo</span></button>
   <button id="bCorrer" class="redondo"><b>🏃</b>Correr</button>
 </div>
 <div id="girar">📱↻<br>Gira la tablet para jugar</div>
 
-<script src="preguntas.js?v=11"></script>
-<script src="juego.js?v=11"></script>
+<script src="preguntas.js?v=12"></script>
+<script src="juego.js?v=12"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
