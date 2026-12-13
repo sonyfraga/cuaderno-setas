@@ -24,7 +24,9 @@ h1 .l{color:#fde047}
 .nombre{font:inherit;font-size:24px;padding:10px 16px;border-radius:14px;border:3px solid #a5b4fc;text-align:center;width:min(320px,80vw);margin:6px;user-select:text;-webkit-user-select:text}
 #heroe{width:min(150px,22vh);height:min(150px,22vh)}
 #elegir{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:4px}
-#elegir button{width:min(84px,13vh);height:min(84px,13vh);border-radius:18px;border:4px solid transparent;background:rgba(255,255,255,.12);padding:0;cursor:pointer}
+#elegir button{position:relative;width:min(84px,13vh);height:min(84px,13vh);border-radius:18px;border:4px solid transparent;background:rgba(255,255,255,.12);padding:0;cursor:pointer;margin-bottom:16px}
+#elegir .nom{position:absolute;left:-10px;right:-10px;bottom:-20px;font-size:14px;color:#e0e7ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#elegir button.sel .nom{color:#fde047;font-weight:bold}
 #elegir button.sel{border-color:#fde047;background:rgba(253,224,71,.25)}
 #elegir canvas{width:100%;height:100%}
 .redondo.on{background:rgba(234,88,12,.9);border-color:#fde047}
@@ -69,7 +71,7 @@ h1 .l{color:#fde047}
   <canvas id="heroe" width="360" height="360"></canvas>
   <h1>Lucas's <span class="l">Monster</span> School</h1>
   <div class="sub">¡Supera los retos, huye de los Garabatos y sube hasta el piso 10!</div>
-  <div class="sub" style="margin:0 0 4px">Elige tu personaje:</div>
+  <div class="sub" style="margin:0 0 4px">Elige tu personaje y ponle el nombre que quieras:</div>
   <div id="elegir"></div>
   <input id="nombre" class="nombre" maxlength="14" placeholder="Ponle nombre">
   <div>
@@ -117,8 +119,8 @@ h1 .l{color:#fde047}
 </div>
 <div id="girar">📱↻<br>Gira la tablet para jugar</div>
 
-<script src="preguntas.js?v=9"></script>
-<script src="juego.js?v=9"></script>
+<script src="preguntas.js?v=10"></script>
+<script src="juego.js?v=10"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
