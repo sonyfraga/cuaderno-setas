@@ -47,7 +47,7 @@ const SON = {
 
 // ---------- mapa del piso ----------
 const MW = 34, MH = 22;
-let mapa, salas, pizarras, ascensor, premiosSuelo, tema;
+let mapa, salas, pizarras, ascensor, premiosSuelo, cintas = [], tema;
 const TEMAS = [
   { suelo: "#fef3c7", suelo2: "#fde68a", pared: "#7c2d12", frente: "#9a3412" },
   { suelo: "#dbeafe", suelo2: "#bfdbfe", pared: "#1e3a8a", frente: "#1d4ed8" },
@@ -107,6 +107,14 @@ function generarPiso() {
     for (let k = 0; k < nPremios; k++) {
       const s = elegir(resto.slice(4).concat(resto.slice(0, 4)));
       premiosSuelo.push({ x: s.x + rnd(0, s.w - 1) + .5, y: s.y + rnd(0, s.h - 1) + .5, f: Math.random() * 6 });
+    }
+    // cintas de casete con dinero (valen 5 o 10 monedas)
+    cintas = [];
+    const nCintas = 3 + (piso >= 5 ? 1 : 0);
+    for (let k = 0; k < nCintas; k++) {
+      const s = elegir(resto);
+      let cx = s.x + rnd(0, s.w - 1) + .5, cy = s.y + rnd(0, s.h - 1) + .5;
+      cintas.push({ x: cx, y: cy, valor: Math.random() < .6 ? 5 : 10, f: Math.random() * 6 });
     }
     tema = TEMAS[(piso - 1) % TEMAS.length];
     return inicio;
@@ -248,6 +256,9 @@ const bC = $("bCorrer");
 bC.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); ponerCorrer(!correr); });
 function ponerCorrer(si) { correr = si; bC.classList.toggle("on", si); }
 $("bReto").addEventListener("pointerdown", e => { e.stopPropagation(); abrirReto(); });
+$("bInv").addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); abrirInventario(); });
+$("tSeguir").onclick = cerrarTienda;
+$("iCerrar").onclick = cerrarInventario;
 $("bTarta").addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); lanzarTarta(); });
 $("bBrazo").addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); lanzarBrazo(); });
 addEventListener("keydown", e => {
@@ -261,6 +272,10 @@ addEventListener("keydown", e => {
   if (estado === "jugando" && (k === "c" || k === "control")) ponerCorrer(!correr);
   if (estado === "jugando" && (k === "x" || k === "b") && !e.repeat) lanzarBrazo();
   if (estado === "jugando" && (k === "t" || k === "v") && !e.repeat) lanzarTarta();
+  if (estado === "jugando" && k === "i" && !e.repeat) { abrirInventario(); return; }
+  if (estado === "inventario") { if (/^[1-3]$/.test(e.key)) usarCosa(+e.key - 1); else if (k === "escape" || k === "i") cerrarInventario(); return; }
+  if (estado === "tienda" && $("tPreg").style.display === "block" && tiendaTeclas && /^[1-4]$/.test(e.key)) { const b = tiendaTeclas.children[+e.key - 1]; if (b) b.click(); return; }
+  if (estado === "tienda" && k === "enter" && $("tPreg").style.display !== "block") { cerrarTienda(); return; }
   if ((estado === "reto" || estado === "examen") && teclaEntendido && (k === "enter" || k === " ")) { e.preventDefault(); teclaEntendido(); return; }
   if ((estado === "reto" || estado === "examen") && retoActual && !retoActual.resuelto && /^[1-4]$/.test(e.key)) { const b = $("rOps").children[+e.key - 1]; if (b) b.click(); }
   if (estado === "reto" && k === "escape") cerrarReto();
@@ -317,13 +332,14 @@ function actualizar(dt) {
   if (l > 1) { vx /= l; vy /= l; }
   if (correr && h.energia <= 1) ponerCorrer(false);
   const corriendo = (correr || teclas.shift || teclas[" "]) && h.energia > 1 && l > .2 && !enReto;
-  let v = 3.2 * (h.efectos.vel > 0 ? 1.4 : 1) * (corriendo ? 1.6 : 1);
+  let v = 3.2 * (h.efectos.vel > 0 ? 1.4 : 1) * (h.efectos.turbo > 0 ? 1.6 : 1) * (corriendo ? 1.6 : 1);
   if (corriendo) h.energia = Math.max(0, h.energia - 28 * dt);
   else h.energia = Math.min(h.energiaMax, h.energia + 14 * dt);
   h.andando = l > .15 && !enReto;
   if (h.andando) { mover(h, vx * v, vy * v, dt); if (Math.abs(vx) > .1) h.dir = Math.sign(vx); h.fase += dt * v * 4; }
   // premios del suelo
   premiosSuelo = premiosSuelo.filter(p => { if (dist(p, h) < .7) { sumar(25); darPremio("¡Has encontrado un regalo!"); return false; } return true; });
+  cintas = cintas.filter(c => { if (dist(c, h) < .7) { const antes = dinero; dinero += c.valor; bip(1047, .08, "square", .06); bip(1319, .1, "square", .06, .08); avisar(`📼 ¡Una cinta! ${antes} + ${c.valor} = <b>${dinero}</b> 🪙`, 1600); return false; } return true; });
   // ascensor
   if (ascensor.abierto && !enReto && dist(h, ascensor) < .8) { subirAscensor(); return; }
   // botón de reto
@@ -412,6 +428,7 @@ function actualizar(dt) {
     // ¿pilla a alguien?
     const quita = m.quitaTodo ? 99 : QUITA;
     if (!enReto && h.invul <= 0 && h.efectos.inv <= 0 && dist(m, h) < .55 + .15 * m.tam) {
+      if (h.escudo) { h.escudo = false; h.invul = 2.5; m.para = 1.5; m.presa = null; m.meta = casillaLibreAleatoria(); SON.golpe(); avisar("🛡️ ¡El escudo te ha protegido!", 1600); return; }
       h.vidas = Math.max(0, h.vidas - quita); h.invul = 2.5; m.para = 1.5; m.presa = null; m.meta = casillaLibreAleatoria();
       SON.golpe(); vibrar(250);
       LS.set("vidas", h.vidas);
@@ -532,6 +549,8 @@ function repartirTartas(dt, enReto) {
     }
   });
   tartas = tartas.filter(tt => !tt.hecha);
+  $("bInv").style.display = inventario.length ? "flex" : "none";
+  $("bInv").querySelector("span").textContent = `Mochila ${inventario.length}/${MAX_INV}`;
   const bt = $("bTarta");
   if (bt) {
     const si = !!saborDe(heroe); bt.style.display = si ? "flex" : "none";
@@ -603,6 +622,109 @@ function dibujarManoMala(x, y, s, m, t) {
   ctx.beginPath(); for (let i = -1; i <= 1; i++) { ctx.moveTo(x2, y2); ctx.lineTo(x2 + l * s * .07, y2 + i * s * .06); } ctx.stroke();
   ctx.fillStyle = "#111114"; ctx.beginPath(); ctx.arc(x2, y2, s * .05, 0, 7); ctx.fill();
 }
+// ---------- dinero, tienda del ascensor e inventario ----------
+let dinero = 0, inventario = [], tiendaPiso = 0;
+const TIENDA = [
+  { id: "cable", ic: "🔌", nombre: "Cable", art: "el cable", precio: 10, txt: "En el próximo reto quita una respuesta mala" },
+  { id: "caramelos", ic: "🍬", nombre: "Caramelos", art: "los caramelos", precio: 15, txt: "¡Súper rápido durante 12 segundos!" },
+  { id: "vendaje", ic: "🩹", nombre: "Vendaje", art: "el vendaje", precio: 10, txt: "Te cura 1 vida" },
+  { id: "maletin", ic: "🧰", nombre: "Maletín", art: "el maletín", precio: 25, txt: "Te cura todas las vidas hasta tener 3" },
+  { id: "escudo", ic: "🛡️", nombre: "Escudo", art: "el escudo", precio: 20, txt: "El próximo malo que te pille no te quita vida" },
+  { id: "linterna", ic: "🔦", nombre: "Linterna", art: "la linterna", precio: 10, txt: "Si hay apagón, ves mucho más en ese piso" },
+];
+const MAX_INV = 3;
+function dibujarCinta(x, y, s, c, t) {
+  const b = Math.sin(t * 3 + c.f) * s * .05;
+  ctx.fillStyle = "rgba(250,204,21,.28)"; ctx.beginPath(); ctx.arc(x, y, s * .38, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(x, y + b);
+  ctx.fillStyle = c.valor === 10 ? "#f97316" : "#334155"; ctx.strokeStyle = "#111827"; ctx.lineWidth = s * .03;
+  rrect(-s * .3, -s * .19, s * .6, s * .38, s * .05); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#fef3c7"; rrect(-s * .24, -s * .14, s * .48, s * .14, s * .03); ctx.fill();
+  ctx.fillStyle = "#111827"; ctx.font = `bold ${s * .11}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(c.valor + " 🪙", 0, -s * .07);
+  ctx.fillStyle = "#111827"; rrect(-s * .17, s * .03, s * .34, s * .1, s * .05); ctx.fill();
+  ctx.fillStyle = "#e5e7eb"; [-1, 1].forEach(l => { ctx.beginPath(); ctx.arc(l * s * .1, s * .08, s * .035, 0, 7); ctx.fill(); });
+  ctx.textBaseline = "alphabetic"; ctx.restore();
+}
+function abrirTienda() {
+  estado = "tienda"; mostrarBotones(false);
+  pintarTienda("¡Bienvenido a la tienda del ascensor! Compra con las monedas 🪙 de las cintas 📼.");
+  $("tienda").classList.add("ver");
+}
+function pintarTienda(msg) {
+  $("tDinero").innerHTML = `Tienes <b>${dinero} 🪙</b> · Mochila: ${inventario.length}/${MAX_INV} ${inventario.map(id => TIENDA.find(x => x.id === id).ic).join(" ")}`;
+  $("tMsg").innerHTML = msg || "";
+  const L = $("tLista"); L.innerHTML = "";
+  TIENDA.forEach(it => {
+    const d = document.createElement("div"); d.className = "articulo";
+    const lleno = inventario.length >= MAX_INV, pobre = dinero < it.precio;
+    d.innerHTML = `<div class="aIc">${it.ic}</div><div class="aTxt"><b>${it.nombre}</b><br><small>${it.txt}</small></div>`;
+    const b = document.createElement("button"); b.className = "aBoton"; b.innerHTML = `${it.precio} 🪙`;
+    if (lleno || pobre) b.classList.add("no");
+    b.onclick = () => {
+      if (lleno) return pintarTienda("🎒 La mochila está llena (máximo 3 cosas). Usa alguna antes de comprar más.");
+      if (pobre) { SON.mal(); return pintarTienda(`Te faltan ${it.precio - dinero} 🪙 para comprar ${it.art}: tienes ${dinero} y cuesta${it.art.startsWith("los") ? "n" : ""} ${it.precio}.`); }
+      preguntarCompra(it);
+    };
+    d.appendChild(b); L.appendChild(d);
+  });
+}
+// para comprar hay que acertar una pregunta corta de cualquier asignatura
+function preguntarCompra(it) {
+  const asigs = Object.keys(ASIGNATURAS), asig = asigs[Math.floor(Math.random() * asigs.length)];
+  let preg, n = 0;
+  do { preg = sacarPregunta(asig); } while (n++ < 20 && (preg.reloj || preg.texto.length > 90));
+  const a = ASIGNATURAS[asig];
+  $("tLista").style.display = "none"; $("tSeguir").style.display = "none";
+  const P = $("tPreg"); P.style.display = "block";
+  P.innerHTML = `<div style="font-size:18px;color:${a.color};font-weight:bold">${a.icono} Para comprar ${it.art} ${it.ic}, contesta bien:</div><div class="texto" style="margin:8px 0">${preg.texto}</div>`;
+  if (preg.reloj) P.insertAdjacentHTML("beforeend", relojSVG(preg.reloj.h, preg.reloj.m));
+  const ops = document.createElement("div"); ops.className = "ops"; P.appendChild(ops);
+  preg.opciones.forEach((o, i) => {
+    const b = document.createElement("button"); b.textContent = o; b.dataset.n = i + 1;
+    b.onclick = () => {
+      if (ops.dataset.hecho) return; ops.dataset.hecho = "1";
+      const bien = o === preg.bien;
+      [...ops.children].forEach(x => { if (x.textContent === preg.bien) x.classList.add("bien"); });
+      if (!bien) b.classList.add("mal");
+      setTimeout(() => {
+        P.style.display = "none"; $("tLista").style.display = ""; $("tSeguir").style.display = "";
+        if (bien) {
+          const antes = dinero; dinero -= it.precio; inventario.push(it.id); SON.premio();
+          pintarTienda(`✅ ¡Bien! ${it.ic} Has comprado ${it.art}: ${antes} − ${it.precio} = <b>${dinero}</b> 🪙`);
+        } else { SON.mal(); apuntarFallo(preg); pintarTienda(`❌ ¡Casi! La buena era «${preg.bien}». No has gastado nada: puedes volver a intentarlo.`); }
+      }, bien ? 700 : 1600);
+    };
+    ops.appendChild(b);
+  });
+  tiendaTeclas = ops;
+}
+let tiendaTeclas = null;
+function cerrarTienda() { $("tienda").classList.remove("ver"); estado = "jugando"; mostrarBotones(true); antes = performance.now(); subirAscensor(); }
+function usarCosa(i) {
+  const id = inventario[i], h = heroe; if (!id) return;
+  let ok = true, txt = "";
+  if (id === "cable") { h.cable = (h.cable || 0) + 1; txt = "🔌 ¡Cable puesto! En el próximo reto se quitará una respuesta mala."; }
+  if (id === "caramelos") { h.efectos.turbo = 12; txt = "🍬 ¡Súper rápido durante 12 segundos!"; }
+  if (id === "vendaje") { if (h.vidas >= 3) { ok = false; txt = "🩹 Ya tienes todas las vidas. ¡Guárdalo para luego!"; } else { h.vidas++; txt = "🩹 ¡Te has curado 1 vida! ❤️"; } }
+  if (id === "maletin") { if (h.vidas >= 3) { ok = false; txt = "🧰 Ya tienes todas las vidas. ¡Guárdalo para luego!"; } else { h.vidas = 3; txt = "🧰 ¡Vidas curadas! ❤️❤️❤️"; } }
+  if (id === "escudo") { if (h.escudo) { ok = false; txt = "🛡️ Ya llevas un escudo puesto."; } else { h.escudo = true; txt = "🛡️ ¡Escudo puesto! El próximo malo no te quitará vida."; } }
+  if (id === "linterna") { if (!apagon.activo) { ok = false; txt = "🔦 Aquí hay luz. ¡Guárdala para un piso con apagón!"; } else { h.linterna = piso; txt = "🔦 ¡Linterna encendida en este piso!"; } }
+  if (ok) { inventario.splice(i, 1); LS.set("vidas", h.vidas); SON.premio(); }
+  cerrarInventario(); avisar(txt, 2200);
+}
+function abrirInventario() {
+  if (estado !== "jugando" || !inventario.length) return;
+  estado = "inventario";
+  const L = $("iLista"); L.innerHTML = "";
+  inventario.forEach((id, i) => {
+    const it = TIENDA.find(x => x.id === id), d = document.createElement("div"); d.className = "articulo";
+    d.innerHTML = `<div class="aIc">${it.ic}</div><div class="aTxt"><b>${it.nombre}</b><br><small>${it.txt}</small></div>`;
+    const b = document.createElement("button"); b.className = "aBoton"; b.textContent = `Usar (${i + 1})`; b.onclick = () => usarCosa(i);
+    d.appendChild(b); L.appendChild(d);
+  });
+  $("inventario").classList.add("ver");
+}
+function cerrarInventario() { $("inventario").classList.remove("ver"); if (estado === "inventario") { estado = "jugando"; antes = performance.now(); } }
 function vibrar(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
 // ---------- premios ----------
@@ -662,6 +784,12 @@ function pintarReto() {
     b.onclick = () => responder(b, o);
     ops.appendChild(b);
   });
+  // 🔌 cable: quita una respuesta mala (nunca en los exámenes)
+  if (!retoActual.examen && heroe.cable > 0 && preg.opciones.length > 2) {
+    const malas = [...ops.children].filter(b => b.textContent !== preg.bien);
+    const q = elegir(malas); q.disabled = true; q.classList.add("quitada");
+    heroe.cable--; $("rMsg").textContent = "🔌 El cable ha quitado una respuesta mala"; $("rMsg").style.color = "#0369a1";
+  }
 }
 function relojSVG(h, m) {
   let marcas = "";
@@ -846,7 +974,9 @@ $("rLeer").onclick = () => {
   // lee SOLO la pregunta: nunca las respuestas ni las palabras para unir
   try {
     const { preg } = retoActual, a = ASIGNATURAS[preg.asig];
-    const texto = retoActual.unir ? $("rTexto").textContent : (preg.texto || $("rTexto").textContent);
+    let texto = retoActual.unir ? $("rTexto").textContent : (preg.texto || $("rTexto").textContent);
+    // los números romanos se deletrean (si no, la voz diría el número y chivaría la respuesta)
+    if (/romano/i.test(texto)) texto = texto.replace(/\b([IVXL]+)\b/g, m => m.split("").join(", "));
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texto); u.lang = a.voz; u.rate = .9;
     speechSynthesis.speak(u);
@@ -858,6 +988,7 @@ function subirAscensor() {
   SON.ascensor();
   if (piso >= 10) return empezarExamen(true);
   if (piso % 3 === 0 && !examen) return empezarExamen();
+  if (piso % 2 === 0 && tiendaPiso !== piso) { tiendaPiso = piso; return abrirTienda(); }
   examen = null;
   piso++; sumar(300);
   heroe.invul = 0;
@@ -1286,6 +1417,7 @@ function dibujar(t) {
   pizarras.forEach(p => cosas.push([p.y, () => dibujarPizarra(sx(p.x), sy(p.y), TS, p, t)]));
   cosas.push([ascensor.y, () => dibujarAscensor(sx(ascensor.x), sy(ascensor.y), TS * 1.1, t)]);
   premiosSuelo.forEach(p => cosas.push([p.y, () => dibujarRegalo(sx(p.x), sy(p.y), TS, p, t)]));
+  cintas.forEach(c => cosas.push([c.y, () => dibujarCinta(sx(c.x), sy(c.y), TS, c, t)]));
   amigos.forEach(a => cosas.push([a.y, () => { dibujarAmigo(sx(a.x), sy(a.y), TS * .95, a, t); etiqueta(a.nombre, sx(a.x), sy(a.y) - TS * .82, "#e0e7ff"); }]));
   monstruos.forEach(m => cosas.push([m.y, () => dibujarMonstruo(sx(m.x), sy(m.y), TS * 1.05, m, t)]));
   cosas.push([h.y, () => {
@@ -1315,7 +1447,7 @@ function dibujar(t) {
       g.addColorStop(0, `rgba(0,0,0,${fuerza})`); g.addColorStop(.55, `rgba(0,0,0,${fuerza * .75})`); g.addColorStop(1, "rgba(0,0,0,0)");
       o.fillStyle = g; o.beginPath(); o.arc(x, y, r * parp, 0, 7); o.fill();
     };
-    luz(sx(h.x), sy(h.y) - TS * .2, TS * 2.6);
+    luz(sx(h.x), sy(h.y) - TS * .2, TS * (h.linterna === piso ? 5 : 2.6));
     amigos.forEach(a => { if (!a.fuera) luz(sx(a.x), sy(a.y) - TS * .2, TS * 1.7, .9); });
     pizarras.forEach(p => { if (!p.hecha) luz(sx(p.x), sy(p.y), TS * .7, .6); });
     luz(sx(ascensor.x), sy(ascensor.y), TS * (ascensor.abierto ? 1.4 : .7), .6);
@@ -1379,7 +1511,9 @@ function hud(t) {
   ctx.fillText(estrellas, 20, 86);
   // efectos activos
   let ex = 40 + pizarras.length * 22;
-  [["vel", "⚡"], ["sig", "🤫"], ["inv", "👻"]].forEach(([k, ic]) => { if (h.efectos[k] > 0) { ctx.font = "18px sans-serif"; ctx.fillText(`${ic}${Math.ceil(h.efectos[k])}`, ex, 86); ex += 52; } });
+  ctx.font = "bold 18px sans-serif"; ctx.fillStyle = "#fde047"; ctx.fillText(`🪙 ${dinero}`, 262, 86); ctx.fillStyle = "#fff";
+  if (h.escudo) { ctx.font = "18px sans-serif"; ctx.fillText("🛡️", 304, 59); }
+  [["vel", "⚡"], ["turbo", "🍬"], ["sig", "🤫"], ["inv", "👻"]].forEach(([k, ic]) => { if (h.efectos[k] > 0) { ctx.font = "18px sans-serif"; ctx.fillText(`${ic}${Math.ceil(h.efectos[k])}`, ex, 86); ex += 52; } });
   ctx.textBaseline = "alphabetic";
   if (confeti.length) confeti.forEach(c => { ctx.fillStyle = c.c; ctx.fillRect(c.x, c.y, 8, 12); });
 }
@@ -1406,7 +1540,7 @@ function pantallaCompleta() {
 function jugar(desde) {
   ponerNombre(tiposValido(), $("nombre").value);
   examen = null; $("rSalir").style.visibility = "visible";
-  heroe = nuevoHeroe(); elegirCompis();
+  heroe = nuevoHeroe(); elegirCompis(); dinero = 0; inventario = []; tiendaPiso = 0;
   piso = desde || 1; puntos = 0; $("finRecord").innerHTML = ""; $("bOtra").style.display = "inline-block";
   if (desde) heroe.vidas = Math.max(1, LS.get("vidas", 3));
   confeti = [];
