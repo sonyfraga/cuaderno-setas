@@ -145,12 +145,13 @@ function casillaLibreAleatoria() {
 // ---------- personajes ----------
 const PERSONAJES = [
   { nombre: "Tele", tipo: "tele" },
-  { nombre: "Chispa", tipo: "bombilla" },
-  { nombre: "Punta", tipo: "lapiz" },
-  { nombre: "Gota", tipo: "gota" },
-  { nombre: "Goma", tipo: "goma" },
-  { nombre: "Nubi", tipo: "nube" },
-  { nombre: "Taza", tipo: "taza" },
+  { nombre: "Lazo", tipo: "regalo" },
+  { nombre: "Fresi", tipo: "fresa" },
+  { nombre: "Marga", tipo: "margarita" },
+  { nombre: "Rolli", tipo: "brazo" },
+  { nombre: "Bola", tipo: "chicle" },
+  { nombre: "Luna", tipo: "luna" },
+  { nombre: "Estira", tipo: "cubo" },
 ];
 // nombres que el niño les pone a cada personaje (se guardan en el aparato)
 function nombres() {
@@ -327,28 +328,47 @@ function actualizar(dt) {
   });
   apagon.nivel = apagon.activo ? 1 : 0;
 
-  // --- amigos (se mueven solos)
+  // --- amigos (se mueven solos): huyen de verdad y, si un malo va a por ti, lo distraen
   amigos.forEach(a => {
     a.invul = Math.max(0, a.invul - dt);
+    a.provoca = Math.max(0, (a.provoca || 0) - dt);
     if (a.fuera) return;
     a.pensar -= dt;
-    const amenaza = monstruos.filter(m => dist(m, a) < 4.5).sort((p, q) => dist(p, a) - dist(q, a))[0];
+    const cerca = monstruos.filter(m => dist(m, a) < 5.5);
+    const amenaza = cerca.sort((p, q) => dist(p, a) - dist(q, a))[0];
     if (a.pensar <= 0) {
-      a.pensar = amenaza ? .4 : 1.2 + Math.random();
+      a.pensar = amenaza ? .25 : .6 + Math.random() * .6;
       const cx = Math.floor(a.x), cy = Math.floor(a.y);
       if (amenaza) {
-        // escapar: casilla cercana más lejos del monstruo
-        const d = bfs(cx, cy, 6); let mejor = null, md = -1;
-        for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (d[y][x] <= 6) { const dm = Math.hypot(x + .5 - amenaza.x, y + .5 - amenaza.y) - d[y][x] * .15; if (dm > md) { md = dm; mejor = [x, y]; } }
+        // escapar: casilla a la que llego yo antes que cualquier malo y que quede lo más lejos de ellos
+        const dYo = bfs(cx, cy, 9);
+        const dMal = cerca.map(m => bfs(Math.floor(m.x), Math.floor(m.y), 16));
+        let mejor = null, md = -Infinity;
+        for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+          const dy = dYo[y][x]; if (dy > 9) continue;
+          const dm = Math.min(...dMal.map(d => d[y][x]));
+          const salidas = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([ex, ey]) => libreT(x + ex, y + ey)).length;
+          const nota = Math.min(dm, 17) - dy * .35 + (dm > dy ? 4 : 0) + (salidas >= 3 ? 1 : salidas <= 1 ? -3 : 0);
+          if (nota > md) { md = nota; mejor = [x, y]; }
+        }
         if (mejor) { a.meta = mejor; a.paso = null; }
-      } else if (!a.meta) {
-        // pasear cerca de Vee o ir a alguna parte
-        const objetivo = Math.random() < .6 ? [Math.floor(h.x) + rnd(-4, 4), Math.floor(h.y) + rnd(-3, 3)] : casillaLibreAleatoria();
-        if (libreT(objetivo[0], objetivo[1])) { a.meta = objetivo; a.paso = null; }
+      } else {
+        // ¿algún malo persigue a mi amigo? voy a ponerme a la vista para que me siga a mí
+        const cazador = !enReto ? monstruos.find(m => m.presa === h && dist(m, a) < 9) : null;
+        if (cazador && !amigos.some(o => o !== a && o.provoca > 0)) {
+          a.provoca = 2.5;
+          const dm = bfs(Math.floor(cazador.x), Math.floor(cazador.y), 6); let mejor = null, md = Infinity;
+          for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (dm[y][x] >= 3 && dm[y][x] <= 4) { const dd = Math.hypot(x + .5 - a.x, y + .5 - a.y); if (dd < md) { md = dd; mejor = [x, y]; } }
+          if (mejor) { a.meta = mejor; a.paso = null; if (!a.grito || reloj - a.grito > 6) { a.grito = reloj; a.bocadillo = { txt: "¡Eh, aquí!", hasta: reloj + 1.5 }; } }
+        } else if (!a.meta) {
+          const objetivo = Math.random() < .6 ? [Math.floor(h.x) + rnd(-4, 4), Math.floor(h.y) + rnd(-3, 3)] : casillaLibreAleatoria();
+          if (libreT(objetivo[0], objetivo[1])) { a.meta = objetivo; a.paso = null; }
+        }
       }
     }
-    seguirCamino(a, amenaza ? 3.3 : 2.4, dt);
+    seguirCamino(a, amenaza ? 3.7 : a.provoca > 0 ? 3.2 : 2.4, dt);
   });
+  estirarBrazos(dt, enReto);
 
   // --- monstruos
   if (!congelados) monstruos.forEach(m => {
@@ -361,11 +381,11 @@ function actualizar(dt) {
       // ¿a quién ve?
       const victimas = [];
       if (!enReto && h.efectos.inv <= 0) victimas.push({ o: h, vista: m.vista * (h.efectos.sig > 0 ? .45 : 1) });
-      amigos.forEach(a => { if (!a.fuera) victimas.push({ o: a, vista: m.vista }); });
+      amigos.forEach(a => { if (!a.fuera) victimas.push({ o: a, vista: m.vista * (a.provoca > 0 ? 1.4 : 1), cebo: a.provoca > 0 }); });
       let presa = null, pd = Infinity;
-      victimas.forEach(({ o, vista }) => {
-        const d = dist(o, m), lim = m.presa === o ? vista * 1.6 : vista;
-        if (d < lim && d < pd) { pd = d; presa = o; }
+      victimas.forEach(({ o, vista, cebo }) => {
+        const d = dist(o, m), lim = m.presa === o ? vista * 1.6 : vista, peso = cebo ? d * .45 : d;
+        if (d < lim && peso < pd) { pd = peso; presa = o; }
       });
       if (presa && presa !== m.presa && presa === h && reloj - ultimoAviso > 4) { ultimoAviso = reloj; SON.alarma(); }
       m.presa = presa;
@@ -389,11 +409,50 @@ function actualizar(dt) {
     }
     amigos.forEach(a => {
       if (!a.fuera && a.invul <= 0 && dist(m, a) < .55 + .15 * m.tam) {
-        a.vidas = Math.max(0, a.vidas - quita); a.invul = 2.5; m.para = 1.5; m.presa = null; m.meta = casillaLibreAleatoria();
+        a.vidas = Math.max(0, a.vidas - quita); a.invul = 4; m.para = 1.5; m.presa = null; m.meta = casillaLibreAleatoria();
         if (a.vidas <= 0) { a.fuera = true; avisar(`😵 ${a.nombre} se ha quedado dormido. ¡Volverá en el siguiente piso!`, 2500); }
       }
     });
   });
+}
+// Estira (el del cubo) alarga los brazos y se trae hacia él a un compañero que esté a punto de ser pillado
+function lineaLibre(a, b) {
+  const n = Math.ceil(dist(a, b) * 3);
+  for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; if (!libreT(Math.floor(x), Math.floor(y))) return false; }
+  return true;
+}
+function estirarBrazos(dt, enReto) {
+  const todos = [heroe, ...amigos];
+  const c = todos.find(o => o.tipo === "cubo" && !o.fuera);
+  if (!c) return;
+  c.brazoCd = Math.max(0, (c.brazoCd || 0) - dt);
+  const b = c.brazo;
+  if (b) {
+    b.t += dt;
+    const o = b.obj, dx = c.x - o.x, dy = c.y - o.y, l = Math.hypot(dx, dy);
+    if (b.t > .2 && l > .8) { const v = Math.min(l - .8, 9 * dt); o.x += dx / l * v; o.y += dy / l * v; o.meta = null; o.paso = null; }
+    if (b.t > 1.2 || (b.t > .2 && l <= .8)) c.brazo = null;
+    return;
+  }
+  if (c.brazoCd > 0) return;
+  for (const o of todos) {
+    if (o === c || o.fuera || (o === heroe && enReto)) continue;
+    const d = dist(c, o);
+    if (d < 1.6 || d > 6.5) continue;
+    if (!monstruos.some(m => m.presa === o && dist(m, o) < 2.2 && dist(m, c) > 1.5)) continue;
+    if (!lineaLibre(c, o)) continue;
+    c.brazo = { obj: o, t: 0 }; c.brazoCd = 9; o.invul = Math.max(o.invul, 1.5);
+    avisar(`💪 ¡${c.nombre} ha estirado los brazos y ha salvado a ${o.nombre}!`, 2000);
+    return;
+  }
+}
+function dibujarBrazoLargo(c, t, sx, sy) {
+  if (!c.brazo) return;
+  const o = c.brazo.obj, ext = Math.min(1, c.brazo.t / .2);
+  const x1 = sx(c.x), y1 = sy(c.y) - TS * .1, x2 = x1 + (sx(o.x) - x1) * ext, y2 = y1 + (sy(o.y) - TS * .1 - y1) * ext;
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - TS * .4;
+  fideo(x1, y1, mx, my, x2, y2, TS * 1.2, ESTILO.cubo.cuerpo);
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1f2937"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x2, y2, TS * .09, 0, 7); ctx.fill(); ctx.stroke();
 }
 function vibrar(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
@@ -780,12 +839,13 @@ function estrella(x, y, r, c, giro = 0) {
 }
 // ---- muñecos de goma: cabeza grande con forma de objeto, cuerpo pequeño y brazos y piernas de fideo ----
 const ESTILO = {
-  bombilla: { cuerpo: "#facc15", zapato: "#7c3aed", mano: "#fff" },
-  lapiz:    { cuerpo: "#22c55e", zapato: "#0ea5e9", mano: "#fff" },
-  gota:     { cuerpo: "#2563eb", zapato: "#facc15", mano: "#fff" },
-  goma:     { cuerpo: "#ec4899", zapato: "#22d3ee", mano: "#fff" },
-  nube:     { cuerpo: "#a78bfa", zapato: "#f472b6", mano: "#fff" },
-  taza:     { cuerpo: "#f97316", zapato: "#16a34a", mano: "#fff" },
+  regalo:    { cuerpo: "#14b8a6", zapato: "#f43f5e", mano: "#fff" },
+  fresa:     { cuerpo: "#22c55e", zapato: "#ef4444", mano: "#fff" },
+  margarita: { cuerpo: "#84cc16", zapato: "#facc15", mano: "#fff" },
+  brazo:     { cuerpo: "#f59e0b", zapato: "#ec4899", mano: "#fff" },
+  chicle:    { cuerpo: "#ef4444", zapato: "#3b82f6", mano: "#fff" },
+  luna:      { cuerpo: "#6366f1", zapato: "#fde047", mano: "#fff" },
+  cubo:      { cuerpo: "#38bdf8", zapato: "#f97316", mano: "#fff" },
 };
 function fideo(x1, y1, cx, cy, x2, y2, s, color) {
   ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .055; ctx.lineCap = "round";
@@ -816,65 +876,72 @@ function mofletes(x, y, s, sep) {
   ctx.beginPath(); ctx.ellipse(x - s * sep, y, s * .04, s * .025, 0, 0, 7); ctx.ellipse(x + s * sep, y, s * .04, s * .025, 0, 0, 7); ctx.fill();
 }
 function cabezaJuguete(a, x, y, s, t) {
-  // y = centro de la cabeza. Devuelve dónde van los ojos.
-  ctx.lineWidth = s * .03; ctx.strokeStyle = "#1f2937";
+  // y = centro de la cabeza. Devuelve [altura ojos, altura boca, separación ojos, x de la cara]
+  ctx.lineWidth = s * .03; ctx.strokeStyle = "#1f2937"; ctx.lineJoin = "round";
   switch (a.tipo) {
-    case "bombilla": {
-      ctx.fillStyle = "rgba(253,224,71,.22)"; ctx.beginPath(); ctx.arc(x, y, s * .4 + Math.sin(t * 4) * s * .03, 0, 7); ctx.fill();
-      ctx.fillStyle = "#94a3b8"; rrect(x - s * .12, y + s * .2, s * .24, s * .13, s * .03); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = "#475569"; ctx.lineWidth = s * .015; for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(x - s * .12, y + s * .2 + i * s * .043); ctx.lineTo(x + s * .12, y + s * .2 + i * s * .043); ctx.stroke(); }
-      ctx.lineWidth = s * .03; ctx.strokeStyle = "#1f2937";
-      ctx.fillStyle = "#fde047"; ctx.beginPath(); ctx.arc(x, y - s * .02, s * .28, Math.PI * .78, Math.PI * .22); ctx.lineTo(x + s * .12, y + s * .2); ctx.lineTo(x - s * .12, y + s * .2); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = s * .02; ctx.beginPath(); ctx.moveTo(x - s * .05, y + s * .2); ctx.lineTo(x - s * .03, y + s * .12); ctx.lineTo(x, y + s * .16); ctx.lineTo(x + s * .03, y + s * .12); ctx.lineTo(x + s * .05, y + s * .2); ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.beginPath(); ctx.ellipse(x - s * .16, y - s * .14, s * .035, s * .07, .5, 0, 7); ctx.fill();
-      return [y - s * .06, y + s * .07, .11];
+    case "regalo": { // caja de regalo con lazo
+      ctx.fillStyle = "#2dd4bf"; rrect(x - s * .3, y - s * .24, s * .6, s * .5, s * .05); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#5eead4"; rrect(x - s * .33, y - s * .3, s * .66, s * .12, s * .04); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fbbf24"; ctx.fillRect(x - s * .05, y - s * .3, s * .1, s * .56); ctx.strokeRect(x - s * .05, y - s * .3, s * .1, s * .56);
+      ctx.beginPath(); ctx.ellipse(x - s * .1, y - s * .36, s * .1, s * .06, -.5, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x + s * .1, y - s * .36, s * .1, s * .06, .5, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y - s * .33, s * .04, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.5)"; [[-.2, .15], [.2, .17], [-.22, -.05]].forEach(([px, py]) => { ctx.beginPath(); ctx.arc(x + s * px, y + s * py, s * .025, 0, 7); ctx.fill(); });
+      return [y - s * .04, y + s * .12, .14];
     }
-    case "lapiz": {
-      // lápiz tumbado: goma a un lado y punta al otro
-      ctx.fillStyle = "#facc15"; rrect(x - s * .3, y - s * .17, s * .52, s * .34, s * .04); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = s * .015; ctx.beginPath(); ctx.moveTo(x - s * .3, y - s * .06); ctx.lineTo(x + s * .22, y - s * .06); ctx.moveTo(x - s * .3, y + s * .06); ctx.lineTo(x + s * .22, y + s * .06); ctx.stroke();
+    case "fresa": {
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath(); ctx.moveTo(x, y + s * .32); ctx.bezierCurveTo(x - s * .2, y + s * .25, x - s * .36, y + s * .02, x - s * .32, y - s * .14);
+      ctx.bezierCurveTo(x - s * .28, y - s * .3, x - s * .08, y - s * .26, x, y - s * .22); ctx.bezierCurveTo(x + s * .08, y - s * .26, x + s * .28, y - s * .3, x + s * .32, y - s * .14);
+      ctx.bezierCurveTo(x + s * .36, y + s * .02, x + s * .2, y + s * .25, x, y + s * .32); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fde68a"; [[-.2, -.12], [.22, -.1], [-.24, .06], [.25, .05], [-.12, .2], [.12, .2], [0, .26], [-.02, -.17]].forEach(([px, py]) => { ctx.beginPath(); ctx.ellipse(x + s * px, y + s * py, s * .014, s * .024, 0, 0, 7); ctx.fill(); });
+      ctx.fillStyle = "#16a34a"; ctx.lineWidth = s * .02;
+      for (let i = 0; i < 5; i++) { const ang = Math.PI + i * Math.PI / 4; ctx.beginPath(); ctx.ellipse(x + Math.cos(ang) * s * .1, y - s * .25 + Math.sin(ang) * s * .05, s * .09, s * .035, ang, 0, 7); ctx.fill(); ctx.stroke(); }
+      ctx.strokeStyle = "#15803d"; ctx.lineWidth = s * .03; ctx.beginPath(); ctx.moveTo(x, y - s * .28); ctx.lineTo(x + s * .03, y - s * .38); ctx.stroke();
+      return [y - s * .04, y + s * .1, .1];
+    }
+    case "margarita": {
+      ctx.lineWidth = s * .018;
+      for (let i = 0; i < 12; i++) { const ang = i * Math.PI / 6 + Math.sin(t) * .05; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(x + Math.cos(ang) * s * .27, y + Math.sin(ang) * s * .27, s * .12, s * .055, ang, 0, 7); ctx.fill(); ctx.stroke(); }
+      ctx.lineWidth = s * .03;
+      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(x, y, s * .21, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(202,138,4,.35)"; for (let i = 0; i < 9; i++) { const ang = i * 2.4, r = s * .17 * Math.sqrt(i / 9); ctx.beginPath(); ctx.arc(x + Math.cos(ang) * r, y + s * .1 + Math.sin(ang) * r * .4, s * .012, 0, 7); ctx.fill(); }
+      return [y - s * .04, y + s * .09, .085];
+    }
+    case "brazo": { // brazo de gitano tumbado, con la espiral de crema en un lado
+      ctx.fillStyle = "#d97706"; rrect(x - s * .3, y - s * .2, s * .62, s * .4, s * .2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.85)"; [[-.15, -.17], [.05, -.19], [.2, -.16], [.12, -.12], [-.05, -.13]].forEach(([px, py]) => { ctx.beginPath(); ctx.arc(x + s * px, y + s * py, s * .018, 0, 7); ctx.fill(); });
+      // punta cortada con la espiral
+      const ex = x - s * .3;
+      ctx.fillStyle = "#fde68a"; ctx.beginPath(); ctx.ellipse(ex, y, s * .12, s * .2, 0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#ec4899"; ctx.lineWidth = s * .028; ctx.beginPath();
+      for (let k = 0; k <= 60; k++) { const ang = k / 60 * Math.PI * 5, r = k / 60; ctx.lineTo(ex + Math.cos(ang) * s * .1 * r, y + Math.sin(ang) * s * .17 * r); } ctx.stroke();
       ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03;
-      ctx.fillStyle = "#fde68a"; ctx.beginPath(); ctx.moveTo(x + s * .22, y - s * .17); ctx.lineTo(x + s * .44, y); ctx.lineTo(x + s * .22, y + s * .17); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#1f2937"; ctx.beginPath(); ctx.moveTo(x + s * .37, y - s * .045); ctx.lineTo(x + s * .44, y); ctx.lineTo(x + s * .37, y + s * .045); ctx.fill();
-      ctx.fillStyle = "#cbd5e1"; ctx.fillRect(x - s * .36, y - s * .17, s * .07, s * .34); ctx.strokeRect(x - s * .36, y - s * .17, s * .07, s * .34);
-      ctx.fillStyle = "#f472b6"; rrect(x - s * .46, y - s * .16, s * .11, s * .32, s * .05); ctx.fill(); ctx.stroke();
-      return [y - s * .03, y + s * .09, .09, x - s * .04];
+      return [y - s * .03, y + s * .1, .085, x + s * .1];
     }
-    case "gota": {
-      ctx.fillStyle = "#38bdf8";
-      ctx.beginPath(); ctx.moveTo(x, y - s * .4); ctx.bezierCurveTo(x + s * .1, y - s * .24, x + s * .3, y - s * .08, x + s * .3, y + s * .06);
-      ctx.arc(x, y + s * .06, s * .3, 0, Math.PI); ctx.bezierCurveTo(x - s * .3, y - s * .08, x - s * .1, y - s * .24, x, y - s * .4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,.65)"; ctx.beginPath(); ctx.ellipse(x - s * .17, y - s * .02, s * .035, s * .08, .4, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.arc(x + s * .02, y - s * .3, s * .02, 0, 7); ctx.fill();
-      return [y + s * .02, y + s * .16, .1];
+    case "chicle": { // bola de chicle roja y brillante
+      ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(x, y, s * .3, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.beginPath(); ctx.ellipse(x - s * .15, y - s * .16, s * .07, s * .04, -.7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x - s * .05, y - s * .22, s * .02, 0, 7); ctx.fill();
+      // globito de chicle que se hincha y se deshincha
+      const g = (Math.sin(t * 1.5) + 1) / 2;
+      if (g > .3) { ctx.fillStyle = "rgba(249,168,212,.9)"; ctx.lineWidth = s * .015; ctx.beginPath(); ctx.arc(x + s * .24, y + s * .17, s * .03 + g * s * .07, 0, 7); ctx.fill(); ctx.stroke(); }
+      return [y - s * .05, y + s * .1, .1];
     }
-    case "goma": {
-      ctx.fillStyle = "#fbcfe8"; rrect(x - s * .32, y - s * .22, s * .64, s * .42, s * .14); ctx.fill(); ctx.stroke();
-      ctx.save(); rrect(x - s * .32, y - s * .22, s * .64, s * .42, s * .14); ctx.clip();
-      ctx.fillStyle = "#22d3ee"; ctx.fillRect(x + s * .1, y - s * .25, s * .25, s * .5);
-      ctx.fillStyle = "#fff"; ctx.fillRect(x + s * .14, y - s * .25, s * .04, s * .5);
-      ctx.restore(); rrect(x - s * .32, y - s * .22, s * .64, s * .42, s * .14); ctx.stroke();
-      return [y - s * .04, y + s * .09, .1, x - s * .1];
+    case "luna": { // media luna
+      ctx.fillStyle = "#fde047";
+      ctx.beginPath(); ctx.arc(x, y, s * .32, Math.PI * .28, Math.PI * 1.72); ctx.arc(x + s * .2, y, s * .27, Math.PI * 1.5 + .25, Math.PI * .5 - .25, true); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(202,138,4,.3)"; [[-.2, -.12, .04], [-.24, .14, .03]].forEach(([px, py, r]) => { ctx.beginPath(); ctx.arc(x + s * px, y + s * py, s * r, 0, 7); ctx.fill(); });
+      estrella(x + s * .26, y - s * .22, s * .05, "#fef9c3", t); estrella(x + s * .3, y + s * .2, s * .035, "#fef9c3", -t);
+      return [y - s * .04, y + s * .09, .058, x - s * .19];
     }
-    case "nube": {
-      ctx.fillStyle = "#f8fafc";
-      const bolas = [[-.2, .04, .16], [.2, .04, .16], [-.1, -.1, .17], [.11, -.12, .18], [0, .07, .19]];
-      ctx.beginPath(); bolas.forEach(([bx, by, r]) => { ctx.moveTo(x + s * (bx + r), y + s * by); ctx.arc(x + s * bx, y + s * by, s * r, 0, 7); }); ctx.stroke(); ctx.fill();
-      // arcoíris pequeñito en la cabeza
-      ["#ef4444", "#facc15", "#22c55e", "#3b82f6"].forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = s * .025; ctx.beginPath(); ctx.arc(x + s * .2, y - s * .24, s * (.12 - i * .025), Math.PI, 0); ctx.stroke(); });
-      return [y - s * .03, y + s * .1, .1];
-    }
-    case "taza": {
-      ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = s * .025; ctx.strokeStyle = "rgba(255,255,255,.75)";
-      [-1, 1].forEach((l, i) => { const o = Math.sin(t * 3 + i) * s * .03; ctx.beginPath(); ctx.moveTo(x + l * s * .08, y - s * .25); ctx.bezierCurveTo(x + l * s * .08 + o + s * .05, y - s * .32, x + l * s * .08 - o - s * .05, y - s * .38, x + l * s * .08, y - s * .46); ctx.stroke(); });
-      ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03;
-      ctx.lineWidth = s * .07; ctx.beginPath(); ctx.arc(x + s * .3, y, s * .11, -Math.PI / 2, Math.PI / 2); ctx.stroke();
-      ctx.strokeStyle = "#fb923c"; ctx.lineWidth = s * .04; ctx.beginPath(); ctx.arc(x + s * .3, y, s * .11, -Math.PI / 2, Math.PI / 2); ctx.stroke();
-      ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03;
-      ctx.fillStyle = "#fb923c"; ctx.beginPath(); ctx.moveTo(x - s * .3, y - s * .24); ctx.lineTo(x + s * .3, y - s * .24); ctx.lineTo(x + s * .26, y + s * .2); ctx.quadraticCurveTo(x + s * .25, y + s * .25, x + s * .2, y + s * .25); ctx.lineTo(x - s * .2, y + s * .25); ctx.quadraticCurveTo(x - s * .25, y + s * .25, x - s * .26, y + s * .2); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#78350f"; ctx.beginPath(); ctx.ellipse(x, y - s * .24, s * .3, s * .05, 0, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x - s * .17, y + s * .13, s * .035, 0, 7); ctx.arc(x + s * .15, y + s * .15, s * .03, 0, 7); ctx.fill();
-      return [y - s * .06, y + s * .07, .1];
+    case "cubo": { // cubo blanco en 3D
+      const l = s * .27, d = s * .1;
+      ctx.fillStyle = "#e2e8f0"; ctx.beginPath(); ctx.moveTo(x + l, y - l + d); ctx.lineTo(x + l + d, y - l); ctx.lineTo(x + l + d, y + l - d); ctx.lineTo(x + l, y + l); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#f1f5f9"; ctx.beginPath(); ctx.moveTo(x - l, y - l + d); ctx.lineTo(x - l + d, y - l); ctx.lineTo(x + l + d, y - l); ctx.lineTo(x + l, y - l + d); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.fillRect(x - l, y - l + d, l * 2, l * 2 - d); ctx.strokeRect(x - l, y - l + d, l * 2, l * 2 - d);
+      ctx.fillStyle = "#38bdf8"; ctx.fillRect(x - l, y + l - s * .07, l * 2, s * .04);
+      return [y - s * .02, y + s * .12, .1];
     }
   }
   return [y, y + s * .1, .1];
@@ -1086,6 +1153,8 @@ function dibujar(t) {
     etiqueta(h.nombre, sx(h.x), sy(h.y) - TS * .9, "#fde047");
   }]);
   cosas.sort((a, b) => a[0] - b[0]).forEach(c => c[1]());
+  [h, ...amigos].forEach(c => { if (c.tipo === "cubo") dibujarBrazoLargo(c, t, sx, sy); });
+  amigos.forEach(a => { if (a.bocadillo && reloj < a.bocadillo.hasta && !a.fuera) etiqueta(a.bocadillo.txt, sx(a.x), sy(a.y) - TS * 1.15, "#fef08a"); });
   // apagón: todo a oscuras salvo una lucecita alrededor de cada personaje
   if (apagon.nivel > 0) {
     if (!oscuro) oscuro = document.createElement("canvas");
