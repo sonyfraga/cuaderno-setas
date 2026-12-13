@@ -1,6 +1,6 @@
 "use strict";
 /* Furgo: sitios para dormir con la furgoneta (estilo Park4night, solo para el grupo) */
-const FURGO_TIPOS=["Naturaleza","Parking","Área de autocaravanas","Pueblo","Camping"];
+const FURGO_TIPOS=["Naturaleza","Parking","Área de autocaravanas","Pueblo","Camping"];// «Camping» también tiene su botón propio arriba
 const FURGO_DETALLES=["Tranquilo","Llano","Sombra","Vistas","Junto a río o lago","Cobertura móvil","Sin cobertura"];
 const FURGO_SERV=["Agua potable","Fuente cerca","Vaciado de aguas","Vaciado WC químico","Baños","Duchas","Contenedores","Admite perros","Electricidad"];
 const FURGO_AVISOS=["Nos echaron","Prohibido pernoctar","Se encharca con lluvia","Pasa la policía","Robos en la zona","Ganado suelto","Barrera de noche","Mucha gente","Ruido"];
@@ -62,7 +62,7 @@ function furgoCard(r,g){
       <div class="meta">${r.tipo?`<span>🏕️ ${esc(r.tipo)}</span>`:""}<span>📅 ${esc(new Date(r.fecha).toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"}))}</span>${e.visitas.length?`<span>🔁 ${e.visitas.length+1} visitas</span>`:""}</div>
       ${ico.length?`<div class="meta">${ico.map(x=>`<span>${x}</span>`).join("")}</div>`:""}
       ${e.avisos.length?`<div class="meta warnline">⚠️ ${esc(e.avisos.join(" · "))}</div>`:""}
-      <div class="btns" style="gap:6px">${g?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':r.compartir?'<span class="tag on">👥 Compartido</span>':'<span class="tag">🔒 Privado</span>'}</div>
+      <div class="btns" style="gap:6px">${g?`<span class="who"><span class="avatar">${initials(r.autor)}</span>${esc(r.autor||"Alguien del grupo")}</span>`:r._pend?'<span class="tag warn">⏳ Pendiente de subir</span>':r.compartir?(typeof subsDe==="function"&&subsDe(r).length?`<span class="tag on">👥 Solo ${esc(subsTexto(subsDe(r)))}</span>`:'<span class="tag on">👥 Compartido</span>'):'<span class="tag">🔒 Privado</span>'}</div>
     </div></button>
     ${r.lat!=null?`<a class="llevame" href="${llevame(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Llévame</a>`:""}</div>`;
 }
@@ -71,8 +71,8 @@ function renderFurgo(v){
   const mine=ordenar(mineAll.filter(pasaFiltro)),grp=ordenar(S.furgoGroup.filter(pasaFiltro));
   const nf=FFIL_CHIPS.filter(([k])=>FFIL[k]).length+(FFIL.tipo?1:0);
   const aviso=S.furgoErr==="sintabla"?`<p class="notice">Falta un pasito en la base de datos para guardar sitios de furgo. Sonia: mira el último mensaje de Claude.</p>`:S.furgoErr==="offline"?`<p class="notice">Sin conexión: ves lo último que se cargó.</p>`:"";
-  v.innerHTML=`${aviso}<section class="hero van-hero"><h2>Sitios para dormir 🚐</h2><p>Guarda dónde habéis pasado la noche con la furgo, con fotos, servicios y avisos.</p>
-    <button class="btn orange" data-fnew style="position:relative;z-index:1">＋ Añadir sitio</button></section>
+  v.innerHTML=`${aviso}<section class="hero van-hero"><h2>Sitios para dormir 🚐</h2><p>Guarda dónde habéis pasado la noche con la furgo (sitios libres, áreas y campings), con fotos, servicios y avisos.</p>
+    <div class="btns" style="position:relative;z-index:1;gap:8px"><button class="btn orange" data-fnew>＋ Añadir sitio</button><button class="btn" data-fcamp>🏕️ Añadir camping</button></div></section>
     <div class="filtros">
       <div class="chips fchips">${FFIL_CHIPS.map(([k,t])=>`<button type="button" class="chip" data-ff="${k}" aria-pressed="${!!FFIL[k]}">${t}</button>`).join("")}</div>
       <div class="frow"><select id="fftipo" aria-label="Tipo de sitio"><option value="">Tipo: todos</option>${FURGO_TIPOS.map(t=>`<option${FFIL.tipo===t?" selected":""}>${t}</option>`).join("")}</select>
@@ -84,6 +84,7 @@ function renderFurgo(v){
     ${mine.length?`<div class="list">${mine.map(r=>furgoCard(r,false)).join("")}</div>`:mineAll.length?`<p class="h">Ninguno de tus sitios cumple los filtros.</p>`:`<div class="empty"><div class="ill">🌙</div><h2>Aún no has guardado ningún sitio</h2><p>La próxima vez que paréis a dormir, pulsa "Añadir sitio": la ubicación se coge sola.</p></div>`}`:""}
     ${FFIL.quien!=="mios"&&S.furgoGroup.length?`<div class="section-title"><h2>Del grupo</h2><span>${grp.length}</span></div>${grp.length?`<div class="list">${grp.map(r=>furgoCard(r,true)).join("")}</div>`:`<p class="h">Ninguno cumple los filtros.</p>`}`:""}`;
   v.querySelectorAll("[data-fnew]").forEach(b=>b.onclick=()=>openFurgoForm());
+  v.querySelectorAll("[data-fcamp]").forEach(b=>b.onclick=()=>openFurgoForm({id:uuid(),nombre:"",tipo:"Camping",fecha:new Date().toISOString(),lat:null,lon:null,valoracion:0,detalles:[],notas:"",compartir:false,foto:null,fotos:[],extra:{},_nuevo:true}));
   v.querySelectorAll("[data-fopen]").forEach(b=>b.onclick=()=>openFurgo(b.dataset.fopen,b.dataset.g==="1"));
   const guarda=()=>{LS.set("furgo_filtros",FFIL);renderFurgo(v);};
   v.querySelectorAll("[data-ff]").forEach(b=>b.onclick=()=>{const k=b.dataset.ff;FFIL[k]=k==="estrellas"?(FFIL[k]?0:4):!FFIL[k];guarda();});
@@ -106,7 +107,7 @@ function openFurgo(id,g){
   sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>← Volver</button><h2>${esc(r.nombre)}</h2></div></header>
   <div class="wrap det">
     ${fotos.length?`<div class="gallery">${fotos.map((u,i)=>`<img src="${esc(u)}" alt="Foto ${i+1} de ${esc(r.nombre)}" loading="lazy">`).join("")}</div>`:""}
-    ${g?`<div><span class="who"><span class="avatar">${initials(r.autor)}</span>Compartido por ${esc(r.autor||"alguien del grupo")}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="fsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?"Lo ven los del grupo":"Solo lo ves tú"}</span></span></div>`}
+    ${g?`<div><span class="who"><span class="avatar">${initials(r.autor)}</span>Compartido por ${esc(r.autor||"alguien del grupo")}${typeof subsDe==="function"&&subsDe(r).length?" · solo con "+esc(subsTexto(subsDe(r))):""}</span></div>`:r._pend?'<div><span class="tag warn">Pendiente de subir</span></div>':`<div class="switch" role="switch" tabindex="0" id="fsw" aria-checked="${!!r.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${r.compartir?"Lo ven los del grupo":"Solo lo ves tú"}</span></span></div>`}
     ${r.lat!=null?`<a class="btn orange" href="${llevame(r.lat,r.lon)}" target="_blank" rel="noopener">🧭 Llévame (Google Maps)</a>`:""}
     ${r.lat!=null?botonTiempo(r.lat,r.lon,r.nombre,""):""}
     ${e.avisos.length?`<div class="permiso rojo"><b>⚠️ Avisos</b><br>${esc(e.avisos.join(" · "))}</div>`:""}
@@ -131,6 +132,7 @@ function openFurgo(id,g){
   if(g||r._pend){if(!g&&r._pend){const ed=sh.querySelector("[data-fedit]");if(ed)ed.onclick=()=>openFurgoForm(r);bindFurgoDel(sh,r);}return;}
   const sw=sh.querySelector("#fsw");const tg=async()=>{try{if(!navigator.onLine)throw new Error("network");const {error}=await S.sb.from("pernoctas").update({compartir:!r.compartir}).eq("id",r.id);if(error)throw error;r.compartir=!r.compartir;LS.set("cache_furgo",S.furgo);toast(r.compartir?"Compartido con el grupo":"Ya no se comparte");openFurgo(id,g);}catch(er){toast(isNetErr(er)?"Sin conexión: prueba cuando tengas cobertura.":"No se pudo cambiar.");}};
   sw.onclick=tg;sw.onkeydown=ev=>{if(ev.key===" "||ev.key==="Enter"){ev.preventDefault();tg();}};
+  if(typeof subsFicha==="function"){const sf=subsFicha(r,ids=>subsGuardaExtra("pernoctas",r,ids));if(sf)sw.after(sf);}
   sh.querySelector("[data-fedit]").onclick=()=>openFurgoForm(r);
   sh.querySelector("#visadd").onclick=()=>visitaForm(r);
   bindFurgoDel(sh,r);
@@ -174,12 +176,12 @@ function openFurgoForm(rec){
   // Fotos: las ya subidas (rutas) y las nuevas (imágenes en el móvil)
   G._fotos=rec&&rec._pend?(rec._local?[{data:rec._local}]:[]):fotosDe(G).map(p=>({path:p}));G._borrar=[];
   drawFurgoForm();
-  if(!ed)furgoGPS();
+  if(!G._edit)furgoGPS();
 }
 function drawFurgoForm(){
   const sh=$("#sheet");const x=G._x;
   const thumbs=G._fotos.map((f,i)=>{const u=f.data||fotoUrl(f.path);return `<div class="thumb">${u?`<img src="${esc(u)}" alt="Foto ${i+1}">`:"📷"}<button type="button" data-rmf="${i}" aria-label="Quitar foto">✕</button>${i===0?'<span>Portada</span>':""}</div>`;}).join("");
-  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><h2>${G._edit?"Editar sitio":"Nuevo sitio para dormir"}</h2></div></header>
+  sh.innerHTML=`<header><div class="wrap"><button class="btn ghost" data-close>Cancelar</button><h2>${G._edit?"Editar sitio":G.tipo==="Camping"?"Nuevo camping":"Nuevo sitio para dormir"}</h2></div></header>
   <form class="wrap" id="ffrm" novalidate>
     <fieldset><legend data-i="📷">Fotos</legend>
       ${thumbs?`<div class="thumbs">${thumbs}</div>`:'<div class="photo"><div class="prev">Sin fotos todavía</div></div>'}
@@ -214,6 +216,7 @@ function drawFurgoForm(){
     </fieldset>
     <fieldset><legend data-i="👥">Grupo</legend>
       <div class="switch" role="switch" tabindex="0" id="fsw2" aria-checked="${!!G.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${G.compartir?"Lo verán los del grupo con tu nombre":"Solo lo ves tú"}</span></span></div>
+      ${G.compartir&&typeof subsPicker==="function"?subsPicker("ffsg",(G._x||{}).grupos):""}
     </fieldset>
     <p id="fferr" class="err" aria-live="polite"></p>
   </form>
@@ -249,6 +252,7 @@ function collectFurgo(){
   const x=G._x;x.precio=chipVal("fprecio")||"";x.precioEur=x.precio==="De pago"?$("#feur").value.trim():"";
   x.acceso=(chipVal("facc")||[]).join(", ");x.suelo=(chipVal("fsue")||[]).join(", ");x.tamano=chipVal("ftam")||"";x.visible=chipVal("fvis")||"";x.ruido=chipVal("fruido")||"";
   x.servicios=chipVal("fserv")||[];x.avisos=chipVal("favis")||[];
+  const sg=typeof subsLeer==="function"?subsLeer("ffsg"):undefined;if(sg!==undefined)x.grupos=sg;
 }
 let savingF=false;
 async function saveFurgo(){

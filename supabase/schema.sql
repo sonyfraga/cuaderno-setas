@@ -1,4 +1,5 @@
 -- Cuaderno de Setas: base de datos (pegar entero en Supabase > SQL Editor > Run)
+-- OJO: si vuelves a ejecutar este archivo, ejecuta DESPUÉS también subgrupos.sql (es el último y manda sobre este).
 -- Se puede ejecutar más de una vez sin romper nada.
 
 -- ---------- Miembros del grupo ----------

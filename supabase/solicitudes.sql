@@ -1,4 +1,5 @@
 -- Cuaderno de Setas · "Quieren entrar" (aceptar a quien se registra), "Me han dicho que sale / que no sale" y varias fotos por hallazgo.
+-- OJO: si vuelves a ejecutar este archivo, ejecuta DESPUÉS también subgrupos.sql (es el último y manda sobre este).
 -- Pegar entero en Supabase > SQL Editor > Run. Se puede ejecutar más de una vez.
 
 create table if not exists public.solicitudes (
