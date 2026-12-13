@@ -384,7 +384,8 @@ function actualizar(dt) {
   if (!congelados) monstruos.forEach(m => {
     m.para = Math.max(0, m.para - dt);
     m.fase += dt * 3;
-    if (m.para > 0) return;
+    if (m.para > 0) { m.mano = null; return; }
+    if (manoLarga(m, dt, enReto)) return;
     m.pensar -= dt;
     if (m.pensar <= 0) {
       m.pensar = .3;
@@ -553,6 +554,54 @@ function dibujarTarta(x, y, s, sabor, giro) {
   if (sabor === "fresa") { ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.moveTo(s * .14, -s * .34); ctx.quadraticCurveTo(s * .25, -s * .62, s * .36, -s * .34); ctx.quadraticCurveTo(s * .25, -s * .3, s * .14, -s * .34); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#16a34a"; ctx.fillRect(s * .21, -s * .4, s * .08, s * .05); }
   else { ctx.fillStyle = "#3b1d0a"; ctx.beginPath(); ctx.arc(s * .25, -s * .38, s * .07, 0, 7); ctx.fill(); ctx.stroke(); }
   ctx.restore();
+}
+// ---- la sombra con cabeza de cubo también estira el brazo para pillar desde lejos (avisa antes y a veces falla) ----
+function manoLarga(m, dt, enReto) {
+  if (aspecto(m.cara).cabeza !== "cubo") return false;
+  m.manoCd = Math.max(0, (m.manoCd || 0) - dt);
+  const mn = m.mano;
+  if (mn) {
+    mn.t += dt;
+    if (mn.fase === "carga") {          // se prepara: tiembla y sale un «!» (casi 1 segundo para escapar)
+      if (mn.t > .9) { mn.fase = "sale"; mn.t = 0; mn.lado = Math.sign(mn.px - m.x) || m.dir || 1; }
+    } else if (mn.fase === "sale") {    // el brazo vuela hasta donde estaba la víctima
+      if (mn.t > .25) {
+        const o = mn.obj, cerca = dist(o, { x: mn.px, y: mn.py }) < .9;
+        const libre = o === heroe ? !(enReto || o.invul > 0 || o.efectos.inv > 0) : !(o.fuera || o.invul > 0);
+        if (cerca && libre && Math.random() < .65) { mn.fase = "tira"; mn.t = 0; if (o === heroe) { SON.golpe(); avisar(`🫳 ¡${m.nombre} te ha cogido con su brazo largo!`, 1500); } }
+        else { mn.fase = "vuelve"; mn.t = 0; if (o === heroe) avisar(`😅 ¡${m.nombre} ha fallado!`, 1200); }
+      }
+    } else if (mn.fase === "tira") {    // te arrastra hacia él
+      const o = mn.obj, dx = m.x - o.x, dy = m.y - o.y, l = Math.hypot(dx, dy);
+      if (l > .6) { const v = Math.min(l - .6, 7 * dt); o.x += dx / l * v; o.y += dy / l * v; o.meta = null; o.paso = null; mn.px = o.x; mn.py = o.y; }
+      if (l <= .6 || mn.t > 1.5) { m.mano = null; return false; }
+    } else if (mn.t > .3) { m.mano = null; }
+    return true;
+  }
+  if (m.manoCd > 0 || !m.presa) return false;
+  const o = m.presa, d = dist(m, o);
+  if (d < 2.2 || d > 6 || !lineaLibre(m, o)) return false;
+  m.mano = { fase: "carga", t: 0, obj: o, px: o.x, py: o.y, lado: Math.sign(o.x - m.x) || 1 };
+  m.manoCd = 7 + Math.random() * 3;
+  if (o === heroe) { SON.alarma(); avisar(`⚠️ ¡Cuidado! ${m.nombre} va a estirar el brazo. ¡Apártate!`, 1300); }
+  return true;
+}
+function dibujarManoMala(x, y, s, m, t) {
+  const mn = m.mano;
+  if (mn.fase === "carga") {
+    ctx.fillStyle = "#facc15"; ctx.strokeStyle = "#7f1d1d"; ctx.lineWidth = 3; ctx.font = `bold ${s * .45}px sans-serif`; ctx.textAlign = "center";
+    const yy = y - s * 1.05 + Math.sin(t * 20) * 2; ctx.strokeText("!", x, yy); ctx.fillText("!", x, yy);
+    return;
+  }
+  // brazo largo desde el hombro hasta la víctima (o hasta donde estaba)
+  const l = mn.lado, k = mn.fase === "sale" ? Math.min(1, mn.t / .25) : mn.fase === "vuelve" ? Math.max(0, 1 - mn.t / .3) : 1;
+  const x1 = x + l * s * .08, y1 = y + s * .08;
+  const xo = x + (mn.px - m.x) * TS, yo = y + (mn.py - m.y) * TS + s * .05;
+  const x2 = x1 + (xo - x1) * k, y2 = y1 + (yo - y1) * k;
+  fideo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2 - s * .25, x2, y2, s * 1.1, aspecto(m.cara).cPat);
+  ctx.strokeStyle = "#111114"; ctx.lineWidth = s * .03; ctx.lineCap = "round";
+  ctx.beginPath(); for (let i = -1; i <= 1; i++) { ctx.moveTo(x2, y2); ctx.lineTo(x2 + l * s * .07, y2 + i * s * .06); } ctx.stroke();
+  ctx.fillStyle = "#111114"; ctx.beginPath(); ctx.arc(x2, y2, s * .05, 0, 7); ctx.fill();
 }
 function vibrar(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
@@ -1175,7 +1224,8 @@ function dibujarMonstruo(x, y, s0, m, t) {
   sombra(x, y, s);
   const mira = m.presa ? Math.atan2(m.presa.y - m.y, m.presa.x - m.x) : Math.sin(t) * .5;
   if (m.alto) { ctx.fillStyle = "rgba(20,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x, y - s * .2, s * .45, s * .6, 0, 0, 7); ctx.fill(); }
-  dibujarJuguete(x, y, s, { tipo: m.cara, fase: m.fase * 2, dir: m.dir }, t, true, { alto: m.alto || 0, negro: !!m.alto, garras: !!m.garras, enfado, mira });
+  if (m.mano) dibujarManoMala(x, y, s, m, t);
+  dibujarJuguete(x, y, s, { tipo: m.cara, fase: m.fase * 2, dir: m.dir, brazo: m.mano && m.mano.fase !== "carga" ? m.mano : null }, t, true, { alto: m.alto || 0, negro: !!m.alto, garras: !!m.garras, enfado, mira });
   if (m.para > 0) { ctx.font = `bold ${s * .3}px sans-serif`; ctx.textAlign = "center"; ctx.fillText("😵", x, y - s * (.9 + (m.alto || 0))); }
 }
 function ojosEnLaOscuridad(x, y, s0, m) {
