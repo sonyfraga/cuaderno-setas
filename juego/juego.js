@@ -211,7 +211,6 @@ function elegirCompis() {
 function empezarPiso() {
   const inicio = generarPiso();
   heroe.x = ascensor.x; heroe.y = ascensor.y + .15; heroe.invul = 0;
-  heroe.vidas = Math.max(3, heroe.vidas);
   if (!compis || compis.includes(heroe.tipo)) elegirCompis();
   amigos = compis.map(tipo => ({ tipo, nombre: nombreDe(tipo) })).map((a, i) => ({ ...a, x: ascensor.x + [-1, 1, 0][i], y: ascensor.y + [1, 1, 1.8][i], vidas: 3, invul: 0, fuera: false, meta: null, paso: null, pensar: 0, dir: 1, fase: Math.random() * 6 }));
   amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y + .5; } });
