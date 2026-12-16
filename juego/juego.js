@@ -1432,6 +1432,17 @@ const CABEZAS_EXTRA = {
     ctx.lineWidth = s * .012; [-1, 1].forEach(l => [0, 1].forEach(k => { ctx.beginPath(); ctx.moveTo(x + l * s * .14, y + s * (.1 + k * .04)); ctx.lineTo(x + l * s * .3, y + s * (.08 + k * .07)); ctx.stroke(); })); ctx.lineWidth = s * .03;
     return [y - s * .04, y + s * .1, .11];
   }],
+  dardo: ["Dardo", "#ef4444", (C, x, y, s) => {
+    // dardo de pie con la punta hacia arriba: punta, cuerpo con la cara y aletas abajo
+    _p(x, y, s, [[-.04, .18], [-.22, .3], [-.22, .37], [-.04, .31]], tono(C, .25)); _p(x, y, s, [[.04, .18], [.22, .3], [.22, .37], [.04, .31]], tono(C, .25));
+    ctx.fillStyle = "#9ca3af"; ctx.fillRect(x - s * .03, y + s * .14, s * .06, s * .2); ctx.strokeRect(x - s * .03, y + s * .14, s * .06, s * .2);
+    _p(x, y, s, [[-.035, -.34], [0, -.56], [.035, -.34]], "#cbd5e1");
+    const cuerpo = () => { ctx.beginPath(); ctx.moveTo(x - s * .05, y - s * .34); ctx.quadraticCurveTo(x - s * .24, y - s * .26, x - s * .22, y - s * .02); ctx.quadraticCurveTo(x - s * .2, y + s * .14, x, y + s * .18); ctx.quadraticCurveTo(x + s * .2, y + s * .14, x + s * .22, y - s * .02); ctx.quadraticCurveTo(x + s * .24, y - s * .26, x + s * .05, y - s * .34); ctx.closePath(); };
+    ctx.fillStyle = C; cuerpo(); ctx.fill(); ctx.save(); ctx.clip();
+    ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = s * .02; [-.22, .1].forEach(b => { ctx.beginPath(); ctx.moveTo(x - s * .3, y + s * b); ctx.lineTo(x + s * .3, y + s * b); ctx.stroke(); });
+    ctx.restore(); ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03; cuerpo(); ctx.stroke();
+    return [y - s * .1, y + s * .03, .085];
+  }],
   gatopapel: ["Gato de papel", "#fde68a", (C, x, y, s) => {
     _p(x, y, s, [[-.3, -.14], [-.3, -.42], [-.1, -.24]], tono(C, -.15)); _p(x, y, s, [[.3, -.14], [.3, -.42], [.1, -.24]], tono(C, -.15));
     const hx = []; for (let i = 0; i < 6; i++) { const g = i * Math.PI / 3; hx.push([Math.cos(g) * .34, Math.sin(g) * .3]); } _p(x, y, s, hx, C);
