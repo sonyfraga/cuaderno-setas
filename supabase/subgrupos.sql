@@ -23,11 +23,11 @@ alter table public.subgrupos enable row level security;
 alter table public.subgrupo_miembros enable row level security;
 revoke all on public.subgrupos, public.subgrupo_miembros from anon, authenticated;
 
--- ¿Puedo ver algo compartido con estos subgrupos? (vacío = todo el grupo)
+-- ¿Puedo ver algo compartido con estos subgrupos? (vacío = todo el grupo; la administradora lo ve todo)
 create or replace function public.puede_ver(p_grupos jsonb) returns boolean
 language sql stable security definer set search_path = public as $$
   select public.es_miembro() and (
-    p_grupos is null or jsonb_typeof(p_grupos) <> 'array' or jsonb_array_length(p_grupos) = 0
+    public.es_admin() or p_grupos is null or jsonb_typeof(p_grupos) <> 'array' or jsonb_array_length(p_grupos) = 0
     or exists (select 1 from public.subgrupo_miembros sm
                where sm.email = public.mi_email() and p_grupos ? sm.subgrupo_id::text))
 $$;
@@ -62,7 +62,8 @@ begin
   end if;
   delete from public.subgrupo_miembros where subgrupo_id = v;
   insert into public.subgrupo_miembros(subgrupo_id, email)
-  select v, m.email from public.miembros m where m.email = any(select lower(e) from unnest(coalesce(p_emails,'{}')) e)
+  select v, m.email from public.miembros m
+  where m.es_admin or m.email = any(select lower(e) from unnest(coalesce(p_emails,'{}')) e)  -- la administradora está en todos
   on conflict do nothing;
   return v;
 end $$;
@@ -88,6 +89,11 @@ begin
   on conflict do nothing;
 end $$;
 grant execute on function public.subgrupos_de(text, uuid[]) to authenticated;
+
+-- La administradora está en todos los subgrupos (también en los que ya existían)
+insert into public.subgrupo_miembros(subgrupo_id, email)
+select s.id, m.email from public.subgrupos s, public.miembros m where m.es_admin
+on conflict do nothing;
 
 -- ---------- Con quién se comparte cada cosa ----------
 -- Hallazgos y sitios de furgo: se guarda en extra.grupos. «Me han dicho» y posiciones: columna grupos.

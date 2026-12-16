@@ -810,6 +810,7 @@ function openForm(rec){
   if(!S.miembro){toast("Entra primero en tu cuenta");return;}
   const editing=!!rec;
   F=rec?JSON.parse(JSON.stringify(rec)):{id:uuid(),fecha:localISO(new Date()),especie:"",cantidad:null,unidad:"kg",terreno:"",arboles:[],altitud:null,orientacion:"",suelo:"",estado:"",notas:"",zona:"",lat:null,lon:null,precision_m:null,tiempo:null,compartir:false,sitio:"exacto",foto:null};
+  F._sgElegido=!!(rec&&rec.compartir); // al compartir algo nuevo hay que elegir con quién
   F._fechaLocal=rec?localISO(new Date(rec.fecha)):F.fecha;F._altManual=!!(rec&&rec.altitud!=null);if(rec){F._man_terreno=!!rec.terreno;F._man_arboles=!!(rec.arboles&&rec.arboles.length);F._man_suelo=!!rec.suelo;}F._oriManual=!!(rec&&rec.orientacion);F._edit=editing;{const ms=mediaReg(rec),pd=rec&&rec._pend?rec:{};const pf=(pd._localsD||[]),pv=(pd._vfechas||{});
     F._fotos=[...ms.filter(m=>m.t==="f").map(m=>({path:m.p,d:m.d})),...(pd._locals||[]).map((x,i)=>({data:x,d:pf[i]||Date.now()+i}))].sort(porFecha);
     F._videos=[...ms.filter(m=>m.t==="v").map(m=>({path:m.p,d:m.d})),...(pd._vkeys||[]).map((k,i)=>({key:k,d:pv[k]||Date.now()+50+i}))].sort(porFecha);}F._borrar=[];F._wxKey="";
@@ -870,7 +871,7 @@ function drawForm(){
       <div class="switch" role="switch" tabindex="0" id="sw" aria-checked="${!!F.compartir}"><span class="k"></span><span class="tx"><b>Compartir con el grupo</b><span>${F.compartir?"Lo verán los del grupo con tu nombre":"Solo lo ves tú"}</span></span></div>
       <div ${F.compartir?"":"hidden"}><span class="fieldlabel">Qué ubicación enseñar</span>
       ${chipGroup("sitio",["Punto exacto","Solo la zona (unos 10 km)"],F.sitio==="zona"?"Solo la zona (unos 10 km)":"Punto exacto")}
-      ${typeof subsPicker==="function"?subsPicker("fsg",(F.extra||{}).grupos):""}</div>
+      ${typeof subsPicker==="function"?subsPicker("fsg",((F.extra||{}).grupos||[]).length?F.extra.grupos:(F._sgElegido?[]:null)):""}</div>
     </fieldset>
     <p id="ferr" class="err" aria-live="polite"></p>
   </form>
@@ -986,7 +987,7 @@ function collect(){
   F.cantidad=num($("#cantidad").value);F.unidad=$("#unidad").value;F.altitud=num($("#altitud").value);F.orientacion=$("#orientacion").value;
   const txt=v=>(v||[]).join(", ");F.terreno=txt(chipVal("terreno"));F.arboles=chipVal("arboles");F.suelo=txt(chipVal("suelo"));F.estado=txt(chipVal("estado"));F.sanidad=chipVal("sanidad");F.gente=chipVal("gente");F.zona=$("#zona").value.trim();
   const s=chipVal("sitio");if(s!==undefined)F.sitio=s.startsWith("Solo")?"zona":"exacto";
-  const sg=typeof subsLeer==="function"?subsLeer("fsg"):undefined;if(sg!==undefined){F.extra={...(F.extra||{})};if(sg.length)F.extra.grupos=sg;else delete F.extra.grupos;}
+  const sg=typeof subsLeer==="function"?subsLeer("fsg"):undefined;if(sg!==undefined){F._sgElegido=sg!==null;F.extra={...(F.extra||{})};if(sg&&sg.length)F.extra.grupos=sg;else delete F.extra.grupos;}
 }
 function buildRec(){
   return {id:F.id,user_id:S.me,fecha:new Date(F._fechaLocal).toISOString(),especie:F.especie,cantidad:F.cantidad,unidad:F.unidad,terreno:F.terreno||null,
@@ -998,6 +999,7 @@ let saving=false;
 async function save(){
   if(saving)return;collect();const err=$("#ferr");err.textContent="";
   if(!F.especie){err.textContent="Elige la especie para poder guardar.";$("#spg").scrollIntoView({behavior:"smooth",block:"center"});return;}
+  if(F.compartir&&!F._sgElegido&&document.querySelector('[data-sgp="fsg"]')){err.textContent="Elige con quién lo compartes: todo el grupo o un subgrupo.";$('[data-sgp="fsg"]').scrollIntoView({behavior:"smooth",block:"center"});return;}
   if(F.compartir&&F.sitio==="zona"&&!F.zona){err.textContent="Escribe la zona para compartir solo la zona.";$("#zona").focus();return;}
   saving=true;const btn=$("#save");btn.disabled=true;btn.textContent="Guardando…";
   if(F.lat!=null&&(!F.tiempo||F.tiempo.pendiente)&&navigator.onLine){try{F.tiempo=await fetchTiempo(F.lat,F.lon,F._fechaLocal);}catch(e){}}
