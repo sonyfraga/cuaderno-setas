@@ -1212,15 +1212,16 @@ const CABEZAS_EXTRA = {
     ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03; return [y - s * .03, y + s * .1, .1];
   }],
   jeringuilla: ["Jeringuilla", "#38bdf8", (C, x, y, s) => {
-    ctx.fillStyle = "#94a3b8"; ctx.fillRect(x - s * .48, y - s * .03, s * .14, s * .06); ctx.strokeRect(x - s * .48, y - s * .03, s * .14, s * .06);
-    ctx.fillStyle = "#cbd5e1"; rrect(x - s * .53, y - s * .14, s * .06, s * .28, s * .02); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#f1f5f9"; rrect(x - s * .34, y - s * .19, s * .6, s * .38, s * .08); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = C; ctx.globalAlpha = .55; rrect(x - s * .1, y - s * .16, s * .33, s * .32, s * .06); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.fillStyle = "#94a3b8"; rrect(x - s * .38, y - s * .23, s * .05, s * .46, s * .02); ctx.fill(); ctx.stroke();
-    ctx.lineWidth = s * .015; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(x - s * .22 + i * s * .08, y - s * .19); ctx.lineTo(x - s * .22 + i * s * .08, y - s * (i % 2 ? .14 : .11)); ctx.stroke(); }
-    ctx.lineWidth = s * .03; ctx.fillStyle = "#cbd5e1"; ctx.beginPath(); ctx.moveTo(x + s * .26, y - s * .08); ctx.lineTo(x + s * .34, y - s * .04); ctx.lineTo(x + s * .34, y + s * .04); ctx.lineTo(x + s * .26, y + s * .08); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = "#64748b"; ctx.lineWidth = s * .015; ctx.beginPath(); ctx.moveTo(x + s * .34, y); ctx.lineTo(x + s * .5, y); ctx.stroke();
-    ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03; return [y - s * .03, y + s * .09, .09, x];
+    // de pie, con el pincho hacia arriba y sin la parte de apretar
+    ctx.strokeStyle = "#64748b"; ctx.lineWidth = s * .018; ctx.beginPath(); ctx.moveTo(x, y - s * .36); ctx.lineTo(x, y - s * .56); ctx.stroke();
+    ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03;
+    ctx.fillStyle = "#cbd5e1"; ctx.beginPath(); ctx.moveTo(x - s * .08, y - s * .27); ctx.lineTo(x - s * .04, y - s * .37); ctx.lineTo(x + s * .04, y - s * .37); ctx.lineTo(x + s * .08, y - s * .27); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f1f5f9"; rrect(x - s * .23, y - s * .29, s * .46, s * .6, s * .09); ctx.fill(); ctx.stroke();
+    ctx.save(); rrect(x - s * .23, y - s * .29, s * .46, s * .6, s * .09); ctx.clip();
+    ctx.fillStyle = C; ctx.globalAlpha = .55; ctx.fillRect(x - s * .25, y - s * .02, s * .5, s * .35); ctx.globalAlpha = 1; ctx.restore();
+    ctx.lineWidth = s * .015; for (let i = 0; i < 6; i++) { const ly = y - s * .2 + i * s * .08; ctx.beginPath(); ctx.moveTo(x + s * .23, ly); ctx.lineTo(x + s * (i % 2 ? .17 : .13), ly); ctx.stroke(); }
+    ctx.lineWidth = s * .03;
+    return [y - s * .1, y + s * .05, .09, x - s * .03];
   }],
   reloj: ["Reloj", "#92400e", (C, x, y, s, t) => {
     ctx.fillStyle = C; rrect(x - s * .14, y - s * .5, s * .28, s * .25, s * .04); ctx.fill(); ctx.stroke(); rrect(x - s * .14, y + s * .25, s * .28, s * .22, s * .04); ctx.fill(); ctx.stroke();
