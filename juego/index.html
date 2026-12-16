@@ -23,7 +23,11 @@ h1 .l{color:#fde047}
 .boton.gris{background:#c7d2fe;box-shadow:0 6px 0 #4338ca}
 .nombre{font:inherit;font-size:24px;padding:10px 16px;border-radius:14px;border:3px solid #a5b4fc;text-align:center;width:min(320px,80vw);margin:6px;user-select:text;-webkit-user-select:text}
 #heroe{width:min(150px,22vh);height:min(150px,22vh)}
-#elegir{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:4px}
+#elegir{display:flex;gap:10px;flex-wrap:nowrap;margin-bottom:4px;flex:none;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;padding:4px 12px 2px;max-width:96vw}
+#elegir button{flex:none}
+#elegir::before,#elegir::after{content:"";margin:auto}
+#elegir .mas{font-size:min(40px,6vh);line-height:min(76px,12vh)}
+#elegir button.nuevo{background:rgba(34,197,94,.3);border:4px dashed #86efac;color:#fff}
 #elegir button{position:relative;width:min(84px,13vh);height:min(84px,13vh);border-radius:18px;border:4px solid transparent;background:rgba(255,255,255,.12);padding:0;cursor:pointer;margin-bottom:16px}
 #elegir .nom{position:absolute;left:-10px;right:-10px;bottom:-20px;font-size:14px;color:#e0e7ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #elegir button.sel .nom{color:#fde047;font-weight:bold}
@@ -112,7 +116,7 @@ h1 .l{color:#fde047}
   <div id="tVer">
     <canvas id="tLienzo" width="600" height="600"></canvas>
     <input id="tNombre" class="nombre" maxlength="14" placeholder="Nombre" style="width:min(300px,38vw)">
-    <div><button id="tListo" class="boton" style="font-size:22px;padding:10px 26px">✔ Listo</button><button id="tBorrar" class="boton gris" style="font-size:16px;padding:8px 14px">↺ Como al principio</button></div>
+    <div><button id="tListo" class="boton" style="font-size:22px;padding:10px 26px">✔ Listo</button><button id="tBorrar" class="boton gris" style="font-size:16px;padding:8px 14px">↺ Como al principio</button><button id="tQuitar" class="boton gris" style="font-size:16px;padding:8px 14px;display:none">🗑️ Quitar este muñeco</button></div>
   </div>
   <div id="tPanel"></div>
 </div>
@@ -176,8 +180,8 @@ h1 .l{color:#fde047}
 </div>
 <div id="girar">📱↻<br>Gira la tablet para jugar</div>
 
-<script src="preguntas.js?v=16"></script>
-<script src="juego.js?v=16"></script>
+<script src="preguntas.js?v=17"></script>
+<script src="juego.js?v=17"></script>
 <script>
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
