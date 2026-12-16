@@ -1223,12 +1223,16 @@ const CABEZAS_EXTRA = {
     ctx.lineWidth = s * .03;
     return [y - s * .1, y + s * .05, .09, x - s * .03];
   }],
-  reloj: ["Reloj", "#92400e", (C, x, y, s, t) => {
-    ctx.fillStyle = C; rrect(x - s * .14, y - s * .5, s * .28, s * .25, s * .04); ctx.fill(); ctx.stroke(); rrect(x - s * .14, y + s * .25, s * .28, s * .22, s * .04); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = tono(C, .3); [y - s * .43, y - s * .35, y + s * .33].forEach(hy => { ctx.beginPath(); ctx.arc(x, hy, s * .018, 0, 7); ctx.fill(); });
-    ctx.fillStyle = "#eab308"; ctx.fillRect(x + s * .3, y - s * .04, s * .06, s * .08); ctx.strokeRect(x + s * .3, y - s * .04, s * .06, s * .08);
-    _c(x, y, s * .31, "#eab308"); _c(x, y, s * .26, "#fffbeb");
-    ctx.fillStyle = "#1f2937"; for (let i = 0; i < 12; i++) { const g = i * Math.PI / 6, r1 = s * (i % 3 ? .23 : .21); ctx.fillRect(x + Math.cos(g) * r1 - s * .01, y + Math.sin(g) * r1 - s * .01, s * .02, s * .02); }
+  reloj: ["Reloj de bolsillo", "#eab308", (C, x, y, s, t) => {
+    // reloj antiguo de bolsillo: corona y anilla arriba y una cadena colgando
+    ctx.strokeStyle = "#a16207"; ctx.lineWidth = s * .02;
+    for (let k = 0; k <= 16; k++) { const u = k / 16, v = 1 - u, cx = x + s * (v * v * .06 + 2 * u * v * .5 + u * u * .36), cy = y + s * (v * v * -.43 + 2 * u * v * -.35 + u * u * .3); ctx.beginPath(); ctx.ellipse(cx, cy, s * .026, s * .016, k % 2 ? .9 : -.6, 0, 7); ctx.stroke(); }
+    ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03;
+    ctx.strokeStyle = C; ctx.lineWidth = s * .035; ctx.beginPath(); ctx.arc(x, y - s * .41, s * .06, 0, 7); ctx.stroke();
+    ctx.strokeStyle = "#1f2937"; ctx.lineWidth = s * .03;
+    ctx.fillStyle = tono(C, -.15); rrect(x - s * .05, y - s * .38, s * .1, s * .08, s * .02); ctx.fill(); ctx.stroke();
+    _c(x, y, s * .31, C); _c(x, y, s * .25, "#fffbeb");
+    ctx.fillStyle = "#1f2937"; for (let i = 0; i < 12; i++) { const g = i * Math.PI / 6, r1 = s * (i % 3 ? .22 : .2); ctx.fillRect(x + Math.cos(g) * r1 - s * .01, y + Math.sin(g) * r1 - s * .01, s * .02, s * .02); }
     const ah = t * .2 - Math.PI / 2, am = t * 2.4 - Math.PI / 2; ctx.lineCap = "round";
     ctx.lineWidth = s * .025; ctx.beginPath(); ctx.moveTo(x, y + s * .03); ctx.lineTo(x + Math.cos(ah) * s * .09, y + s * .03 + Math.sin(ah) * s * .09); ctx.stroke();
     ctx.strokeStyle = "#dc2626"; ctx.lineWidth = s * .014; ctx.beginPath(); ctx.moveTo(x, y + s * .03); ctx.lineTo(x + Math.cos(am) * s * .14, y + s * .03 + Math.sin(am) * s * .14); ctx.stroke();
@@ -1837,13 +1841,13 @@ function irPortada() {
   const cont = $("elegir"); cont.innerHTML = "";
   const minis = [];
   const etiquetas = {};
-  const ponCaja = () => { const tp = tiposValido(); $("nombre").value = nombres()[tp] || ""; $("nombre").placeholder = "Nombre de " + (PERSONAJES.find(p => p.tipo === tp) || { nombre: "" }).nombre; };
+  const ponCaja = () => { const tp = tiposValido(); $("bTaller").textContent = "✏️ Cambiar a " + nombreDe(tp); $("nombre").value = nombres()[tp] || ""; $("nombre").placeholder = "Nombre de " + (PERSONAJES.find(p => p.tipo === tp) || { nombre: "" }).nombre; };
   PERSONAJES.forEach(pj => {
     const b = document.createElement("button"); b.title = pj.nombre;
     const c = document.createElement("canvas"); c.width = c.height = 168; b.appendChild(c);
     const e = document.createElement("span"); e.className = "nom"; e.textContent = nombreDe(pj.tipo); b.appendChild(e); etiquetas[pj.tipo] = e;
     if (tiposValido() === pj.tipo) b.classList.add("sel");
-    b.onclick = () => { LS.set("tipo", pj.tipo); [...cont.children].forEach(x => x.classList.remove("sel")); b.classList.add("sel"); ponCaja(); };
+    b.onclick = () => { if (tiposValido() === pj.tipo) return abrirTaller(); LS.set("tipo", pj.tipo); [...cont.children].forEach(x => x.classList.remove("sel")); b.classList.add("sel"); ponCaja(); };
     cont.appendChild(b); minis.push([c, pj]);
   });
   if (PERSONAJES.length < MAX_MUNECOS) {
@@ -1857,7 +1861,7 @@ function irPortada() {
   const pintaMinis = () => { const viejo = ctx; minis.forEach(([c, pj]) => { ctx = c.getContext("2d"); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 168, 168); dibujarAmigo(84, 92, 120, { tipo: pj.tipo, andando: false, fase: 0, dir: 1 }, 1 + pj.nombre.length); }); ctx = viejo; };
   pintaMinis();
   ponCaja();
-  $("nombre").oninput = () => { const tp = tiposValido(); ponerNombre(tp, $("nombre").value); etiquetas[tp].textContent = nombreDe(tp); };
+  $("nombre").oninput = () => { const tp = tiposValido(); ponerNombre(tp, $("nombre").value); etiquetas[tp].textContent = nombreDe(tp); $("bTaller").textContent = "✏️ Cambiar a " + nombreDe(tp); };
   const hc = $("heroe"), hx = hc.getContext("2d");
   const miPinta = ++pintaId;
   const pinta = () => {
