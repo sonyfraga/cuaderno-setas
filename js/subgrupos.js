@@ -25,15 +25,17 @@ function subsTag(r){const ids=subsDe(r);return ids.length?`<span class="tag on">
 
 /* Selector «¿Con quién?»: todo el grupo o uno o varios subgrupos. Se lee con subsLeer(id). */
 function subsPicker(id,sel,titulo,persona){
-  if(!SUBS.lista.length)return "";sel=subsIds(sel);
-  return `<div class="subsp" data-sgp="${esc(id)}"><span class="fieldlabel">${esc(titulo||"¿Con quién?")}</span>
-    <div class="chips"><button type="button" class="chip" data-sg="" aria-pressed="${!sel.length}">${persona?"En ninguno":"👥 Todo el grupo"}</button>${SUBS.lista.map(g=>`<button type="button" class="chip" data-sg="${esc(g.id)}" aria-pressed="${sel.includes(g.id)}">${esc(g.nombre)}</button>`).join("")}</div>
-    ${persona?"":`<p class="h subsq">${esc(subsQuien(sel))}</p>`}</div>`;
+  if(!SUBS.lista.length)return "";const sinElegir=sel===null;sel=subsIds(sel);
+  return `<div class="subsp" data-sgp="${esc(id)}"><span class="fieldlabel">${esc(titulo||"¿Con quién lo compartes?")}</span>
+    <div class="chips"><button type="button" class="chip" data-sg="" aria-pressed="${!sinElegir&&!sel.length}">${persona?"En ninguno":"👥 Todo el grupo"}</button>${SUBS.lista.map(g=>`<button type="button" class="chip" data-sg="${esc(g.id)}" aria-pressed="${sel.includes(g.id)}">${esc(g.nombre)}</button>`).join("")}</div>
+    ${persona?"":`<p class="h subsq">${esc(sinElegir?"Toca a quién se lo enseñas.":subsQuien(sel))}</p>`}</div>`;
 }
-function subsQuien(ids){ids=subsIds(ids);if(!ids.length)return "Lo verán todos los del grupo.";
+function subsQuien(ids){if(ids===null)return "Toca a quién se lo enseñas.";ids=subsIds(ids);if(!ids.length)return "Lo verán todos los del grupo.";
   const p=new Set();ids.forEach(id=>{const g=subsPorId(id);if(g)subsNombresPersonas(g).forEach(n=>p.add(n));});
   return p.size?"Lo verán: "+[...p].join(", ")+".":"Solo lo verá quien esté en ese subgrupo.";}
+// undefined = no hay selector · null = aún no ha elegido · [] = todo el grupo · [ids] = esos subgrupos
 function subsLeer(id){const box=document.querySelector(`[data-sgp="${id}"]`);if(!box)return undefined;
+  if(!box.querySelector('[data-sg][aria-pressed="true"]'))return null;
   return [...box.querySelectorAll('[data-sg][aria-pressed="true"]')].map(b=>b.dataset.sg).filter(Boolean);}
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-sgp] [data-sg]");if(!b)return;const box=b.closest("[data-sgp]");
@@ -85,13 +87,13 @@ async function subsEditor(g){
     <b>${nuevo?"Nuevo subgrupo":"Cambiar «"+esc(g.nombre)+"»"}</b>
     <label class="f">Nombre<input id="sgnom" type="text" maxlength="40" value="${esc(g?g.nombre:"")}" placeholder="p. ej. Los del Pirineo"></label>
     <span class="fieldlabel">¿Quién está? <small class="h">(toca para meter o sacar)</small></span>
-    <div class="chips" id="sgpers">${ms.map(m=>`<button type="button" class="chip" data-em="${esc(m.email)}" aria-pressed="${dentro.has(m.email)}">${esc(m.nombre||m.email.split("@")[0])}${m.email===mi?" (tú)":""}</button>`).join("")}</div>
+    <div class="chips" id="sgpers">${ms.map(m=>`<button type="button" class="chip" data-em="${esc(m.email)}"${m.es_admin?' data-fijo="1"':""} aria-pressed="${m.es_admin||dentro.has(m.email)}">${esc(m.nombre||m.email.split("@")[0])}${m.email===mi?" (tú)":""}</button>`).join("")}</div>
     <p class="err" id="sgerr"></p>
     <div class="btns"><button class="btn primary" id="sgok">Guardar</button><button type="button" class="btn ghost" id="sgcan">Cancelar</button>${nuevo?"":`<button type="button" class="btn small danger" id="sgdel">Borrar subgrupo</button>`}</div>
-    ${nuevo?"":`<p class="h">Si lo borras, lo que se compartió solo con este subgrupo dejará de verlo el resto (su dueño sí lo sigue viendo).</p>`}
+    ${nuevo?"":`<p class="h">Si lo borras, lo que se compartió solo con este subgrupo dejará de verlo el resto (lo seguís viendo su dueño y tú).</p>`}
   </form>`;
   box.scrollIntoView({behavior:"smooth",block:"center"});
-  box.querySelector("#sgpers").onclick=e=>{const b=e.target.closest("[data-em]");if(b)b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true");};
+  box.querySelector("#sgpers").onclick=e=>{const b=e.target.closest("[data-em]");if(b&&b.dataset.fijo){toast("La administradora está siempre en todos los subgrupos");return;}if(b)b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true");};
   box.querySelector("#sgcan").onclick=()=>{box.innerHTML="";};
   box.querySelector("#sgform").onsubmit=async e=>{e.preventDefault();const err=box.querySelector("#sgerr");err.textContent="";
     const nom=box.querySelector("#sgnom").value.trim();if(!nom){err.textContent="Ponle un nombre para saber cuál es cuál.";return;}
