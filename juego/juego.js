@@ -215,7 +215,7 @@ function ponerAmigos(x, y) {
   amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y + .5; } });
 }
 function empezarPiso() {
-  modo = "normal"; puerta = null; malo = null;
+  modo = "normal"; puertas = []; malo = null;
   const inicio = generarPiso();
   heroe.x = ascensor.x; heroe.y = ascensor.y + .15; heroe.invul = 0;
   ponerAmigos(ascensor.x, ascensor.y);
@@ -240,30 +240,41 @@ function empezarPiso() {
 }
 
 // ---------- vestíbulo (al empezar) y modo malo (detrás de la puerta con llave) ----------
-let modo = "normal", puerta = null, malo = null;
-const tieneLlave = () => !!LS.get("llave", false) || LS.get("ganado", 0) > 0;
+let modo = "normal", puertas = [], malo = null;
+// puertas de premios: cada vez que se gana el piso 10 se abre una más (de una en una)
+const NUM_PUERTAS = 5;
+const PREMIOS_PUERTA = [
+  { icono: "😈", nombre: "Ser la sombra", entrar: () => empezarMalo() },
+  // los demás premios se irán añadiendo aquí
+];
+const puertasAbiertas = () => Math.min(NUM_PUERTAS, Math.max(LS.get("ganado", 0), LS.get("llave", false) ? 1 : 0));
+const tieneLlave = () => puertasAbiertas() > 0;
 const TEMA_VESTIBULO = { suelo: "#e9d5ff", suelo2: "#ddd6fe", pared: "#2e1065", frente: "#6d28d9" };
 const TEMA_MALO = { suelo: "#52525b", suelo2: "#3f3f46", pared: "#0a0a0a", frente: "#7f1d1d" };
 const MALO_BUENOS = 6, MALO_TIEMPO = 150;
 function empezarVestibulo() {
   modo = "vestibulo"; piso = 0; malo = null; examen = null;
   mapa = Array.from({ length: MH }, () => new Array(MW).fill(0));
-  const R = { x: 9, y: 7, w: 14, h: 6 };
+  const R = { x: 6, y: 7, w: 22, h: 6 };
   for (let j = R.y; j < R.y + R.h; j++) for (let i = R.x; i < R.x + R.w; i++) mapa[j][i] = 1;
   salas = [{ ...R, cx: R.x + 8, cy: R.y + 4 }];
-  ascensor = { x: R.x + 3.5, y: R.y + .5, abierto: true, tx: R.x + 3, ty: R.y };
-  puerta = { x: R.x + R.w - 3.5, y: R.y + .5, aviso: -99 };
+  ascensor = { x: R.x + 2.5, y: R.y + .5, abierto: true, tx: R.x + 2, ty: R.y };
+  const abiertas = puertasAbiertas(), vistas = LS.get("puertasVistas", 0);
+  puertas = Array.from({ length: NUM_PUERTAS }, (_, i) => ({ x: R.x + 6.5 + i * 3.4, y: R.y + .5, n: i + 1, aviso: -99, anim: null }));
+  // la puerta recién ganada se abre con animación al llegar al vestíbulo
+  const nueva = abiertas > vistas ? puertas[abiertas - 1] : null;
+  if (nueva) { nueva.anim = reloj + 1.2; LS.set("puertasVistas", abiertas); setTimeout(() => { if (modo === "vestibulo") { SON.premio(); avisar(`✨ ¡Se ha abierto la puerta del <b>PREMIO ${nueva.n}</b>! ✨`, 3000); } }, 1300); }
   pizarras = []; premiosSuelo = []; cintas = []; monstruos = []; tartas = []; tema = TEMA_VESTIBULO;
   apagon = { nivel: 0, activo: false };
-  heroe.x = R.x + R.w / 2; heroe.y = R.y + 2.6; heroe.invul = 0;
+  heroe.x = (nueva ? nueva.x : R.x + 6); heroe.y = R.y + 2.6; heroe.invul = 0;
   ponerAmigos(heroe.x, heroe.y);
   retosHechos = 0; inicioPiso = reloj;
-  avisar(tieneLlave()
-    ? "🏫 El vestíbulo<br>🛗 El ascensor te lleva a los pisos · 🚪 ¡Tienes la 🔑 llave! Abre la puerta para ser el malo 😈"
-    : "🏫 El vestíbulo<br>Entra en el 🛗 ascensor para empezar. La 🚪 puerta está cerrada con llave…", 3800);
+  if (!nueva) avisar(abiertas
+    ? "🏫 El vestíbulo<br>🛗 El ascensor te lleva a los pisos · 🚪 Las puertas abiertas tienen premios. ¡Cada vez que ganes el piso 10 se abre otra!"
+    : "🏫 El vestíbulo<br>Entra en el 🛗 ascensor para empezar. Las 🚪 puertas de premios se abren ganando el piso 10…", 3800);
 }
 function empezarMalo() {
-  modo = "malo"; puerta = null; examen = null;
+  modo = "malo"; puertas = []; examen = null;
   const pisoAntes = piso; piso = 6; generarPiso(); piso = pisoAntes;
   pizarras = []; premiosSuelo = []; cintas = []; monstruos = []; tartas = []; tema = TEMA_MALO; ascensor.oculto = true;
   apagon = { nivel: 0, activo: false };
@@ -293,17 +304,33 @@ function finMalo(gana) {
   $("bInicio").textContent = "Volver al vestíbulo 🏫"; $("bInicio").style.display = "inline-block";
   $("fin").classList.add("ver");
 }
-function dibujarPuerta(x, y, s, t) {
-  const llave = tieneLlave();
-  if (llave) { ctx.fillStyle = `rgba(168,85,247,${.3 + Math.sin(t * 4) * .15})`; ctx.beginPath(); ctx.arc(x, y, s * .9, 0, 7); ctx.fill(); }
+function dibujarPuerta(p, x, y, s, t) {
+  const abierta = p.n <= puertasAbiertas(), premio = PREMIOS_PUERTA[p.n - 1];
+  // k: 0 = cerrada, 1 = abierta del todo (con animación si se acaba de abrir)
+  let k = abierta ? 1 : 0;
+  if (p.anim !== null && abierta) k = Math.max(0, Math.min(1, (reloj - p.anim) / 1.6));
+  if (k > 0) { ctx.fillStyle = `rgba(168,85,247,${(.3 + Math.sin(t * 4) * .15) * k})`; ctx.beginPath(); ctx.arc(x, y, s * .9, 0, 7); ctx.fill(); }
   ctx.fillStyle = "#3b0764"; rrect(x - s * .5, y - s * .62, s, s * 1.07, s * .25); ctx.fill();
-  ctx.fillStyle = llave ? "#7f1d1d" : "#78350f"; rrect(x - s * .4, y - s * .5, s * .8, s * .9, s * .2); ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(x + i * s * .2, y - s * .45); ctx.lineTo(x + i * s * .2, y + s * .4); ctx.stroke(); }
-  ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(x + s * .27, y, s * .05, 0, 7); ctx.fill();
-  ctx.font = `${s * .38}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(llave ? "😈" : "🔒", x, y - s * .12); ctx.textBaseline = "alphabetic";
+  // dentro: luz de colores
+  const g = ctx.createRadialGradient(x, y, 0, x, y, s * .6); g.addColorStop(0, "#fde68a"); g.addColorStop(1, "#7c3aed");
+  ctx.fillStyle = g; rrect(x - s * .4, y - s * .5, s * .8, s * .9, s * .2); ctx.fill();
+  // la hoja de la puerta se va estrechando hacia la izquierda al abrirse
+  const an = s * .8 * (1 - k * .78);
+  ctx.fillStyle = abierta ? "#7f1d1d" : "#78350f"; rrect(x - s * .4, y - s * .5, an, s * .9, s * .2 * (an / (s * .8))); ctx.fill();
+  if (k < .5) {
+    ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2; for (let i = -1; i <= 1; i++) { const lx = x - s * .4 + an * (.5 + i * .25); ctx.beginPath(); ctx.moveTo(lx, y - s * .45); ctx.lineTo(lx, y + s * .4); ctx.stroke(); }
+    ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(x - s * .4 + an * .84, y, s * .05, 0, 7); ctx.fill();
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  if (k < 1) { // el candado salta y desaparece
+    ctx.globalAlpha = 1 - k; ctx.font = `${s * .38}px sans-serif`; ctx.fillText("🔒", x, y - s * .12 - k * s * .8); ctx.globalAlpha = 1;
+  }
+  if (k > 0) {
+    ctx.globalAlpha = k; ctx.font = `${s * .4}px sans-serif`; ctx.fillText(premio ? premio.icono : "🎁", x + s * .12, y - s * .08 + Math.sin(t * 3) * s * .04); ctx.globalAlpha = 1;
+    if (k < 1 || p.anim !== null && reloj - p.anim < 4) for (let i = 0; i < 6; i++) { const a = t * 2 + i * 1.05, r = s * (.6 + Math.sin(t * 5 + i) * .1); estrella(x + Math.cos(a) * r, y + Math.sin(a) * r * .8, s * .08, "#fde047", t * 3); }
+  }
   ctx.font = `bold ${s * .2}px sans-serif`; ctx.fillStyle = "#fff";
-  ctx.fillText(llave ? "🔑 ABRIR" : "CERRADA", x, y + s * .62);
+  ctx.fillText(`PREMIO ${p.n}`, x, y + s * .66); ctx.textBaseline = "alphabetic";
 }
 
 // ---------- controles ----------
@@ -413,9 +440,15 @@ function actualizar(dt) {
   cintas = cintas.filter(c => { if (dist(c, h) < .7) { const antes = dinero; dinero += c.valor; bip(1047, .08, "square", .06); bip(1319, .1, "square", .06, .08); avisar(`📼 ¡Una cinta! ${antes} + ${c.valor} = <b>${dinero}</b> 🪙`, 1600); return false; } return true; });
   // ascensor
   if (ascensor.abierto && !ascensor.oculto && !enReto && dist(h, ascensor) < .8) { subirAscensor(); return; }
-  if (puerta && !enReto && dist(h, puerta) < .9) {
-    if (tieneLlave()) { SON.ascensor(); return empezarMalo(); }
-    if (reloj - puerta.aviso > 3) { puerta.aviso = reloj; SON.mal(); avisar("🔒 La puerta está cerrada.<br>La 🔑 llave se consigue al ganar el piso 10.", 2600); }
+  const pt = !enReto && puertas.find(p => dist(h, p) < .9);
+  if (pt) {
+    const abiertas = puertasAbiertas(), premio = PREMIOS_PUERTA[pt.n - 1];
+    if (pt.n <= abiertas && premio && (pt.anim === null || reloj - pt.anim > 1.6)) { SON.ascensor(); return premio.entrar(); }
+    if (reloj - pt.aviso > 3) {
+      pt.aviso = reloj;
+      if (pt.n <= abiertas) { SON.premio(); avisar(`🎁 PREMIO ${pt.n}<br>¡Aquí habrá una sorpresa muy pronto!`, 2600); }
+      else { SON.mal(); const faltan = pt.n - abiertas; avisar(`🔒 La puerta del PREMIO ${pt.n} está cerrada.<br>${faltan === 1 ? "Se abre la próxima vez que ganes el piso 10. 🏆" : `Tienes que ganar el piso 10 ${faltan} veces más. 🏆`}`, 2800); }
+    }
   }
   if (modo === "malo") {
     amigos.forEach(a => {
@@ -1091,11 +1124,11 @@ function perder(m) {
   pedirRecord();
 }
 function ganar() {
-  const nuevaLlave = !tieneLlave(); LS.set("llave", true);
   estado = "fin"; estadoFin = "ganar"; LS.set("control", 1); $("bOtra").textContent = "Ir al vestíbulo 🔑"; $("bInicio").style.display = "none";
-  LS.set("piso", 1); LS.set("vidas", 3); LS.set("mejor", 10); LS.set("ganado", LS.get("ganado", 0) + 1);
+  LS.set("piso", 1); LS.set("vidas", 3); LS.set("mejor", 10); LS.set("ganado", Math.max(LS.get("ganado", 0), LS.get("llave", false) ? 1 : 0) + 1); LS.set("llave", true);
+  const nPuerta = puertasAbiertas();
   sumar(2000);
-  $("finTexto").innerHTML = `<h1>🏆 ¡HAS GANADO! 🏆</h1><div class="sub">¡${heroe.nombre} ha superado los 10 pisos y ha escapado de los Garabatos!<br>¡Eres un campeón de los retos! 🎉<br><br>🔑 <b>${nuevaLlave ? "¡Has conseguido la LLAVE!" : "¡Tienes la llave!"}</b> Ve al vestíbulo y abre la 🚪 puerta misteriosa: ¡allí TÚ serás el malo! 😈</div>`;
+  $("finTexto").innerHTML = `<h1>🏆 ¡HAS GANADO! 🏆</h1><div class="sub">¡${heroe.nombre} ha superado los 10 pisos y ha escapado de los Garabatos!<br>¡Eres un campeón de los retos! 🎉<br><br>🚪 <b>${LS.get("ganado", 0) <= NUM_PUERTAS ? `¡Se ha abierto la puerta del PREMIO ${nPuerta}!` : "¡Ya tienes todas las puertas abiertas!"}</b> Ve al vestíbulo a verla. ✨</div>`;
   $("fin").classList.add("ver"); mostrarBotones(false);
   pedirRecord();
   confeti = Array.from({ length: 160 }, () => ({ x: Math.random() * W, y: -Math.random() * H, v: 60 + Math.random() * 120, c: elegir(["#fde047", "#f472b6", "#60a5fa", "#4ade80", "#fb923c"]), r: Math.random() * 6 }));
@@ -1781,7 +1814,7 @@ function dibujar(t) {
   const cosas = [];
   pizarras.forEach(p => cosas.push([p.y, () => dibujarPizarra(sx(p.x), sy(p.y), TS, p, t)]));
   if (!ascensor.oculto) cosas.push([ascensor.y, () => dibujarAscensor(sx(ascensor.x), sy(ascensor.y), TS * 1.1, t)]);
-  if (puerta) cosas.push([puerta.y, () => dibujarPuerta(sx(puerta.x), sy(puerta.y), TS * 1.1, t)]);
+  puertas.forEach(p => cosas.push([p.y, () => dibujarPuerta(p, sx(p.x), sy(p.y), TS * 1.1, t)]));
   premiosSuelo.forEach(p => cosas.push([p.y, () => dibujarRegalo(sx(p.x), sy(p.y), TS, p, t)]));
   cintas.forEach(c => cosas.push([c.y, () => dibujarCinta(sx(c.x), sy(c.y), TS, c, t)]));
   amigos.forEach(a => cosas.push([a.y, () => { dibujarAmigo(sx(a.x), sy(a.y), TS * .95, a, t); etiqueta(a.nombre, sx(a.x), sy(a.y) - TS * .82, "#e0e7ff"); }]));
@@ -1842,7 +1875,7 @@ function dibujar(t) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   // flechas hacia retos y ascensor fuera de pantalla
   const objetivos = modo === "malo" ? amigos.filter(a => !a.fuera).map(a => [a, "#ef4444", "🏃"])
-    : modo === "vestibulo" ? [[ascensor, "#22c55e", "🛗"]].concat(tieneLlave() && puerta ? [[puerta, "#a855f7", "🚪"]] : [])
+    : modo === "vestibulo" ? [[ascensor, "#22c55e", "🛗"]].concat(puertas.filter(p => p.n <= puertasAbiertas()).map(p => [p, "#a855f7", "🚪"]))
     : ascensor.abierto ? [[ascensor, "#22c55e", "🛗"]] : pizarras.filter(p => !p.hecha).map(p => [p, ASIGNATURAS[p.asig].color, ASIGNATURAS[p.asig].icono]);
   objetivos.forEach(([o, c, ic]) => flecha(sx(o.x), sy(o.y), c, ic));
   // monstruo cerca fuera de pantalla: aviso rojo
