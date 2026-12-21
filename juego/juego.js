@@ -208,12 +208,17 @@ function elegirCompis() {
   const otros = PERSONAJES.filter(a => a.tipo !== heroe.tipo).sort(() => Math.random() - .5);
   compis = otros.slice(0, 3).map(a => a.tipo);
 }
+function nuevoAmigo(tipo, x, y) { return { tipo, nombre: nombreDe(tipo), x, y, vidas: 3, invul: 0, fuera: false, meta: null, paso: null, pensar: 0, dir: 1, fase: Math.random() * 6 }; }
+function ponerAmigos(x, y) {
+  if (!compis || compis.includes(heroe.tipo)) elegirCompis();
+  amigos = compis.map((tipo, i) => nuevoAmigo(tipo, x + [-1, 1, 0][i], y + [1, 1, 1.8][i]));
+  amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y + .5; } });
+}
 function empezarPiso() {
+  modo = "normal"; puerta = null; malo = null;
   const inicio = generarPiso();
   heroe.x = ascensor.x; heroe.y = ascensor.y + .15; heroe.invul = 0;
-  if (!compis || compis.includes(heroe.tipo)) elegirCompis();
-  amigos = compis.map(tipo => ({ tipo, nombre: nombreDe(tipo) })).map((a, i) => ({ ...a, x: ascensor.x + [-1, 1, 0][i], y: ascensor.y + [1, 1, 1.8][i], vidas: 3, invul: 0, fuera: false, meta: null, paso: null, pensar: 0, dir: 1, fase: Math.random() * 6 }));
-  amigos.forEach(a => { if (!libreT(Math.floor(a.x), Math.floor(a.y))) { a.x = heroe.x; a.y = heroe.y + .5; } });
+  ponerAmigos(ascensor.x, ascensor.y);
   const oscuroPiso = piso >= 4 && Math.random() < .45;
   apagon = { nivel: oscuroPiso ? 1 : 0, activo: oscuroPiso };
   monstruos = []; tartas = [];
@@ -232,6 +237,73 @@ function empezarPiso() {
   else if (cfg.jefes.length) txt += ` · ¡Cuidado con la Sombra de ${cfg.jefes.map(j => nombreDe(MONSTRUOS[j].cara)).join(" y la de ")}!`;
   if (apagon.activo) { txt += "<br>💡 ¡APAGÓN! Este piso está a oscuras"; setTimeout(SON.apagon, 300); }
   avisar(txt, 3000);
+}
+
+// ---------- vestíbulo (al empezar) y modo malo (detrás de la puerta con llave) ----------
+let modo = "normal", puerta = null, malo = null;
+const tieneLlave = () => !!LS.get("llave", false) || LS.get("ganado", 0) > 0;
+const TEMA_VESTIBULO = { suelo: "#e9d5ff", suelo2: "#ddd6fe", pared: "#2e1065", frente: "#6d28d9" };
+const TEMA_MALO = { suelo: "#52525b", suelo2: "#3f3f46", pared: "#0a0a0a", frente: "#7f1d1d" };
+const MALO_BUENOS = 6, MALO_TIEMPO = 150;
+function empezarVestibulo() {
+  modo = "vestibulo"; piso = 0; malo = null; examen = null;
+  mapa = Array.from({ length: MH }, () => new Array(MW).fill(0));
+  const R = { x: 9, y: 7, w: 14, h: 6 };
+  for (let j = R.y; j < R.y + R.h; j++) for (let i = R.x; i < R.x + R.w; i++) mapa[j][i] = 1;
+  salas = [{ ...R, cx: R.x + 8, cy: R.y + 4 }];
+  ascensor = { x: R.x + 3.5, y: R.y + .5, abierto: true, tx: R.x + 3, ty: R.y };
+  puerta = { x: R.x + R.w - 3.5, y: R.y + .5, aviso: -99 };
+  pizarras = []; premiosSuelo = []; cintas = []; monstruos = []; tartas = []; tema = TEMA_VESTIBULO;
+  apagon = { nivel: 0, activo: false };
+  heroe.x = R.x + R.w / 2; heroe.y = R.y + 2.6; heroe.invul = 0;
+  ponerAmigos(heroe.x, heroe.y);
+  retosHechos = 0; inicioPiso = reloj;
+  avisar(tieneLlave()
+    ? "🏫 El vestíbulo<br>🛗 El ascensor te lleva a los pisos · 🚪 ¡Tienes la 🔑 llave! Abre la puerta para ser el malo 😈"
+    : "🏫 El vestíbulo<br>Entra en el 🛗 ascensor para empezar. La 🚪 puerta está cerrada con llave…", 3800);
+}
+function empezarMalo() {
+  modo = "malo"; puerta = null; examen = null;
+  const pisoAntes = piso; piso = 6; generarPiso(); piso = pisoAntes;
+  pizarras = []; premiosSuelo = []; cintas = []; monstruos = []; tartas = []; tema = TEMA_MALO; ascensor.oculto = true;
+  apagon = { nivel: 0, activo: false };
+  heroe.x = ascensor.x; heroe.y = ascensor.y + .15; heroe.invul = 0; heroe.energia = heroe.energiaMax; heroe.brazo = null;
+  const d = bfs(Math.floor(heroe.x), Math.floor(heroe.y));
+  const lejos = () => { for (let t = 0; t < 500; t++) { const [x, y] = casillaLibreAleatoria(); if (d[y][x] > 12 && d[y][x] < Infinity) return [x, y]; } return casillaLibreAleatoria(); };
+  const tipos = PERSONAJES.filter(a => a.tipo !== heroe.tipo).sort(() => Math.random() - .5).slice(0, MALO_BUENOS).map(a => a.tipo);
+  amigos = tipos.map(tipo => { const [x, y] = lejos(); return nuevoAmigo(tipo, x + .5, y + .5); });
+  malo = { fin: reloj + MALO_TIEMPO, pillados: 0, total: amigos.length };
+  retosHechos = 0; inicioPiso = reloj;
+  SON.alarma();
+  avisar(`😈 ¡Ahora TÚ eres el malo: la Sombra de ${heroe.nombre}!<br>Pilla a los ${malo.total} buenos antes de que se acabe el tiempo ⏱`, 3800);
+}
+function finMalo(gana) {
+  estado = "fin"; estadoFin = "malo"; mostrarBotones(false);
+  const usado = Math.round(MALO_TIEMPO - Math.max(0, malo.fin - reloj)), mm = Math.floor(usado / 60), ss = String(usado % 60).padStart(2, "0");
+  if (gana) {
+    SON.ascensor(); LS.set("maloGanado", LS.get("maloGanado", 0) + 1);
+    $("finTexto").innerHTML = `<h1>😈 ¡LOS HAS PILLADO A TODOS! 😈</h1><div class="sub">La Sombra de ${heroe.nombre} ha pillado a los ${malo.total} buenos en <b>${mm}:${ss}</b>.<br>¡Qué malo más rápido! 🎉</div>`;
+    confeti = Array.from({ length: 120 }, () => ({ x: Math.random() * W, y: -Math.random() * H, v: 60 + Math.random() * 120, c: elegir(["#ef4444", "#111827", "#a855f7", "#f97316"]), r: Math.random() * 6 }));
+  } else {
+    SON.mal();
+    $("finTexto").innerHTML = `<h1>⏱ ¡Se acabó el tiempo!</h1><div class="sub">Has pillado a <b>${malo.pillados} de ${malo.total}</b> buenos.<br>¡Los demás se han escapado! ¿Lo intentas otra vez?</div>`;
+  }
+  $("finRecord").innerHTML = "";
+  $("bOtra").textContent = "Otra vez de malo 😈"; $("bOtra").style.display = "inline-block";
+  $("bInicio").textContent = "Volver al vestíbulo 🏫"; $("bInicio").style.display = "inline-block";
+  $("fin").classList.add("ver");
+}
+function dibujarPuerta(x, y, s, t) {
+  const llave = tieneLlave();
+  if (llave) { ctx.fillStyle = `rgba(168,85,247,${.3 + Math.sin(t * 4) * .15})`; ctx.beginPath(); ctx.arc(x, y, s * .9, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#3b0764"; rrect(x - s * .5, y - s * .62, s, s * 1.07, s * .25); ctx.fill();
+  ctx.fillStyle = llave ? "#7f1d1d" : "#78350f"; rrect(x - s * .4, y - s * .5, s * .8, s * .9, s * .2); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(x + i * s * .2, y - s * .45); ctx.lineTo(x + i * s * .2, y + s * .4); ctx.stroke(); }
+  ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(x + s * .27, y, s * .05, 0, 7); ctx.fill();
+  ctx.font = `${s * .38}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(llave ? "😈" : "🔒", x, y - s * .12); ctx.textBaseline = "alphabetic";
+  ctx.font = `bold ${s * .2}px sans-serif`; ctx.fillStyle = "#fff";
+  ctx.fillText(llave ? "🔑 ABRIR" : "CERRADA", x, y + s * .62);
 }
 
 // ---------- controles ----------
@@ -331,7 +403,7 @@ function actualizar(dt) {
   if (l > 1) { vx /= l; vy /= l; }
   if (correr && h.energia <= 1) ponerCorrer(false);
   const corriendo = (correr || teclas.shift || teclas[" "]) && h.energia > 1 && l > .2 && !enReto;
-  let v = 3.2 * (h.efectos.vel > 0 ? 1.4 : 1) * (h.efectos.turbo > 0 ? 1.6 : 1) * (corriendo ? 1.6 : 1);
+  let v = 3.2 * (modo === "malo" ? 1.1 : 1) * (h.efectos.vel > 0 ? 1.4 : 1) * (h.efectos.turbo > 0 ? 1.6 : 1) * (corriendo ? 1.6 : 1);
   if (corriendo) h.energia = Math.max(0, h.energia - 28 * dt);
   else h.energia = Math.min(h.energiaMax, h.energia + 14 * dt);
   h.andando = l > .15 && !enReto;
@@ -340,7 +412,20 @@ function actualizar(dt) {
   premiosSuelo = premiosSuelo.filter(p => { if (dist(p, h) < .7) { sumar(25); darPremio("¡Has encontrado un regalo!"); return false; } return true; });
   cintas = cintas.filter(c => { if (dist(c, h) < .7) { const antes = dinero; dinero += c.valor; bip(1047, .08, "square", .06); bip(1319, .1, "square", .06, .08); avisar(`📼 ¡Una cinta! ${antes} + ${c.valor} = <b>${dinero}</b> 🪙`, 1600); return false; } return true; });
   // ascensor
-  if (ascensor.abierto && !enReto && dist(h, ascensor) < .8) { subirAscensor(); return; }
+  if (ascensor.abierto && !ascensor.oculto && !enReto && dist(h, ascensor) < .8) { subirAscensor(); return; }
+  if (puerta && !enReto && dist(h, puerta) < .9) {
+    if (tieneLlave()) { SON.ascensor(); return empezarMalo(); }
+    if (reloj - puerta.aviso > 3) { puerta.aviso = reloj; SON.mal(); avisar("🔒 La puerta está cerrada.<br>La 🔑 llave se consigue al ganar el piso 10.", 2600); }
+  }
+  if (modo === "malo") {
+    amigos.forEach(a => {
+      if (a.fuera || dist(a, h) > .7) return;
+      a.fuera = true; malo.pillados++; SON.golpe(); vibrar(120);
+      avisar(`😈 ¡Has pillado a ${a.nombre}! (${malo.pillados}/${malo.total})`, 1600);
+    });
+    if (malo.pillados >= malo.total) return finMalo(true);
+    if (reloj >= malo.fin) return finMalo(false);
+  }
   // botón de reto
   const cerca = pizarras.find(p => !p.hecha && p.espera <= 0 && dist(p, h) < 1.3);
   $("bReto").style.display = cerca && !enReto ? "flex" : "none";
@@ -358,7 +443,7 @@ function actualizar(dt) {
     a.provoca = Math.max(0, (a.provoca || 0) - dt);
     if (a.fuera) return;
     a.pensar -= dt;
-    const cerca = monstruos.filter(m => dist(m, a) < 5.5);
+    const cerca = modo === "malo" ? (dist(h, a) < 6.5 ? [h] : []) : monstruos.filter(m => dist(m, a) < 5.5);
     const amenaza = cerca.sort((p, q) => dist(p, a) - dist(q, a))[0];
     if (a.pensar <= 0) {
       a.pensar = amenaza ? .25 : .6 + Math.random() * .6;
@@ -385,12 +470,12 @@ function actualizar(dt) {
           for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (dm[y][x] >= 3 && dm[y][x] <= 4) { const dd = Math.hypot(x + .5 - a.x, y + .5 - a.y); if (dd < md) { md = dd; mejor = [x, y]; } }
           if (mejor) { a.meta = mejor; a.paso = null; if (!a.grito || reloj - a.grito > 6) { a.grito = reloj; a.bocadillo = { txt: "¡Eh, aquí!", hasta: reloj + 1.5 }; } }
         } else if (!a.meta) {
-          const objetivo = Math.random() < .6 ? [Math.floor(h.x) + rnd(-4, 4), Math.floor(h.y) + rnd(-3, 3)] : casillaLibreAleatoria();
+          const objetivo = Math.random() < .6 && modo !== "malo" ? [Math.floor(h.x) + rnd(-4, 4), Math.floor(h.y) + rnd(-3, 3)] : casillaLibreAleatoria();
           if (libreT(objetivo[0], objetivo[1])) { a.meta = objetivo; a.paso = null; }
         }
       }
     }
-    seguirCamino(a, amenaza ? 3.7 : a.provoca > 0 ? 3.2 : 2.4, dt);
+    seguirCamino(a, modo === "malo" ? (amenaza ? 3.75 : 2.2) : amenaza ? 3.7 : a.provoca > 0 ? 3.2 : 2.4, dt);
   });
   estirarBrazos(dt, enReto);
   repartirTartas(dt, enReto);
@@ -519,7 +604,7 @@ function tirarTarta(c, o, cd) {
 }
 function lanzarTarta() {
   const c = heroe;
-  if (estado !== "jugando" || !saborDe(c) || (c.tartaCd || 0) > 0) return;
+  if (estado !== "jugando" || modo === "malo" || !saborDe(c) || (c.tartaCd || 0) > 0) return;
   const op = amigos.filter(o => necesitaVida(o) && dist(c, o) < 8.5 && lineaLibre(c, o)).sort((p, q) => (q.fuera - p.fuera) || p.vidas - q.vidas || dist(c, p) - dist(c, q));
   if (!op.length) {
     const hay = amigos.some(necesitaVida);
@@ -532,7 +617,7 @@ function repartirTartas(dt, enReto) {
   const todos = [heroe, ...amigos];
   todos.forEach(c => {
     c.tartaCd = Math.max(0, (c.tartaCd || 0) - dt);
-    if (c === heroe || !saborDe(c) || c.tartaCd > 0) return;
+    if (c === heroe || !saborDe(c) || c.tartaCd > 0 || modo === "malo") return;
     const op = todos.filter(o => o !== c && necesitaVida(o) && !(o === heroe && enReto && false) && dist(c, o) < 7.5 && lineaLibre(c, o)).sort((p, q) => (q === heroe) - (p === heroe) || (q.fuera - p.fuera) || dist(c, p) - dist(c, q));
     if (op.length) tirarTarta(c, op[0], 20);
   });
@@ -552,7 +637,7 @@ function repartirTartas(dt, enReto) {
   $("bInv").querySelector("span").textContent = `Mochila ${inventario.length}/${MAX_INV}`;
   const bt = $("bTarta");
   if (bt) {
-    const si = !!saborDe(heroe); bt.style.display = si ? "flex" : "none";
+    const si = !!saborDe(heroe) && modo !== "malo"; bt.style.display = si ? "flex" : "none";
     if (si) { const cd = heroe.tartaCd || 0; bt.classList.toggle("espera", cd > .7); bt.querySelector("span").textContent = cd > .7 ? Math.ceil(cd) + " s" : "Tarta"; }
   }
 }
@@ -985,6 +1070,7 @@ $("rLeer").onclick = () => {
 // ---------- pisos, ganar y perder ----------
 function subirAscensor() {
   SON.ascensor();
+  if (modo === "vestibulo") { piso = 1; return empezarPiso(); }
   if (piso >= 10) return empezarExamen(true);
   if (piso % 3 === 0 && !examen) return empezarExamen();
   if (piso % 2 === 0 && tiendaPiso !== piso) { tiendaPiso = piso; return abrirTienda(); }
@@ -1005,10 +1091,11 @@ function perder(m) {
   pedirRecord();
 }
 function ganar() {
-  estado = "fin"; estadoFin = "ganar"; LS.set("control", 1); $("bOtra").textContent = "Volver a empezar"; $("bInicio").style.display = "none";
+  const nuevaLlave = !tieneLlave(); LS.set("llave", true);
+  estado = "fin"; estadoFin = "ganar"; LS.set("control", 1); $("bOtra").textContent = "Ir al vestíbulo 🔑"; $("bInicio").style.display = "none";
   LS.set("piso", 1); LS.set("vidas", 3); LS.set("mejor", 10); LS.set("ganado", LS.get("ganado", 0) + 1);
   sumar(2000);
-  $("finTexto").innerHTML = `<h1>🏆 ¡HAS GANADO! 🏆</h1><div class="sub">¡${heroe.nombre} ha superado los 10 pisos y ha escapado de los Garabatos!<br>¡Eres un campeón de los retos! 🎉</div>`;
+  $("finTexto").innerHTML = `<h1>🏆 ¡HAS GANADO! 🏆</h1><div class="sub">¡${heroe.nombre} ha superado los 10 pisos y ha escapado de los Garabatos!<br>¡Eres un campeón de los retos! 🎉<br><br>🔑 <b>${nuevaLlave ? "¡Has conseguido la LLAVE!" : "¡Tienes la llave!"}</b> Ve al vestíbulo y abre la 🚪 puerta misteriosa: ¡allí TÚ serás el malo! 😈</div>`;
   $("fin").classList.add("ver"); mostrarBotones(false);
   pedirRecord();
   confeti = Array.from({ length: 160 }, () => ({ x: Math.random() * W, y: -Math.random() * H, v: 60 + Math.random() * 120, c: elegir(["#fde047", "#f472b6", "#60a5fa", "#4ade80", "#fb923c"]), r: Math.random() * 6 }));
@@ -1693,7 +1780,8 @@ function dibujar(t) {
   // cosas y personajes, ordenados por altura para que se tapen bien
   const cosas = [];
   pizarras.forEach(p => cosas.push([p.y, () => dibujarPizarra(sx(p.x), sy(p.y), TS, p, t)]));
-  cosas.push([ascensor.y, () => dibujarAscensor(sx(ascensor.x), sy(ascensor.y), TS * 1.1, t)]);
+  if (!ascensor.oculto) cosas.push([ascensor.y, () => dibujarAscensor(sx(ascensor.x), sy(ascensor.y), TS * 1.1, t)]);
+  if (puerta) cosas.push([puerta.y, () => dibujarPuerta(sx(puerta.x), sy(puerta.y), TS * 1.1, t)]);
   premiosSuelo.forEach(p => cosas.push([p.y, () => dibujarRegalo(sx(p.x), sy(p.y), TS, p, t)]));
   cintas.forEach(c => cosas.push([c.y, () => dibujarCinta(sx(c.x), sy(c.y), TS, c, t)]));
   amigos.forEach(a => cosas.push([a.y, () => { dibujarAmigo(sx(a.x), sy(a.y), TS * .95, a, t); etiqueta(a.nombre, sx(a.x), sy(a.y) - TS * .82, "#e0e7ff"); }]));
@@ -1702,9 +1790,17 @@ function dibujar(t) {
     const parp = h.invul > 0 && Math.floor(t * 10) % 2;
     ctx.globalAlpha = h.efectos.inv > 0 ? .35 : parp ? .4 : 1;
     if (h.efectos.vel > 0 && h.andando) { ctx.fillStyle = "rgba(250,204,21,.35)"; ctx.beginPath(); ctx.ellipse(sx(h.x) - h.dir * TS * .35, sy(h.y), TS * .3, TS * .2, 0, 0, 7); ctx.fill(); }
-    dibujarAmigo(sx(h.x), sy(h.y), TS * 1.05, h, t);
-    ctx.globalAlpha = 1;
-    etiqueta(h.nombre, sx(h.x), sy(h.y) - TS * .9, "#fde047");
+    if (modo === "malo") {
+      const presa = amigos.filter(a => !a.fuera).sort((p, q) => dist(p, h) - dist(q, h))[0];
+      sombra(sx(h.x), sy(h.y), TS * 1.1);
+      dibujarJuguete(sx(h.x), sy(h.y), TS * 1.1, h, t, h.andando, { alto: .1, negro: true, enfado: !!presa && dist(presa, h) < 4, mira: presa ? Math.atan2(presa.y - h.y, presa.x - h.x) : 0 });
+      ctx.globalAlpha = 1;
+      etiqueta("Sombra de " + h.nombre, sx(h.x), sy(h.y) - TS * 1.05, "#f87171");
+    } else {
+      dibujarAmigo(sx(h.x), sy(h.y), TS * 1.05, h, t);
+      ctx.globalAlpha = 1;
+      etiqueta(h.nombre, sx(h.x), sy(h.y) - TS * .9, "#fde047");
+    }
   }]);
   cosas.sort((a, b) => a[0] - b[0]).forEach(c => c[1]());
   amigos.forEach(c => dibujarBrazoLargo(c, t, sx, sy, TS * .95)); dibujarBrazoLargo(h, t, sx, sy, TS * 1.05);
@@ -1742,10 +1838,12 @@ function dibujar(t) {
   }
   // la vista de los monstruos se nota oscureciendo los bordes (más tensión)
   const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75);
-  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, piso === 10 ? "rgba(60,0,0,.55)" : "rgba(0,0,0,.4)");
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, piso === 10 || modo === "malo" ? "rgba(60,0,0,.55)" : "rgba(0,0,0,.4)");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   // flechas hacia retos y ascensor fuera de pantalla
-  const objetivos = ascensor.abierto ? [[ascensor, "#22c55e", "🛗"]] : pizarras.filter(p => !p.hecha).map(p => [p, ASIGNATURAS[p.asig].color, ASIGNATURAS[p.asig].icono]);
+  const objetivos = modo === "malo" ? amigos.filter(a => !a.fuera).map(a => [a, "#ef4444", "🏃"])
+    : modo === "vestibulo" ? [[ascensor, "#22c55e", "🛗"]].concat(tieneLlave() && puerta ? [[puerta, "#a855f7", "🚪"]] : [])
+    : ascensor.abierto ? [[ascensor, "#22c55e", "🛗"]] : pizarras.filter(p => !p.hecha).map(p => [p, ASIGNATURAS[p.asig].color, ASIGNATURAS[p.asig].icono]);
   objetivos.forEach(([o, c, ic]) => flecha(sx(o.x), sy(o.y), c, ic));
   // monstruo cerca fuera de pantalla: aviso rojo
   monstruos.forEach(m => { if (m.presa === h) flecha(sx(m.x), sy(m.y), "#dc2626", "❗", true); });
@@ -1774,6 +1872,25 @@ function flecha(x, y, color, icono, peligro) {
 }
 function hud(t) {
   const h = heroe;
+  if (modo === "malo" || modo === "vestibulo") {
+    ctx.fillStyle = "rgba(15,12,51,.6)"; rrect(10, 10, 330, 72, 16); ctx.fill();
+    ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+    if (modo === "malo") {
+      const queda = Math.max(0, Math.ceil(malo.fin - reloj)), mm = Math.floor(queda / 60), ss = String(queda % 60).padStart(2, "0");
+      ctx.font = "bold 20px sans-serif"; ctx.fillText(`😈 Pillados ${malo.pillados}/${malo.total}`, 20, 32);
+      ctx.fillStyle = queda <= 20 && Math.floor(t * 2) % 2 ? "#f87171" : "#fde047"; ctx.fillText(`⏱ ${mm}:${ss}`, 236, 32);
+    } else {
+      ctx.font = "bold 20px sans-serif"; ctx.fillText("🏫 Vestíbulo", 20, 32);
+      if (tieneLlave()) ctx.fillText("🔑", 200, 32);
+      ctx.font = "bold 18px sans-serif"; ctx.fillStyle = "#fde047"; ctx.fillText(`🪙 ${dinero}`, 250, 32);
+    }
+    ctx.fillStyle = "#334155"; rrect(20, 52, 180, 14, 7); ctx.fill();
+    ctx.fillStyle = h.energia < 25 ? "#f87171" : "#facc15"; rrect(20, 52, 180 * h.energia / 200, 14, 7); ctx.fill();
+    ctx.font = "14px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText("🔋", 206, 59);
+    ctx.textBaseline = "alphabetic";
+    if (confeti.length) confeti.forEach(c => { ctx.fillStyle = c.c; ctx.fillRect(c.x, c.y, 8, 12); });
+    return;
+  }
   ctx.fillStyle = "rgba(15,12,51,.6)"; rrect(10, 10, 330, 92, 16); ctx.fill();
   ctx.font = "24px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
   let corazones = ""; for (let i = 0; i < Math.max(3, h.vidas); i++) corazones += i < h.vidas ? "❤️" : "🤍";
@@ -1825,15 +1942,21 @@ function jugar(desde) {
   $("portada").classList.remove("ver"); $("fin").classList.remove("ver");
   estado = "jugando"; mostrarBotones(true); pantallaCompleta();
   bip(1, .01, "sine", .001); // despierta el sonido
-  empezarPiso();
+  if (desde) empezarPiso(); else empezarVestibulo();
+}
+function jugarMalo() {
+  heroe = nuevoHeroe(); elegirCompis(); confeti = [];
+  $("portada").classList.remove("ver"); $("fin").classList.remove("ver");
+  estado = "jugando"; mostrarBotones(true);
+  empezarMalo();
 }
 function pausar() { if (estado !== "jugando") return; estado = "pausa"; $("pausa").classList.add("ver"); }
 $("bJugar").onclick = () => { LS.set("control", 1); fallos = []; LS.set("fallos", []); jugar(0); };
 $("bSeguir").onclick = () => jugar(LS.get("piso", 1));
 $("bRecords").onclick = () => { $("tablaRecords").innerHTML = tablaRecords(-1); $("records").classList.add("ver"); };
 $("bVolverRec").onclick = () => $("records").classList.remove("ver");
-$("bInicio").onclick = () => { LS.set("control", 1); fallos = []; LS.set("fallos", []); jugar(0); };
-$("bOtra").onclick = () => jugar(LS.get("control", 1) > 1 && estadoFin === "perder" ? LS.get("control", 1) : 0);
+$("bInicio").onclick = () => { if (estadoFin !== "malo") { LS.set("control", 1); fallos = []; LS.set("fallos", []); } jugar(0); };
+$("bOtra").onclick = () => estadoFin === "malo" ? jugarMalo() : jugar(LS.get("control", 1) > 1 && estadoFin === "perder" ? LS.get("control", 1) : 0);
 $("bPausa").onclick = pausar;
 $("bContinuar").onclick = () => { $("pausa").classList.remove("ver"); estado = "jugando"; antes = performance.now(); };
 $("bSonido").onclick = () => { sonido = !sonido; LS.set("sonido", sonido); $("bSonido").textContent = "🔊 Sonido: " + (sonido ? "sí" : "no"); };
